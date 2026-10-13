@@ -134,7 +134,9 @@ public struct WelcomeContent {
     ///   - body: Supporting body text. Defaults to `nil`, omitting the body label.
     ///   - caption: Additional caption text. Defaults to `nil`, omitting the caption label.
     ///   - media: A configuration for custom media above the text. Defaults to `nil`.
-    public init(title: String, body: WelcomeText? = nil, caption: WelcomeText? = nil,
+    public init(title: String,
+                body: WelcomeText? = nil,
+                caption: WelcomeText? = nil,
                 media: WelcomeMedia? = nil) {
         self.title = title
         self.body = body

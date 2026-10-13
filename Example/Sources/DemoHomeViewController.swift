@@ -6,47 +6,43 @@
 //
 
 import UIKit
+import WelcomeKit
 
-/// A deliberately small host screen showing when onboarding choices take effect.
+/// Shows the latest welcome result and lets the user start another flow.
 @MainActor
 final class DemoHomeViewController: UIViewController {
 
     // MARK: - Private Properties
 
-    /// Whether the host previously committed a request for the demo samples.
-    private let samplesQueued: Bool
+    /// Creates a fresh welcome flow when the user taps Start Over.
+    private let onStartOver: () -> Void
 
-    /// Asks the host coordinator to create another welcome flow.
-    private let onReplay: () -> Void
-
-    /// Keeps the workspace summary reachable when it exceeds the available height.
+    /// Keeps the result and button reachable at larger text sizes.
     private let scrollView = UIScrollView()
 
-    /// The small app name above the workspace heading.
-    private let eyebrowLabel = UILabel.example("WELCOMEKIT EXAMPLE", style: .caption1, color: ExampleTheme.accent)
+    /// Displays the completed choice, or indicates that the flow was skipped.
+    private let resultLabel = UILabel()
 
-    /// The accessible heading identifying the host screen.
-    private let titleLabel = UILabel.example("Your workspace", style: .largeTitle, color: .white)
-
-    /// Starts a fresh welcome flow without changing the host's committed choice.
-    private let replayButton = UIButton(type: .system)
-
-    /// The summary's views, kept in their display and accessibility order.
-    private var contentViews = [UIView]()
-
-    /// The fixed-height illustration selected for the current workspace state.
-    private var illustrationView: UIView?
+    /// Starts a new flow with its default selections.
+    private let startOverButton = UIButton(type: .system)
 
     // MARK: - View Creation
 
-    /// Creates a home screen that reflects the host's committed onboarding choice.
-    /// - Parameters:
-    ///   - samplesQueued: Whether to display the mock sample queue or the empty workspace.
-    ///   - onReplay: The action to perform when the user requests another welcome flow.
-    init(samplesQueued: Bool, onReplay: @escaping () -> Void) {
-        self.samplesQueued = samplesQueued
-        self.onReplay = onReplay
+    /// Creates a summary of the latest outcome without carrying choices over from earlier flows.
+    init(outcome: WelcomeOutcome, onStartOver: @escaping () -> Void) {
+        self.onStartOver = onStartOver
         super.init(nibName: nil, bundle: nil)
+
+        title = "WelcomeKit"
+        navigationItem.largeTitleDisplayMode = .always
+
+        switch outcome {
+        case .completed(let answers):
+            let selected = answers["samples", "addSamples"] == true
+            resultLabel.text = "Add starter projects: \(selected ? "Yes" : "No")"
+        case .skipped:
+            resultLabel.text = "Skipped"
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -55,209 +51,66 @@ final class DemoHomeViewController: UIViewController {
 
     // MARK: - View Lifecycle
 
-    /// Uses light status bar content over the example's dark background.
-    override var preferredStatusBarStyle: UIStatusBarStyle {
-        .lightContent
-    }
-
-    /// Builds a scrollable workspace summary and the onboarding replay control.
+    /// Adds the result and a standard button beneath the navigation bar's large title.
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        view.backgroundColor = ExampleTheme.background
+        view.backgroundColor = .systemBackground
         view.accessibilityIdentifier = "example.home"
         scrollView.alwaysBounceVertical = true
-        scrollView.contentInsetAdjustmentBehavior = .never
         view.addSubview(scrollView)
 
-        // Identify the host screen reached after the welcome flow finishes.
-        titleLabel.accessibilityTraits = .header
-        contentViews = [eyebrowLabel, titleLabel]
+        resultLabel.font = .preferredFont(forTextStyle: .body)
+        resultLabel.adjustsFontForContentSizeCategory = true
+        resultLabel.numberOfLines = 0
+        resultLabel.accessibilityIdentifier = "example.result"
+        scrollView.addSubview(resultLabel)
 
-        // Display only the choice committed by the host after Get Started.
-        if samplesQueued {
-            let cards = SampleCardsView()
-            illustrationView = cards
-            contentViews.append(cards)
-
-            let queued = UILabel.example("Starter projects queued", style: .title2, color: .white)
-            queued.accessibilityIdentifier = "example.samplesQueued"
-            contentViews.append(queued)
-            contentViews.append(UILabel.example(
-                "Your starter projects are in the demo queue. This is where your app could prepare sample content after onboarding.",
-                style: .body, color: ExampleTheme.secondary
-            ))
-            contentViews.append(MockQueueView())
-        } else {
-            let icon = UIImageView(image: UIImage(
-                systemName: "square.grid.2x2",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 68, weight: .light)
-            ))
-            icon.tintColor = ExampleTheme.accent
-            icon.contentMode = .center
-            illustrationView = icon
-            contentViews.append(icon)
-
-            let empty = UILabel.example("Ready for your next idea", style: .title2, color: .white)
-            empty.accessibilityIdentifier = "example.emptyState"
-            contentViews.append(empty)
-            contentViews.append(UILabel.example(
-                "Your workspace is ready. No starter projects were added. Bring your own content or replay onboarding to try the sample option.",
-                style: .body, color: ExampleTheme.secondary
-            ))
-        }
-
-        contentViews.append(UILabel.example(
-            "This is a WelcomeKit demonstration. The artwork and queue are placeholders; this app doesn’t download or import files.",
-            style: .footnote, color: ExampleTheme.quiet
-        ))
-
-        // Replaying starts a new flow while keeping the host's committed queue state.
         var configuration = UIButton.Configuration.filled()
-        configuration.title = "Replay onboarding"
-        configuration.baseForegroundColor = .white
-        configuration.cornerStyle = .capsule
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 18, leading: 24, bottom: 18, trailing: 24)
+        configuration.title = "Start Over"
+        configuration.buttonSize = .large
         configuration.titleLineBreakMode = .byWordWrapping
-        configuration.titleAlignment = .center
-        replayButton.configuration = configuration
-        replayButton.titleLabel?.numberOfLines = 0
-        replayButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        replayButton.accessibilityIdentifier = "example.replay"
-        replayButton.addTarget(self, action: #selector(replayWelcome), for: .touchUpInside)
-        contentViews.append(replayButton)
-
-        contentViews.forEach(scrollView.addSubview)
-        configureFonts()
+        startOverButton.configuration = configuration
+        startOverButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        startOverButton.titleLabel?.numberOfLines = 0
+        startOverButton.accessibilityIdentifier = "example.startOver"
+        startOverButton.addTarget(self, action: #selector(startOver), for: .touchUpInside)
+        scrollView.addSubview(startOverButton)
     }
 
-    /// Measures the summary at its current width and gives the scroll view its full content height.
+    /// Measures both controls at the available width and lets UIKit adjust for the navigation bar.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
 
-        scrollView.frame = view.bounds.inset(by: view.safeAreaInsets)
-        let width = max(0, min(520, scrollView.bounds.width - 48))
-        let x = (scrollView.bounds.width - width) / 2
+        scrollView.frame = view.bounds
+        let contentBounds = scrollView.bounds.inset(by: scrollView.adjustedContentInset)
+        let width = max(0, min(520, contentBounds.width - 48))
+        let x = contentBounds.midX - width / 2
         let fittingSize = CGSize(width: width, height: .greatestFiniteMagnitude)
-        var y: CGFloat = 32
 
-        for (index, content) in contentViews.enumerated() {
-            let height: CGFloat
-            if content === illustrationView {
-                height = samplesQueued ? 240 : 160
-            } else if content === replayButton {
-                height = replayButtonHeight(for: width)
-            } else {
-                height = ceil(content.sizeThatFits(fittingSize).height)
-            }
+        let resultHeight = ceil(resultLabel.sizeThatFits(fittingSize).height)
+        resultLabel.frame = CGRect(x: x, y: 24, width: width, height: resultHeight)
 
-            content.frame = CGRect(x: x, y: y, width: width, height: height)
-            y += height
-            if index < contentViews.count - 1 {
-                y += content === titleLabel ? 32 : 20
-            }
-        }
-
+        let buttonHeight = max(44, ceil(startOverButton.sizeThatFits(fittingSize).height))
+        startOverButton.frame = CGRect(x: x, y: resultLabel.frame.maxY + 24,
+                                       width: width, height: buttonHeight)
         scrollView.contentSize = CGSize(width: scrollView.bounds.width,
-                                        height: max(scrollView.bounds.height, y + 32))
+                                        height: startOverButton.frame.maxY + 24)
     }
 
-    /// Remeasures the summary when the user's preferred text size changes.
+    /// Remeasures the controls after UIKit updates their Dynamic Type fonts.
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
 
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            configureFonts()
             view.setNeedsLayout()
         }
     }
 
-    // MARK: - Content Sizing
-
-    /// Scales the custom heading fonts and keeps the replay button's font predictable when measuring it.
-    private func configureFonts() {
-        eyebrowLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
-            for: .systemFont(ofSize: 12), compatibleWith: traitCollection
-        )
-        titleLabel.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(
-            for: .systemFont(ofSize: 36, weight: .bold), compatibleWith: traitCollection
-        )
-
-        let buttonFont = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
-        replayButton.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = buttonFont
-            return attributes
-        }
-    }
-
-    /// Measures the button's wrapped title before adding its vertical content insets.
-    private func replayButtonHeight(for width: CGFloat) -> CGFloat {
-        let title = replayButton.configuration?.title ?? ""
-        let font = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
-        let textBounds = (title as NSString).boundingRect(
-            with: CGSize(width: max(0, width - 48), height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font], context: nil
-        )
-        return max(54, ceil(textBounds.height) + 36)
-    }
-
     // MARK: - Actions
 
-    /// Passes the replay request to the host coordinator.
-    @objc private func replayWelcome() {
-        onReplay()
-    }
-}
-
-/// A static queue card showing sample preparation owned by the host app.
-@MainActor
-private final class MockQueueView: UIView {
-
-    // MARK: - Private Properties
-
-    /// The sample titles and their explanatory placeholder status.
-    private let labels = ["Orbit", "Wilds", "Spark"].map { title in
-        UILabel.example("\(title)  ·  Queued (demo)", style: .subheadline, color: ExampleTheme.secondary)
-    }
-
-    // MARK: - View Creation
-
-    /// Creates the queue's background and its multiline status labels.
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-
-        backgroundColor = ExampleTheme.card
-        layer.cornerRadius = 16
-        labels.forEach(addSubview)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    // MARK: - View Sizing & Layout
-
-    /// Includes wrapped labels, row spacing, and the card's outer padding.
-    override func sizeThatFits(_ size: CGSize) -> CGSize {
-        let textSize = CGSize(width: max(0, size.width - 36), height: .greatestFiniteMagnitude)
-        let textHeight = labels.reduce(CGFloat(0)) { $0 + ceil($1.sizeThatFits(textSize).height) }
-        return CGSize(width: size.width, height: textHeight + CGFloat(labels.count - 1) * 16 + 36)
-    }
-
-    /// Positions every queue entry at its full text height.
-    override func layoutSubviews() {
-        super.layoutSubviews()
-
-        let width = max(0, bounds.width - 36)
-        let textSize = CGSize(width: width, height: .greatestFiniteMagnitude)
-        var y: CGFloat = 18
-
-        for label in labels {
-            let height = ceil(label.sizeThatFits(textSize).height)
-            label.frame = CGRect(x: 18, y: y, width: width, height: height)
-            y += height + 16
-        }
+    /// Asks the coordinator to present fresh page definitions.
+    @objc private func startOver() {
+        onStartOver()
     }
 }

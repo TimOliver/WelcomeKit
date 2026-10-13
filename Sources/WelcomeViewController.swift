@@ -54,11 +54,11 @@ public final class WelcomeViewController: UIViewController {
     /// The horizontally paged container. Each cell owns a vertically scrollable page.
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
 
-    /// Returns to the preceding page. Hidden on the first page.
-    private let backButton = UIButton(type: .system)
+    /// Provides native navigation controls without requiring a host navigation controller.
+    private let navigationBar = UINavigationBar()
 
-    /// Ends the flow without returning pending answers. Hidden on the last page.
-    private let skipButton = UIButton(type: .system)
+    /// Mirrors the visited pages so UIKit can supply its standard back button.
+    private lazy var pageNavigationItems = state.pages.map { _ in UINavigationItem() }
 
     /// Advances to the next page, or completes the flow on the last page.
     private let primaryButton = UIButton(type: .system)
@@ -74,6 +74,12 @@ public final class WelcomeViewController: UIViewController {
 
     /// Prevents button actions while a swipe or an animated button transition is in progress.
     private var isTransitioning = false
+
+    /// Prevents page actions while UIKit finishes popping a native back item.
+    private var isNavigationBarTransitioning = false
+
+    /// Distinguishes page-driven stack updates from a user's native Back action.
+    private var isUpdatingNavigationItems = false
 
     /// The destination of a button transition, retained if resizing or dismissal interrupts it.
     private var programmaticTarget: Int?
@@ -99,9 +105,13 @@ public final class WelcomeViewController: UIViewController {
         
         // Validate page identity and capture each option's initial value before creating the UI.
         state = try WelcomeFlowState(pages: pages)
+
+        // Set up the UI state
         self.appearance = appearance ?? WelcomeAppearance()
         self.strings = strings
         self.onFinish = onFinish
+
+        // Default override
         super.init(nibName: nil, bundle: nil)
 
         // Exiting a modal interactively would otherwise bypass the outcome contract.
@@ -126,6 +136,7 @@ public final class WelcomeViewController: UIViewController {
         }
 
         configureCollectionView()
+        configureNavigationBar()
         configureControls()
         updateControls()
     }
@@ -190,12 +201,12 @@ public final class WelcomeViewController: UIViewController {
         activateCurrentContent()
     }
 
-    /// Refreshes navigation fonts when the user's Dynamic Type size changes.
+    /// Refreshes the primary button's font when the user's Dynamic Type size changes.
     public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
 
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            configureButtonFonts()
+            configurePrimaryButtonFont()
         }
 
         view.setNeedsLayout()
@@ -207,32 +218,12 @@ public final class WelcomeViewController: UIViewController {
         let maximumWidth = max(200, appearance.maximumContentWidth)
         let controlWidth = min(maximumWidth, max(0, safeBounds.width - 48))
         let controlX = safeBounds.midX - controlWidth / 2
-        let isRightToLeft = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
 
-        // Measure the navigation titles before assigning their shared row height.
-        // Give a short title its natural width so a longer translation can use the remaining space.
-        var backWidth = backButton.isHidden ? 0 : min(controlWidth, max(44, backButton.sizeThatFits(
-            CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).width))
-        var skipWidth = skipButton.isHidden ? 0 : min(controlWidth, max(44, skipButton.sizeThatFits(
-            CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).width))
-        if !backButton.isHidden, !skipButton.isHidden {
-            let availableWidth = max(0, controlWidth - 12)
-            if backWidth + skipWidth > availableWidth {
-                let halfWidth = availableWidth / 2
-                backWidth = min(backWidth, max(halfWidth, availableWidth - skipWidth))
-                skipWidth = min(skipWidth, availableWidth - backWidth)
-            }
-        }
-
-        let backSize = backButton.sizeThatFits(CGSize(width: backWidth, height: .greatestFiniteMagnitude))
-        let skipSize = skipButton.sizeThatFits(CGSize(width: skipWidth, height: .greatestFiniteMagnitude))
-        let navigationHeight = max(44, max(backButton.isHidden ? 0 : backSize.height,
-                                           skipButton.isHidden ? 0 : skipSize.height))
-        let navigationY = safeBounds.minY + 4
-        backButton.frame = CGRect(x: isRightToLeft ? controlX + controlWidth - backWidth : controlX,
-                                  y: navigationY, width: backWidth, height: navigationHeight)
-        skipButton.frame = CGRect(x: isRightToLeft ? controlX : controlX + controlWidth - skipWidth,
-                                  y: navigationY, width: skipWidth, height: navigationHeight)
+        // UIKit owns the bar's height, item spacing, and right-to-left layout.
+        let navigationSize = navigationBar.sizeThatFits(
+            CGSize(width: safeBounds.width, height: .greatestFiniteMagnitude))
+        navigationBar.frame = CGRect(x: safeBounds.minX, y: safeBounds.minY,
+                                     width: max(0, safeBounds.width), height: navigationSize.height)
 
         // The primary button grows vertically with its title, keeping the full translation visible.
         let primaryHeight = primaryButtonHeight(for: controlWidth)
@@ -243,7 +234,7 @@ public final class WelcomeViewController: UIViewController {
         pageControl.frame = CGRect(x: controlX, y: primaryButton.frame.minY - 12 - progressHeight,
                                    width: controlWidth, height: progressHeight)
 
-        let contentY = navigationY + navigationHeight + 8
+        let contentY = navigationBar.frame.maxY + 8
         collectionView.frame = CGRect(x: safeBounds.minX, y: contentY, width: max(0, safeBounds.width),
                                       height: max(0, pageControl.frame.minY - 8 - contentY))
     }
@@ -279,18 +270,46 @@ public final class WelcomeViewController: UIViewController {
         view.addSubview(collectionView)
     }
 
-    /// Creates the top navigation and the footer containing page progress and the primary action.
+    /// Creates native bar items and preserves the system's Liquid Glass appearance on newer releases.
+    private func configureNavigationBar() {
+        for (index, item) in pageNavigationItems.enumerated() {
+            // The preceding item's backBarButtonItem supplies the title and tint.
+            // UIKit supplies the chevron and handles the native pop action.
+            let backButton = UIBarButtonItem(title: strings.back, style: .plain, target: nil, action: nil)
+            backButton.tintColor = appearance.bodyColor
+            backButton.accessibilityIdentifier = "welcome.back"
+            backButton.accessibilityLabel = strings.back
+            item.backBarButtonItem = backButton
+
+            // Skip is available on every page except the final confirmation.
+            if index < state.pages.count - 1 {
+                let skipButton = UIBarButtonItem(title: strings.skip, style: .plain,
+                                                 target: self, action: #selector(skip))
+                skipButton.tintColor = appearance.bodyColor
+                skipButton.accessibilityIdentifier = "welcome.skip"
+                skipButton.accessibilityLabel = strings.skip
+                item.rightBarButtonItem = skipButton
+            }
+        }
+
+        // Earlier navigation bars need an explicit transparent appearance. Leave
+        // newer system appearances untouched so UIKit can provide native glass.
+        if #unavailable(iOS 26.0) {
+            let barAppearance = UINavigationBarAppearance()
+            barAppearance.configureWithTransparentBackground()
+            navigationBar.standardAppearance = barAppearance
+            navigationBar.compactAppearance = barAppearance
+            navigationBar.scrollEdgeAppearance = barAppearance
+            navigationBar.compactScrollEdgeAppearance = barAppearance
+        }
+
+        navigationBar.accessibilityIdentifier = "welcome.navigation"
+        navigationBar.delegate = self
+        view.addSubview(navigationBar)
+    }
+
+    /// Creates the footer containing page progress and the primary action.
     private func configureControls() {
-        // Place Back and Skip above the page's scrollable content.
-        backButton.configuration = navigationButtonConfiguration(
-            title: strings.back, image: UIImage(systemName: "chevron.backward"))
-        backButton.accessibilityIdentifier = "welcome.back"
-        backButton.addTarget(self, action: #selector(goBack), for: .touchUpInside)
-
-        skipButton.configuration = navigationButtonConfiguration(title: strings.skip)
-        skipButton.accessibilityIdentifier = "welcome.skip"
-        skipButton.addTarget(self, action: #selector(skip), for: .touchUpInside)
-
         // Use a filled capsule for Continue and Get Started, with space for larger text.
         var configuration = UIButton.Configuration.filled()
         // An unset background color lets UIKit use the button's inherited tint.
@@ -310,51 +329,14 @@ public final class WelcomeViewController: UIViewController {
         pageControl.accessibilityTraits = .staticText
         pageControl.accessibilityIdentifier = "welcome.progress"
 
-        view.addSubview(backButton)
-        view.addSubview(skipButton)
         view.addSubview(pageControl)
         view.addSubview(primaryButton)
 
-        configureButtonFonts()
+        configurePrimaryButtonFont()
     }
 
-    /// Uses the system's glass treatment when available, with plain buttons on earlier releases.
-    private func navigationButtonConfiguration(title: String, image: UIImage? = nil) -> UIButton.Configuration {
-        var configuration = UIButton.Configuration.plain()
-
-        // Keep the package usable with older Swift compilers and SDKs as well as iOS 15.
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            configuration = .glass()
-        }
-        #endif
-
-        configuration.title = title
-        configuration.image = image
-        configuration.imagePlacement = .leading
-        configuration.imagePadding = 4
-        configuration.baseForegroundColor = appearance.bodyColor
-        configuration.cornerStyle = .capsule
-        configuration.titleAlignment = .center
-        configuration.titleLineBreakMode = .byWordWrapping
-        return configuration
-    }
-
-    /// Lets each button configuration apply its scaled title font across control state changes.
-    private func configureButtonFonts() {
-        let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
-        for button in [backButton, skipButton] {
-            button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-                var result = attributes
-                result.font = font
-                return result
-            }
-            button.configuration?.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(font: font)
-            button.titleLabel?.adjustsFontForContentSizeCategory = true
-            button.titleLabel?.numberOfLines = 0
-        }
-
-        // UIButton.Configuration owns the primary title's attributes across state changes.
+    /// Lets the primary button configuration apply its scaled title font across state changes.
+    private func configurePrimaryButtonFont() {
         let headlineFont = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
         primaryButton.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var result = attributes
@@ -369,29 +351,33 @@ public final class WelcomeViewController: UIViewController {
 
     /// Keeps navigation titles, visibility, and enabled state in sync with the settled flow state.
     private func updateControls() {
-        backButton.isHidden = state.index == 0
-        skipButton.isHidden = state.isLastPage
+        // Swipes and Continue update the bar only after the page settles. A native
+        // Back action has already popped the matching item before it scrolls the page.
+        if !isTransitioning, !isNavigationBarTransitioning,
+           navigationBar.topItem !== pageNavigationItems[state.index] {
+            isUpdatingNavigationItems = true
+            navigationBar.setItems(Array(pageNavigationItems.prefix(state.index + 1)), animated: false)
+            isUpdatingNavigationItems = false
+        }
+
         primaryButton.configuration?.title = state.isLastPage ? strings.getStarted : strings.continue
         pageControl.currentPage = state.index
 
         // Ignore repeated actions during a transition and after a terminal outcome.
-        let enabled = !state.isFinished && !isTransitioning
-        backButton.isEnabled = enabled
-        skipButton.isEnabled = enabled
+        let enabled = !state.isFinished && !isTransitioning && !isNavigationBarTransitioning
+        for item in pageNavigationItems {
+            item.backBarButtonItem?.isEnabled = enabled
+            item.rightBarButtonItem?.isEnabled = enabled
+        }
         primaryButton.isEnabled = enabled
         view.setNeedsLayout()
     }
 
     // MARK: - Navigation Actions
 
-    /// Returns to the preceding page without discarding its pending answers.
-    @objc private func goBack() {
-        navigate(to: state.index - 1)
-    }
-
     /// Advances one page, or returns the final answers when Get Started is tapped.
     @objc private func advance() {
-        guard !isTransitioning, !state.isFinished else { return }
+        guard !isTransitioning, !isNavigationBarTransitioning, !state.isFinished else { return }
 
         if state.isLastPage {
             finish(state.complete())
@@ -402,7 +388,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Ends an unfinished flow without returning its pending answers.
     @objc private func skip() {
-        guard !isTransitioning else { return }
+        guard !isTransitioning, !isNavigationBarTransitioning else { return }
         finish(state.skip())
     }
 
@@ -411,7 +397,8 @@ public final class WelcomeViewController: UIViewController {
     /// Starts a button-driven transition and activates the destination only after scrolling settles.
     /// - Parameter index: The destination's position in the configured page list.
     private func navigate(to index: Int) {
-        guard !isTransitioning, !state.isFinished, state.pages.indices.contains(index) else { return }
+        guard !isTransitioning, !isNavigationBarTransitioning,
+              !state.isFinished, state.pages.indices.contains(index) else { return }
 
         // Suspend media and further navigation until this transition has finished.
         deactivateContent()
@@ -433,7 +420,7 @@ public final class WelcomeViewController: UIViewController {
     private func stopTransition() {
         programmaticTarget = nil
         isTransitioning = false
-        collectionView.isScrollEnabled = !state.isFinished
+        collectionView.isScrollEnabled = !state.isFinished && !isNavigationBarTransitioning
         updateControls()
     }
 
@@ -458,7 +445,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Activates only the settled, visible page and consumes its one-time welcome animation.
     private func activateCurrentContent() {
-        guard isVisible, !isTransitioning, !state.isFinished,
+        guard isVisible, !isTransitioning, !isNavigationBarTransitioning, !state.isFinished,
               let cell = collectionView.cellForItem(at: IndexPath(item: state.index, section: 0)) as? WelcomeHostingCell,
               let content = cell.pageContent else { return }
         guard activeContent !== content else { return }
@@ -488,6 +475,39 @@ public final class WelcomeViewController: UIViewController {
         // Freeze pending content even if the host keeps this controller visible.
         collectionView.isUserInteractionEnabled = false
         onFinish(outcome)
+    }
+}
+
+// MARK: - Navigation Bar Delegate
+
+extension WelcomeViewController: UINavigationBarDelegate {
+
+    /// Reserves the preceding page while UIKit performs its native Back transition.
+    public func navigationBar(_ navigationBar: UINavigationBar, shouldPop item: UINavigationItem) -> Bool {
+        guard !isUpdatingNavigationItems else { return true }
+        guard !isTransitioning, !isNavigationBarTransitioning, !state.isFinished,
+              state.index > 0, item === navigationBar.topItem else { return false }
+
+        isNavigationBarTransitioning = true
+        programmaticTarget = state.index - 1
+        deactivateContent()
+        collectionView.isScrollEnabled = false
+        updateControls()
+        return true
+    }
+
+    /// Scrolls to the page represented by the native bar's remaining top item.
+    public func navigationBar(_ navigationBar: UINavigationBar, didPop item: UINavigationItem) {
+        guard !isUpdatingNavigationItems else { return }
+        isNavigationBarTransitioning = false
+
+        guard let index = pageNavigationItems.firstIndex(where: { $0 === navigationBar.topItem }),
+              index != state.index else {
+            stopTransition()
+            activateCurrentContent()
+            return
+        }
+        navigate(to: index)
     }
 }
 
@@ -533,7 +553,7 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
 
     /// Suspends media and button navigation while the user is paging horizontally.
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        guard scrollView === collectionView, !state.isFinished else { return }
+        guard scrollView === collectionView, !isNavigationBarTransitioning, !state.isFinished else { return }
 
         deactivateContent()
         isTransitioning = true

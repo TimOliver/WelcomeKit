@@ -15,6 +15,6 @@ The four page definitions are in `Sources/ExampleWelcome.swift`. Welcome, featur
 
 The example uses the UIKit scene lifecycle. `SceneDelegate` creates a `UIWindow` attached to its `UIWindowScene` and retains the window's `ExampleCoordinator`. The scene manifest configures one application scene; the app supports a single window.
 
-`ExampleCoordinator` owns first-run persistence, controller replacement, and a mock sample queue. Samples start unchecked. Get Started queues samples only if selected; Skip discards pending changes. Both outcomes record onboarding as handled and open **Your workspace**. Its **Replay onboarding** button creates a fresh flow with unchecked samples, while preserving any mock samples already queued by the host. Adding the `--uitesting` launch argument resets the example's first-run and queue flags at launch.
+`ExampleCoordinator` starts onboarding on every app launch and displays its latest outcome. Get Started produces **Add starter projects: Yes** or **Add starter projects: No**, matching the completed choice; Skip produces **Skipped**. The result screen uses a native navigation controller with a large **WelcomeKit** title, one outcome label, and a **Start Over** button. Starting over creates a fresh flow with the starter-project option unchecked.
 
-The example demonstrates onboarding integration and mock host behavior. Artwork and starter projects are original placeholders; sample selection records a local flag without downloading content.
+The example keeps no persistent state. Artwork and starter projects are original placeholders used to demonstrate page content and option handling.

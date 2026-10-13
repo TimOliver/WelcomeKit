@@ -13,10 +13,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     // MARK: - Properties
 
-    /// The window containing either the welcome flow or the demo home screen.
+    /// The window containing either the welcome flow or its result.
     var window: UIWindow?
 
-    /// The host's owner of first-run policy, persistence, and screen transitions.
+    /// The host's owner of the welcome and result screens.
     private var coordinator: ExampleCoordinator?
 
     // MARK: - Scene Lifecycle

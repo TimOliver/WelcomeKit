@@ -93,7 +93,7 @@ Activation means the page has settled while the controller is visible, not merel
 
 `WelcomeAppearance` provides colors, base fonts, and maximum content width. Its `tintColor` defaults to `nil`, so the primary button, active progress dot, and options inherit the host view or window's tint and follow changes to it. Set `appearance.tintColor` to supply an explicit accent color. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
 
-Back and Skip are native `UIButton` controls. When built with Xcode 26 or later, they use Liquid Glass on iOS 26 and later. Earlier iOS versions and older toolchains use the plain button style. Titles still support localization, Dynamic Type, and right-to-left layout.
+Back uses the native `UINavigationBar` back button and chevron; Skip is a regular `UIBarButtonItem`. The bar is transparent on iOS 18 and earlier, and uses the system's Liquid Glass appearance on iOS 26 and later. UIKit handles item spacing, text sizing, and right-to-left layout; titles use WelcomeKit's localized defaults or your `WelcomeStrings` overrides. The bar is included in `WelcomeViewController`, so a host navigation controller is not required.
 
 ## Localization
 
@@ -103,7 +103,7 @@ Override any title independently; omitted titles keep their localized defaults. 
 
 ```swift
 let strings = WelcomeStrings(
-    getStarted: NSLocalizedString("Open Workspace", comment: "Finish onboarding and open the workspace")
+    getStarted: NSLocalizedString("Start Exploring", comment: "Finish onboarding and begin using the app")
 )
 
 let controller = try WelcomeViewController(pages: pages, strings: strings) { outcome in
@@ -121,7 +121,7 @@ These bundled translations cover the four navigation titles. The host still supp
 
 Open `Example/WelcomeKitExample.xcodeproj`, choose **WelcomeKitExample**, and run on an iPhone or iPad simulator. The project consumes the local Swift package. Its four pages introduce a sample app, present features and content sources, and offer optional starter projects using native media views. The host window supplies the accent color, which WelcomeKit inherits through its default appearance.
 
-Sample artwork and starter projects are demonstration placeholders. Get Started with samples selected records an idempotent mock queue in the host and opens the demo workspace. Skip leaves the queue unchanged. The host remembers that onboarding was handled and offers **Replay onboarding** to start a fresh flow. Launch with `--uitesting` to reset the example's first-run and queue flags.
+After onboarding, a native navigation controller shows a large **WelcomeKit** title and the latest outcome: **Add starter projects: Yes**, **Add starter projects: No**, or **Skipped**. **Start Over** creates a fresh flow with the starter-project option unchecked. Every app launch begins with onboarding; the example keeps no persistent state. Artwork and starter projects are demonstration placeholders.
 
 The Xcode project is checked in. If you change its definition, regenerate it with `xcodegen generate --spec Example/project.yml`.
 

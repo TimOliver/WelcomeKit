@@ -8,16 +8,16 @@
 import UIKit
 import WelcomeKit
 
-/// The shared colors used by the welcome flow and its host home screen.
+/// The welcome flow's colors and the example's shared accent.
 @MainActor
 enum ExampleTheme {
 
     // MARK: - Colors
 
-    /// The dark canvas behind page content and the home screen.
+    /// The dark canvas behind the welcome pages.
     static let background = UIColor(white: 0.07, alpha: 1)
 
-    /// The elevated background used for feature cards, content sources, and project rows.
+    /// The elevated background used for feature cards and content sources.
     static let card = UIColor(white: 0.12, alpha: 1)
 
     /// The primary accent used for controls and illustrations.
@@ -40,7 +40,7 @@ enum ExampleWelcome {
     static func appearance() -> WelcomeAppearance {
         var appearance = WelcomeAppearance()
 
-        // Inherit the host's tint and apply the same palette used by its home screen.
+        // Inherit the host's tint and apply the welcome pages' palette.
         appearance.backgroundColor = ExampleTheme.background
         appearance.titleColor = .white
         appearance.bodyColor = ExampleTheme.secondary
@@ -118,7 +118,6 @@ enum ExampleWelcome {
                     choices: [WelcomeOption(
                         id: "addSamples",
                         title: "Add starter projects",
-                        detail: "They’ll appear after you tap Get Started.",
                         initiallySelected: false
                     )]
                 ))

@@ -9,16 +9,15 @@ final class WelcomeKitExampleUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["--uitesting"]
         app.launch()
         waitForPage("welcome")
     }
 
     // MARK: - Onboarding Flow
 
-    func testSelectionSurvivesNavigationAndOnlyGetStartedQueuesSamples() {
+    func testSelectionSurvivesNavigationAndOnlyGetStartedReportsAnswers() {
         capture("01-welcome")
-        XCTAssertFalse(app.buttons["welcome.back"].exists)
+        XCTAssertFalse(backButton.exists)
         XCTAssertTrue(app.buttons["welcome.skip"].exists)
         tapPrimary()
         waitForPage("features")
@@ -34,7 +33,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
         XCTAssertEqual(option.value as? String, "Not selected")
         option.tap()
         XCTAssertEqual(option.value as? String, "Selected")
-        app.buttons["welcome.back"].tap()
+        backButton.tap()
         waitForPage("content")
         tapPrimary()
         waitForPage("samples")
@@ -42,39 +41,38 @@ final class WelcomeKitExampleUITests: XCTestCase {
 
         XCTAssertFalse(app.buttons["welcome.skip"].exists)
         app.scrollViews["welcome.content.samples"].swipeLeft()
-        XCTAssertFalse(app.staticTexts["example.samplesQueued"].exists)
+        XCTAssertFalse(app.staticTexts["example.result"].exists)
         XCTAssertTrue(app.buttons["welcome.primary"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.buttons["welcome.primary"].label, "Get Started")
         tapPrimary()
-        XCTAssertTrue(app.staticTexts["example.samplesQueued"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["welcome.primary"].exists)
+        waitForHome(result: "Add starter projects: Yes")
+        capture("06-home-selected")
     }
 
-    func testSkipDiscardsCheckedSamples() {
+    func testSkipReportsSkippedInsteadOfPendingSelections() {
         advanceToSamples()
         revealSamplesOption().tap()
-        app.buttons["welcome.back"].tap()
+        backButton.tap()
         waitForPage("content")
         app.buttons["welcome.skip"].tap()
-        XCTAssertTrue(app.staticTexts["example.emptyState"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["example.samplesQueued"].exists)
+        waitForHome(result: "Skipped")
+        capture("07-home-skipped")
     }
 
-    func testUncheckedCompletionAndReplayStartFresh() {
+    func testStartOverClearsSelectionsAndShowsTheLatestCompletedAnswer() {
         advanceToSamples()
-        XCTAssertEqual(revealSamplesOption().value as? String, "Not selected")
+        let option = revealSamplesOption()
+        XCTAssertEqual(option.value as? String, "Not selected")
+        option.tap()
         tapPrimary()
-        XCTAssertTrue(app.staticTexts["example.emptyState"].waitForExistence(timeout: 5))
+        waitForHome(result: "Add starter projects: Yes")
 
-        let replay = app.buttons["example.replay"]
-        for _ in 0..<4 where !replay.isHittable {
-            app.swipeUp()
-        }
-        XCTAssertTrue(replay.isHittable)
-        replay.tap()
+        revealStartOverButton().tap()
         waitForPage("welcome")
         advanceToSamples()
         XCTAssertEqual(revealSamplesOption().value as? String, "Not selected")
+        tapPrimary()
+        waitForHome(result: "Add starter projects: No")
     }
 
     // MARK: - Accessibility & Rotation
@@ -94,10 +92,25 @@ final class WelcomeKitExampleUITests: XCTestCase {
         XCTAssertEqual(option.value as? String, "Selected")
         capture("05-accessibility-landscape")
         tapPrimary()
-        XCTAssertTrue(app.staticTexts["example.samplesQueued"].waitForExistence(timeout: 5))
+        waitForHome(result: "Add starter projects: Yes")
+
+        let result = app.staticTexts["example.result"]
+        for _ in 0..<4 where !result.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(result.isHittable)
+        let startOver = revealStartOverButton()
+        capture("08-home-accessibility-landscape")
+        startOver.tap()
+        XCTAssertTrue(app.scrollViews["welcome.content.welcome"].waitForExistence(timeout: 5))
     }
 
     // MARK: - Test Helpers
+
+    /// UIKit owns the native Back control's identifier; its title comes from WelcomeStrings.
+    private var backButton: XCUIElement {
+        app.navigationBars["welcome.navigation"].buttons["Back"]
+    }
 
     private func capture(_ name: String) {
         // Capture the display after rotation; an app-frame crop can retain stale bounds.
@@ -129,6 +142,28 @@ final class WelcomeKitExampleUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: title)
         XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed)
+    }
+
+    /// Checks the native navigation title and the latest outcome shown by the host.
+    private func waitForHome(result expectedResult: String) {
+        XCTAssertTrue(app.navigationBars["WelcomeKit"].waitForExistence(timeout: 5))
+        let result = app.staticTexts["example.result"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertEqual(result.label, expectedResult)
+        let startOver = app.buttons["example.startOver"]
+        XCTAssertTrue(startOver.waitForExistence(timeout: 5))
+        XCTAssertEqual(startOver.label, "Start Over")
+        XCTAssertFalse(app.buttons["welcome.primary"].exists)
+    }
+
+    /// Keeps the host's action reachable when larger text needs vertical scrolling.
+    private func revealStartOverButton() -> XCUIElement {
+        let button = app.buttons["example.startOver"]
+        for _ in 0..<4 where !button.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(button.isHittable)
+        return button
     }
 
     /// Scrolls within the page so the option is reachable at large text sizes and in landscape.
