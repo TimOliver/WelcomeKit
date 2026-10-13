@@ -610,7 +610,12 @@ final class WelcomeViewControllerTests: XCTestCase {
         // UIKit owns bar-item typography and truncation; the complete supplied
         // titles remain available to accessibility without custom item views.
         for (item, expectedTitle) in [(back, strings.back), (skip, strings.skip)] {
-            XCTAssertEqual(item.title, expectedTitle)
+            if #available(iOS 26.0, *), item === back {
+                XCTAssertNil(item.title)
+                XCTAssertEqual(navigationBar.backItem?.backButtonDisplayMode, .minimal)
+            } else {
+                XCTAssertEqual(item.title, expectedTitle)
+            }
             XCTAssertEqual(item.accessibilityLabel ?? item.title, expectedTitle)
             XCTAssertNil(item.customView)
         }

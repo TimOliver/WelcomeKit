@@ -91,9 +91,9 @@ Factories must create a new view each time. In this example, `ContentSourcesView
 
 Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. The welcome blur/fade runs once per welcome page in each flow, respects Reduce Motion, and leaves navigation usable.
 
-`WelcomeAppearance` provides colors, base fonts, and maximum content width. Its `tintColor` defaults to `nil`, so the primary button, active progress dot, and options inherit the host view or window's tint and follow changes to it. Set `appearance.tintColor` to supply an explicit accent color. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
+`WelcomeAppearance` provides colors, base fonts, and maximum content width. Its `tintColor` defaults to `nil`, so the primary button, active progress dot, and options inherit the host view or window's tint and follow changes to it. Set `appearance.tintColor` to supply an explicit accent color. Back and Skip also use this tint on iOS 18 and earlier; on iOS 26 and later, they use the system label color. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
 
-Back uses the native `UINavigationBar` back button and chevron; Skip is a regular `UIBarButtonItem`. The bar is transparent on iOS 18 and earlier, and uses the system's Liquid Glass appearance on iOS 26 and later. UIKit handles item spacing, text sizing, and right-to-left layout; titles use WelcomeKit's localized defaults or your `WelcomeStrings` overrides. The bar is included in `WelcomeViewController`, so a host navigation controller is not required.
+Back uses the native `UINavigationBar` back button and chevron; Skip is a regular `UIBarButtonItem`. Back shows only the chevron on iOS 26 and later, and includes its localized title on earlier versions. The bar is transparent on iOS 18 and earlier, and uses the system's Liquid Glass appearance on iOS 26 and later. UIKit handles item spacing, text sizing, and right-to-left layout; titles use WelcomeKit's localized defaults or your `WelcomeStrings` overrides. The bar is included in `WelcomeViewController`, so a host navigation controller is not required.
 
 ## Localization
 

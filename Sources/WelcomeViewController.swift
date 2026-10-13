@@ -272,20 +272,35 @@ public final class WelcomeViewController: UIViewController {
 
     /// Creates native bar items and preserves the system's Liquid Glass appearance on newer releases.
     private func configureNavigationBar() {
+        // Plain bars inherit the app's accent; glass controls use the system label color.
+        let buttonTint: UIColor?
+        if #available(iOS 26.0, *) {
+            buttonTint = .label
+        } else {
+            buttonTint = nil
+        }
+
         for (index, item) in pageNavigationItems.enumerated() {
             // The preceding item's backBarButtonItem supplies the title and tint.
             // UIKit supplies the chevron and handles the native pop action.
             let backButton = UIBarButtonItem(title: strings.back, style: .plain, target: nil, action: nil)
-            backButton.tintColor = appearance.bodyColor
+            backButton.tintColor = buttonTint
             backButton.accessibilityIdentifier = "welcome.back"
             backButton.accessibilityLabel = strings.back
             item.backBarButtonItem = backButton
+
+            // An explicit bar-item title overrides the minimal display mode.
+            // Clear only its visible title so glass uses the native chevron alone.
+            if #available(iOS 26.0, *) {
+                backButton.title = nil
+                item.backButtonDisplayMode = .minimal
+            }
 
             // Skip is available on every page except the final confirmation.
             if index < state.pages.count - 1 {
                 let skipButton = UIBarButtonItem(title: strings.skip, style: .plain,
                                                  target: self, action: #selector(skip))
-                skipButton.tintColor = appearance.bodyColor
+                skipButton.tintColor = buttonTint
                 skipButton.accessibilityIdentifier = "welcome.skip"
                 skipButton.accessibilityLabel = strings.skip
                 item.rightBarButtonItem = skipButton

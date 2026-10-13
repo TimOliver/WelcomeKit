@@ -32,6 +32,7 @@ public struct WelcomeAppearance {
     /// The accent color used for the primary button, page indicator, and selected options.
     /// Defaults to `nil`, inheriting the host view or window's tint color.
     /// Supply a color to override the inherited tint for this welcome flow.
+    /// Back and Skip also use this tint on iOS 18 and earlier, and use the system label color on iOS 26 and later.
     public var tintColor: UIColor? = nil
 
     /// The background color of the controller and its pages. Defaults to the system background color.
@@ -40,7 +41,7 @@ public struct WelcomeAppearance {
     /// The color of page headings and option titles. Defaults to the primary label color.
     public var titleColor: UIColor = .label
 
-    /// The color of body text, option details, and secondary navigation controls.
+    /// The color of body text and option details.
     /// Defaults to the secondary label color.
     public var bodyColor: UIColor = .secondaryLabel
 
