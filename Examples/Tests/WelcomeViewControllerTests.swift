@@ -132,6 +132,95 @@ final class WelcomeViewControllerTests: XCTestCase {
         await host.dismiss()
     }
 
+    // MARK: - Tint Inheritance
+
+    @MainActor
+    func testDefaultTintFollowsTheHostAfterPreloadingAndAcrossPageChanges() throws {
+        let firstTint = UIColor(red: 0.55, green: 0.18, blue: 0.75, alpha: 1)
+        let nextTint = UIColor(red: 0.16, green: 0.62, blue: 0.35, alpha: 1)
+        let controller = try WelcomeViewController(pages: [
+            optionsPage("first", choices: [WelcomeOption(id: "samples", title: "Samples", initiallySelected: true)]),
+            optionsPage("second", choices: [WelcomeOption(id: "sync", title: "Sync", initiallySelected: true)])
+        ]) { _ in }
+
+        // Loading before presentation must not turn UIKit's fallback tint into a permanent override.
+        XCTAssertNil(WelcomeAppearance().tintColor)
+        controller.loadViewIfNeeded()
+        let host = ViewHost(controller, tintColor: firstTint)
+        defer { host.close() }
+        XCTAssertTrue(controller.view.window === host.window)
+        try assertAccent(firstTint, for: "welcome.option.first.samples", in: controller)
+
+        host.window.tintColor = nextTint
+        layout(controller)
+        try assertAccent(nextTint, for: "welcome.option.first.samples", in: controller)
+
+        let option: UIControl = try find("welcome.option.first.samples", in: controller.view)
+        option.sendActions(for: .touchUpInside)
+        XCTAssertFalse(option.isSelected)
+        try assertAccent(nextTint, for: "welcome.option.first.samples", in: controller)
+
+        // Recreated cells must read the current inherited tint as well as existing controls.
+        try tap("welcome.primary", in: controller)
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        collection.reloadData()
+        layout(controller)
+        XCTAssertEqual(controller.currentPageID, "second")
+        try assertAccent(nextTint, for: "welcome.option.second.sync", in: controller)
+    }
+
+    @MainActor
+    func testExplicitTintOverridesTheHostUntilTheRootViewOverrideIsCleared() throws {
+        let overrideTint = UIColor(red: 0.9, green: 0.42, blue: 0.08, alpha: 1)
+        let hostTint = UIColor(red: 0.2, green: 0.65, blue: 0.55, alpha: 1)
+        var appearance = WelcomeAppearance()
+        appearance.tintColor = overrideTint
+        let controller = try WelcomeViewController(
+            pages: [optionsPage("choices", choices: [
+                WelcomeOption(id: "samples", title: "Samples", initiallySelected: true)
+            ])],
+            appearance: appearance
+        ) { _ in }
+        controller.loadViewIfNeeded()
+        let host = ViewHost(controller, tintColor: .purple)
+        defer { host.close() }
+        try assertAccent(overrideTint, for: "welcome.option.choices.samples", in: controller)
+
+        host.window.tintColor = hostTint
+        layout(controller)
+        try assertAccent(overrideTint, for: "welcome.option.choices.samples", in: controller)
+
+        // UIKit's normal nil-tint behavior remains available after setting an explicit appearance.
+        controller.view.tintColor = nil
+        layout(controller)
+        try assertAccent(hostTint, for: "welcome.option.choices.samples", in: controller)
+    }
+
+    @MainActor
+    func testDynamicHostTintResolvesTheSelectionBorderWhenTheColorAppearanceChanges() throws {
+        let lightTint = UIColor(red: 0.65, green: 0.15, blue: 0.35, alpha: 1)
+        let darkTint = UIColor(red: 0.95, green: 0.45, blue: 0.65, alpha: 1)
+        let tint = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? darkTint : lightTint
+        }
+        let controller = try WelcomeViewController(pages: [
+            optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Samples", initiallySelected: true)])
+        ]) { _ in }
+        let host = ViewHost(controller, tintColor: tint)
+        defer { host.close() }
+
+        controller.overrideUserInterfaceStyle = .light
+        layout(controller)
+        try assertAccent(tint, for: "welcome.option.choices.samples", in: controller)
+        let option: UIControl = try find("welcome.option.choices.samples", in: controller.view)
+        let lightBorder = option.layer.borderColor
+
+        controller.overrideUserInterfaceStyle = .dark
+        layout(controller)
+        try assertAccent(tint, for: "welcome.option.choices.samples", in: controller)
+        XCTAssertNotEqual(option.layer.borderColor, lightBorder)
+    }
+
     // MARK: - Page Lifecycle & Interrupted Transitions
 
     @MainActor
@@ -493,6 +582,35 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     // MARK: - View Interaction Helpers
 
+    /// Checks both direct tint consumers and colors derived from the tint for a visible option.
+    @MainActor
+    private func assertAccent(_ expected: UIColor, for optionID: String,
+                              in controller: WelcomeViewController,
+                              file: StaticString = #filePath, line: UInt = #line) throws {
+        let primary: UIButton = try find("welcome.primary", in: controller.view, file: file, line: line)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view, file: file, line: line)
+        let option: UIControl = try find(optionID, in: controller.view, file: file, line: line)
+        let checkmark = try XCTUnwrap(descendants(option).compactMap { $0 as? UIImageView }.first,
+                                      file: file, line: line)
+        let configuration = try XCTUnwrap(primary.configuration, file: file, line: line)
+        let captionColor = WelcomeAppearance().captionColor
+        let borderColor = option.isSelected ? expected.withAlphaComponent(0.65) : captionColor.withAlphaComponent(0.25)
+
+        XCTAssertEqual(controller.view.tintColor, expected, file: file, line: line)
+        XCTAssertEqual(primary.tintColor, expected, file: file, line: line)
+        XCTAssertNil(configuration.baseBackgroundColor, file: file, line: line)
+        XCTAssertEqual(configuration.background.resolvedBackgroundColor(for: primary.tintColor)
+            .resolvedColor(with: primary.traitCollection), expected.resolvedColor(with: primary.traitCollection),
+                       file: file, line: line)
+        XCTAssertEqual(progress.currentPageIndicatorTintColor, expected, file: file, line: line)
+        XCTAssertEqual(option.tintColor, expected, file: file, line: line)
+        XCTAssertEqual(checkmark.tintColor, option.isSelected ? expected : captionColor, file: file, line: line)
+        XCTAssertEqual(option.backgroundColor, expected.withAlphaComponent(option.isSelected ? 0.12 : 0.045),
+                       file: file, line: line)
+        XCTAssertEqual(option.layer.borderColor, borderColor.resolvedColor(with: option.traitCollection).cgColor,
+                       file: file, line: line)
+    }
+
     /// Applies a host-selected text size without changing the simulator's global settings.
     @MainActor
     private func setContentSizeCategory(_ category: UIContentSizeCategory,
@@ -652,14 +770,20 @@ private final class ViewHost {
     let container = UIViewController()
     let controller: UIViewController
 
-    init(_ controller: UIViewController, size: CGSize = CGSize(width: 390, height: 844)) {
+    init(_ controller: UIViewController, size: CGSize = CGSize(width: 390, height: 844), tintColor: UIColor? = nil) {
         self.controller = controller
         window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        window.tintColor = tintColor
         window.rootViewController = container
 
         // Complete containment without showing the window or starting automatic appearance transitions.
         container.loadViewIfNeeded()
         container.view.frame = window.bounds
+        if tintColor != nil && container.view.superview == nil {
+            // A hidden root controller is not always installed automatically. Tint tests
+            // require a real window hierarchy while preserving synchronous page navigation.
+            window.addSubview(container.view)
+        }
         container.addChild(controller)
         controller.loadViewIfNeeded()
         container.view.addSubview(controller.view)

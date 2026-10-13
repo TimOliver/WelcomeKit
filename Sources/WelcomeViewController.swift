@@ -64,7 +64,7 @@ public final class WelcomeViewController: UIViewController {
     private let primaryButton = UIButton(type: .system)
 
     /// Displays the current position without accepting navigation gestures.
-    private let pageControl = UIPageControl()
+    private let pageControl = WelcomePageControl()
 
     /// The settled page whose content lifecycle is active.
     private weak var activeContent: WelcomePageContentView?
@@ -92,9 +92,11 @@ public final class WelcomeViewController: UIViewController {
     ///   - onFinish: Called on the main actor once the user completes or skips the flow.
     ///     The host is responsible for dismissal, persistence, and any work requested by the answers.
     /// - Throws: A `WelcomeConfigurationError` if the page list or its identifiers are invalid.
-    public init(pages: [WelcomePage], appearance: WelcomeAppearance? = nil,
+    public init(pages: [WelcomePage],
+                appearance: WelcomeAppearance? = nil,
                 strings: WelcomeStrings = WelcomeStrings(),
                 onFinish: @escaping (WelcomeOutcome) -> Void) throws {
+        
         // Validate page identity and capture each option's initial value before creating the UI.
         state = try WelcomeFlowState(pages: pages)
         self.appearance = appearance ?? WelcomeAppearance()
@@ -119,7 +121,9 @@ public final class WelcomeViewController: UIViewController {
 
         // Apply the host's appearance before configuring child views.
         view.backgroundColor = appearance.backgroundColor
-        view.tintColor = appearance.tintColor
+        if let tintColor = appearance.tintColor {
+            view.tintColor = tintColor
+        }
 
         configureCollectionView()
         configureControls()
@@ -292,7 +296,7 @@ public final class WelcomeViewController: UIViewController {
 
         // Use a filled capsule for Continue and Get Started, with space for larger text.
         var configuration = UIButton.Configuration.filled()
-        configuration.baseBackgroundColor = appearance.tintColor
+        // An unset background color lets UIKit use the button's inherited tint.
         configuration.baseForegroundColor = appearance.buttonTextColor
         configuration.cornerStyle = .capsule
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 17, leading: 24, bottom: 17, trailing: 24)
@@ -304,7 +308,6 @@ public final class WelcomeViewController: UIViewController {
 
         // Progress is informational; buttons and horizontal swipes drive navigation.
         pageControl.numberOfPages = state.pages.count
-        pageControl.currentPageIndicatorTintColor = appearance.tintColor
         pageControl.pageIndicatorTintColor = appearance.captionColor.withAlphaComponent(0.35)
         pageControl.isUserInteractionEnabled = false
         pageControl.accessibilityTraits = .staticText
@@ -535,96 +538,5 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
         if scrollView === collectionView {
             settleOnVisiblePage(announce: true)
         }
-    }
-}
-
-// MARK: - Navigation Button
-
-/// Measures wrapped navigation titles and positions the optional icon on the leading edge.
-private final class WelcomeNavigationButton: UIButton {
-
-    /// Returns the space needed for the title and icon while keeping a minimum 44-point tap target.
-    override func sizeThatFits(_ size: CGSize) -> CGSize {
-        guard size.width > 0 else { return .zero }
-
-        let imageSize = currentImage?.size ?? .zero
-        let imageSpacing: CGFloat = imageSize.width > 0 ? 4 : 0
-        let titleWidth = max(1, size.width - imageSize.width - imageSpacing)
-        let titleSize = titleLabel?.sizeThatFits(
-            CGSize(width: titleWidth, height: .greatestFiniteMagnitude)) ?? .zero
-        return CGSize(width: min(size.width, max(44, ceil(imageSize.width + imageSpacing + titleSize.width))),
-                      height: max(44, ceil(max(imageSize.height, titleSize.height))))
-    }
-
-    /// Centers the measured content inside the tap target without relying on UIButton's single-line sizing.
-    override func layoutSubviews() {
-        super.layoutSubviews()
-
-        let imageSize = currentImage?.size ?? .zero
-        let imageSpacing: CGFloat = imageSize.width > 0 ? 4 : 0
-        let availableWidth = max(0, bounds.width - imageSize.width - imageSpacing)
-        let measuredTitle = titleLabel?.sizeThatFits(
-            CGSize(width: max(1, availableWidth), height: .greatestFiniteMagnitude)) ?? .zero
-        let titleSize = CGSize(width: min(availableWidth, ceil(measuredTitle.width)),
-                               height: ceil(measuredTitle.height))
-        let contentWidth = imageSize.width + imageSpacing + titleSize.width
-        let contentX = bounds.midX - contentWidth / 2
-        let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
-
-        imageView?.frame = CGRect(x: isRightToLeft ? contentX + titleSize.width + imageSpacing : contentX,
-                                  y: bounds.midY - imageSize.height / 2,
-                                  width: imageSize.width, height: imageSize.height)
-        titleLabel?.frame = CGRect(x: isRightToLeft ? contentX : contentX + imageSize.width + imageSpacing,
-                                   y: bounds.midY - titleSize.height / 2,
-                                   width: titleSize.width, height: titleSize.height)
-    }
-}
-
-// MARK: - Paging Layout
-
-/// Preserves the configured page order while following the interface's reading direction.
-private final class WelcomePagingLayout: UICollectionViewFlowLayout {
-
-    /// Allows the first page to begin on the right in right-to-left layouts.
-    override var flipsHorizontallyInOppositeLayoutDirection: Bool {
-        true
-    }
-}
-
-// MARK: - Page Hosting Cell
-
-/// Owns the content view for a displayed page and tears down its media before reuse.
-private final class WelcomeHostingCell: UICollectionViewCell {
-
-    /// The page content currently installed in this cell.
-    private(set) var pageContent: WelcomePageContentView?
-
-    /// Replaces the previous page content and fills the cell with the new content.
-    /// - Parameter content: A fresh content view configured with the flow's current answers.
-    func host(_ content: WelcomePageContentView) {
-        // Media must stop before its content view leaves the hierarchy.
-        pageContent?.deactivate()
-        pageContent?.removeFromSuperview()
-        pageContent = content
-
-        contentView.addSubview(content)
-        content.frame = contentView.bounds
-        setNeedsLayout()
-    }
-
-    /// Resizes the hosted page whenever the collection view changes the cell's viewport.
-    override func layoutSubviews() {
-        super.layoutSubviews()
-
-        pageContent?.frame = contentView.bounds
-    }
-
-    /// Removes the previous page so reused cells cannot retain active media or stale answers.
-    override func prepareForReuse() {
-        super.prepareForReuse()
-
-        pageContent?.deactivate()
-        pageContent?.removeFromSuperview()
-        pageContent = nil
     }
 }

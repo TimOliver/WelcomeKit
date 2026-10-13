@@ -91,7 +91,7 @@ Factories must create a new view each time. In this example, `ImportMethodsView`
 
 Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. The welcome blur/fade runs once per welcome page in each flow, respects Reduce Motion, and leaves navigation usable.
 
-`WelcomeAppearance` provides colors, base fonts, and maximum content width. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
+`WelcomeAppearance` provides colors, base fonts, and maximum content width. Its `tintColor` defaults to `nil`, so the primary button, active progress dot, and options inherit the host view or window's tint and follow changes to it. Set `appearance.tintColor` to supply an explicit accent color. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
 
 ## Localization
 
@@ -143,7 +143,7 @@ pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization --use
 
 Use an available simulator name on your machine. The package scheme runs flow-state and localization tests. The CocoaPods `Localization` test spec uses the same localization tests to check its built resource bundle. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Examples/Tests` rather than the package's hostless test target.
 
-Validated with Xcode 27.1 and iOS 18.6 simulators: 16 flow-state tests, 7 localization tests, 12 hosted UIKit tests, and 4 UI tests pass. Frame layout coverage includes safe-area resizing, long button titles at accessibility text sizes, and right-to-left navigation and options. CocoaPods local lint/build validation passes with dynamic frameworks and static libraries; both integrations also passed the same 7 localization tests when localization was added. The four example screens and the largest accessibility text size in landscape were visually reviewed.
+Validated with Xcode 27.1 and iOS 18.6 simulators: 16 flow-state tests, 7 localization tests, and 15 hosted UIKit tests pass. UIKit coverage includes safe-area resizing, long button titles at accessibility text sizes, right-to-left navigation and options, inherited and explicit tints, and dynamic-color updates. The 4 end-to-end UI tests passed during the frame-layout conversion. CocoaPods local lint/build validation passes with dynamic frameworks and static libraries; both integrations also passed the same 7 localization tests when localization was added. The four example screens and the largest accessibility text size in landscape were visually reviewed.
 
 Separate consumer apps on iOS 27.1 also verified French and Japanese defaults and partial overrides through SPM, CocoaPods dynamic frameworks, and CocoaPods static libraries. An unsupported Dutch preference fell back to English.
 
