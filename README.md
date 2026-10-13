@@ -1,2 +1,131 @@
 # WelcomeKit
-An extensible, reusable iOS framework for onboarding users into an app the first time they've opened it.
+
+A reusable UIKit onboarding library for iOS 15 and later. Supply an ordered array of welcome, information, and options pages. WelcomeKit presents them and collects temporary choices; your app applies the result.
+
+The initial implementation includes a four-page iComics example, Swift Package Manager and CocoaPods integration, and tests for flow state and UIKit behavior. It requires a Swift 5.7 or newer compiler and uses Swift 5 language mode. There are no third-party runtime dependencies.
+
+## Installation
+
+### Swift Package Manager
+
+In Xcode, choose **Add Package Dependencies → Add Local** and select this checkout. Add the `WelcomeKit` product to your app target. For another local package:
+
+```swift
+.package(path: "../WelcomeKit")
+```
+
+Add `"WelcomeKit"` to the consuming target's dependencies. The package declares iOS 15 as its minimum version.
+
+### CocoaPods
+
+Reference the local checkout from your app's Podfile:
+
+```ruby
+platform :ios, '15.0'
+
+target 'YourApp' do
+  pod 'WelcomeKit', :path => '../WelcomeKit'
+end
+```
+
+Run `pod install` and open the generated workspace. `WelcomeKit.podspec` and `Package.swift` use the same `Sources` tree. Version `0.1.0` is prepared in the podspec; a release tag and public CocoaPods publication are not created by this checkout.
+
+## Present a flow
+
+Create page definitions and a fresh controller on the main actor for each presentation:
+
+```swift
+import WelcomeKit
+
+let pages: [WelcomePage] = [
+    WelcomePage(id: "welcome", template: .welcome(WelcomeContent(
+        title: "Welcome",
+        body: "Make yourself at home."
+    ))),
+    WelcomePage(id: "preferences", template: .options(WelcomeOptions(
+        content: WelcomeContent(title: "Start with something to read"),
+        choices: [WelcomeOption(
+            id: "samples",
+            title: "Add sample content",
+            detail: "It will be added after you tap Get Started."
+        )]
+    )))
+]
+
+let controller = try WelcomeViewController(pages: pages) { [weak self] outcome in
+    switch outcome {
+    case .completed(let answers):
+        if answers["preferences", "samples"] == true {
+            self?.queueSampleContent() // Your app's work.
+        }
+    case .skipped:
+        break // Preserve existing app settings.
+    }
+    self?.dismiss(animated: true) // Or replace your root/embedded controller.
+}
+present(controller, animated: true)
+```
+
+Page IDs must be unique; option IDs must be unique within their page. Invalid definitions throw `WelcomeConfigurationError`. Options may appear anywhere, may start checked or unchecked, and never require a choice to continue. Returned answers include every configured option, including `false` values.
+
+Back, Continue, and horizontal swipes preserve selections. Only Get Started completes; scrolling past the final page does nothing. Skip immediately reports `.skipped` without returning pending choices. Each flow reports at most one outcome. The host owns dismissal, persistence, first-run policy, downloads, and imports.
+
+## Content and appearance
+
+`WelcomeContent` accepts a title, optional body and caption, and optional media. Body and caption support plain string literals or `.attributed(NSAttributedString)` for selective emphasis. Fonts scale with Dynamic Type; content scrolls vertically when necessary while shared controls stay anchored.
+
+Use `WelcomeMedia.image(image, accessibilityLabel: "Description")` for an aspect-fit image. For native custom media, supply a factory and height measurement:
+
+```swift
+let media = WelcomeMedia(
+    makeView: { ImportMethodsView() },
+    preferredHeight: { view, width in
+        view.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
+    },
+    didBecomeActive: { view in /* Start visible-page work. */ },
+    didResignActive: { view in /* Stop visible-page work. */ }
+)
+```
+
+Factories must create a new view each time. Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. Custom media should provide its own accessible text and respond to Dynamic Type. The welcome blur/fade runs once per welcome page in each flow, respects Reduce Motion, and leaves navigation usable.
+
+`WelcomeAppearance` provides colors, base fonts, and maximum content width. `WelcomeStrings` supplies navigation labels for localization. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
+
+## Run the iComics example
+
+Open `Examples/iComicsExample.xcodeproj`, choose **iComicsExample**, and run on an iPhone or iPad simulator. The project consumes the local Swift package. Its four pages demonstrate the app icon, file formats, import methods, and optional samples using native media views.
+
+Sample artwork is original placeholder artwork; no sample files or external licenses are implied. Get Started with samples selected records an idempotent mock queue in the host and opens the demo library. Skip leaves the queue unchanged. The host remembers that onboarding was handled and offers **Replay onboarding** to start a fresh flow. Launch with `--uitesting` to reset the example's first-run and queue flags.
+
+The Xcode project is checked in. If you change its definition, regenerate it with `xcodegen generate --spec Examples/project.yml`.
+
+## Validation
+
+Run the package's tests against an installed iOS simulator, for example:
+
+```sh
+xcodebuild -scheme WelcomeKit \
+  -destination 'platform=iOS Simulator,name=iPhone SE (3rd generation)' test
+
+xcodebuild -project Examples/iComicsExample.xcodeproj \
+  -scheme iComicsExample \
+  -destination 'platform=iOS Simulator,name=iPhone SE (3rd generation)' test
+
+pod lib lint WelcomeKit.podspec --allow-warnings
+```
+
+Use an available simulator name on your machine. The package scheme runs flow-state tests. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Examples/Tests` rather than the package's hostless test target.
+
+Validated with Xcode 27.1 and iOS 18.6 simulators: 16 flow-state tests, 9 hosted UIKit tests, and 4 UI tests pass. CocoaPods local lint/build validation also passes. The four example screens and the largest accessibility text size in landscape were visually reviewed.
+
+The package is UIKit-based, so `swift test` on a macOS destination is not an iOS test run. iOS 15 is the deployment target; an iOS 15 runtime or device was not available for this validation.
+
+The [project summary](SUMMARY.md) records the design and remaining product decisions. The original handoff and mockups remain in `WelcomeKit-Codex-Handoff.zip`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
