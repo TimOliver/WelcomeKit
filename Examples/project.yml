@@ -1,0 +1,78 @@
+name: iComicsExample
+options:
+  bundleIdPrefix: com.timoliver
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+  xcodeVersion: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+packages:
+  WelcomeKit:
+    path: ..
+targets:
+  iComicsExample:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    dependencies:
+      - package: WelcomeKit
+        product: WelcomeKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.timoliver.WelcomeKitExample
+        PRODUCT_NAME: iComicsExample
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: iComics Demo
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        MARKETING_VERSION: 1.0
+        CURRENT_PROJECT_VERSION: 1
+        CODE_SIGN_STYLE: Automatic
+  iComicsExampleTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: iComicsExample
+      - package: WelcomeKit
+        product: WelcomeKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.timoliver.WelcomeKitExampleTests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/iComicsExample.app/iComicsExample"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  iComicsExampleUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: iComicsExample
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.timoliver.WelcomeKitExampleUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: iComicsExample
+schemes:
+  iComicsExample:
+    build:
+      targets:
+        iComicsExample: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - iComicsExampleTests
+        - iComicsExampleUITests
+    archive:
+      config: Release
