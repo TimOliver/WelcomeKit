@@ -1,6 +1,6 @@
 //
-//  DemoLibraryViewController.swift
-//  iComicsExample
+//  DemoHomeViewController.swift
+//  WelcomeKitExample
 //
 //  Copyright 2026 Tim Oliver. All rights reserved.
 //
@@ -9,7 +9,7 @@ import UIKit
 
 /// A deliberately small host screen showing when onboarding choices take effect.
 @MainActor
-final class DemoLibraryViewController: UIViewController {
+final class DemoHomeViewController: UIViewController {
 
     // MARK: - Private Properties
 
@@ -19,14 +19,14 @@ final class DemoLibraryViewController: UIViewController {
     /// Asks the host coordinator to create another welcome flow.
     private let onReplay: () -> Void
 
-    /// Keeps the library summary reachable when it exceeds the available height.
+    /// Keeps the workspace summary reachable when it exceeds the available height.
     private let scrollView = UIScrollView()
 
-    /// The small app name above the library heading.
-    private let eyebrowLabel = UILabel.example("iCOMICS EXAMPLE", style: .caption1, color: IComicsTheme.orange)
+    /// The small app name above the workspace heading.
+    private let eyebrowLabel = UILabel.example("WELCOMEKIT EXAMPLE", style: .caption1, color: ExampleTheme.accent)
 
     /// The accessible heading identifying the host screen.
-    private let titleLabel = UILabel.example("Your library", style: .largeTitle, color: .white)
+    private let titleLabel = UILabel.example("Your workspace", style: .largeTitle, color: .white)
 
     /// Starts a fresh welcome flow without changing the host's committed choice.
     private let replayButton = UIButton(type: .system)
@@ -34,14 +34,14 @@ final class DemoLibraryViewController: UIViewController {
     /// The summary's views, kept in their display and accessibility order.
     private var contentViews = [UIView]()
 
-    /// The fixed-height illustration selected for the current library state.
+    /// The fixed-height illustration selected for the current workspace state.
     private var illustrationView: UIView?
 
     // MARK: - View Creation
 
-    /// Creates a library screen that reflects the host's committed onboarding choice.
+    /// Creates a home screen that reflects the host's committed onboarding choice.
     /// - Parameters:
-    ///   - samplesQueued: Whether to display the mock sample queue or the empty library.
+    ///   - samplesQueued: Whether to display the mock sample queue or the empty workspace.
     ///   - onReplay: The action to perform when the user requests another welcome flow.
     init(samplesQueued: Bool, onReplay: @escaping () -> Void) {
         self.samplesQueued = samplesQueued
@@ -60,12 +60,12 @@ final class DemoLibraryViewController: UIViewController {
         .lightContent
     }
 
-    /// Builds a scrollable library summary and the onboarding replay control.
+    /// Builds a scrollable workspace summary and the onboarding replay control.
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        view.backgroundColor = IComicsTheme.background
-        view.accessibilityIdentifier = "icomics.library"
+        view.backgroundColor = ExampleTheme.background
+        view.accessibilityIdentifier = "example.home"
         scrollView.alwaysBounceVertical = true
         scrollView.contentInsetAdjustmentBehavior = .never
         view.addSubview(scrollView)
@@ -76,47 +76,46 @@ final class DemoLibraryViewController: UIViewController {
 
         // Display only the choice committed by the host after Get Started.
         if samplesQueued {
-            let covers = SampleCoversView()
-            illustrationView = covers
-            contentViews.append(covers)
+            let cards = SampleCardsView()
+            illustrationView = cards
+            contentViews.append(cards)
 
-            let queued = UILabel.example("Samples queued", style: .title2, color: .white)
-            queued.accessibilityIdentifier = "icomics.samplesQueued"
+            let queued = UILabel.example("Starter projects queued", style: .title2, color: .white)
+            queued.accessibilityIdentifier = "example.samplesQueued"
             contentViews.append(queued)
             contentViews.append(UILabel.example(
-                "Your choice reached the host app after Get Started. A real library would show download progress here.",
-                style: .body, color: IComicsTheme.secondary
+                "Your starter projects are in the demo queue. This is where your app could prepare sample content after onboarding.",
+                style: .body, color: ExampleTheme.secondary
             ))
             contentViews.append(MockQueueView())
         } else {
             let icon = UIImageView(image: UIImage(
-                systemName: "books.vertical",
+                systemName: "square.grid.2x2",
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 68, weight: .light)
             ))
-            icon.tintColor = IComicsTheme.orange
+            icon.tintColor = ExampleTheme.accent
             icon.contentMode = .center
             illustrationView = icon
             contentViews.append(icon)
 
-            let empty = UILabel.example("Room for your next story", style: .title2, color: .white)
-            empty.accessibilityIdentifier = "icomics.emptyLibrary"
+            let empty = UILabel.example("Ready for your next idea", style: .title2, color: .white)
+            empty.accessibilityIdentifier = "example.emptyState"
             contentViews.append(empty)
             contentViews.append(UILabel.example(
-                "Your library is ready. No sample downloads were queued. In the full app, this is where you would import and read your comics.",
-                style: .body, color: IComicsTheme.secondary
+                "Your workspace is ready. No starter projects were added. Bring your own content or replay onboarding to try the sample option.",
+                style: .body, color: ExampleTheme.secondary
             ))
         }
 
         contentViews.append(UILabel.example(
             "This is a WelcomeKit demonstration. The artwork and queue are placeholders; this app doesn’t download or import files.",
-            style: .footnote, color: IComicsTheme.quiet
+            style: .footnote, color: ExampleTheme.quiet
         ))
 
         // Replaying starts a new flow while keeping the host's committed queue state.
         var configuration = UIButton.Configuration.filled()
         configuration.title = "Replay onboarding"
-        configuration.baseBackgroundColor = IComicsTheme.orange
-        configuration.baseForegroundColor = .black
+        configuration.baseForegroundColor = .white
         configuration.cornerStyle = .capsule
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 18, leading: 24, bottom: 18, trailing: 24)
         configuration.titleLineBreakMode = .byWordWrapping
@@ -124,7 +123,7 @@ final class DemoLibraryViewController: UIViewController {
         replayButton.configuration = configuration
         replayButton.titleLabel?.numberOfLines = 0
         replayButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        replayButton.accessibilityIdentifier = "icomics.replay"
+        replayButton.accessibilityIdentifier = "example.replay"
         replayButton.addTarget(self, action: #selector(replayWelcome), for: .touchUpInside)
         contentViews.append(replayButton)
 
@@ -212,7 +211,7 @@ final class DemoLibraryViewController: UIViewController {
     }
 }
 
-/// A static queue card demonstrating where host-owned downloads would appear.
+/// A static queue card showing sample preparation owned by the host app.
 @MainActor
 private final class MockQueueView: UIView {
 
@@ -220,7 +219,7 @@ private final class MockQueueView: UIView {
 
     /// The sample titles and their explanatory placeholder status.
     private let labels = ["Orbit", "Wilds", "Spark"].map { title in
-        UILabel.example("\(title)  ·  Queued (demo)", style: .subheadline, color: IComicsTheme.secondary)
+        UILabel.example("\(title)  ·  Queued (demo)", style: .subheadline, color: ExampleTheme.secondary)
     }
 
     // MARK: - View Creation
@@ -229,7 +228,7 @@ private final class MockQueueView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        backgroundColor = IComicsTheme.card
+        backgroundColor = ExampleTheme.card
         layer.cornerRadius = 16
         labels.forEach(addSubview)
     }

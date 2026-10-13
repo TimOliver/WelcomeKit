@@ -1,6 +1,6 @@
 //
 //  WelcomeMediaViews.swift
-//  iComicsExample
+//  WelcomeKitExample
 //
 //  Copyright 2026 Tim Oliver. All rights reserved.
 //
@@ -13,24 +13,24 @@ final class AppIconMediaView: UIView {
 
     // MARK: - Private Properties
 
-    /// The original placeholder icon, drawn entirely within the example target.
-    private let icon = ComicIconView()
+    /// The neutral app tile, assembled entirely within the example target.
+    private let icon = AppTileView()
 
     // MARK: - View Creation
 
-    /// Creates the icon container and its surrounding orange glow.
+    /// Creates the icon container and its surrounding accent glow.
     override init(frame: CGRect) {
         super.init(frame: frame)
 
         addSubview(icon)
-        icon.layer.shadowColor = IComicsTheme.orange.cgColor
+        icon.layer.shadowColor = ExampleTheme.accent.cgColor
         icon.layer.shadowOpacity = 0.2
         icon.layer.shadowRadius = 32
         icon.layer.shadowOffset = .zero
 
         // Expose the illustration as one image, without its decorative subviews.
         isAccessibilityElement = true
-        accessibilityLabel = "iComics app icon"
+        accessibilityLabel = "WelcomeKit example app icon"
         accessibilityTraits = .image
     }
 
@@ -51,106 +51,69 @@ final class AppIconMediaView: UIView {
     }
 }
 
-/// Original, code-drawn placeholder artwork, kept inside the example target.
+/// A neutral app tile with a gradient and a native symbol, kept inside the example target.
 @MainActor
-private final class ComicIconView: UIView {
+private final class AppTileView: UIView {
+
+    // MARK: - Private Properties
+
+    /// The diagonal color transition beneath the app symbol.
+    private let gradient = CAGradientLayer()
+
+    /// A simple grid symbol that represents a collection of ideas.
+    private let symbol = UIImageView(image: UIImage(systemName: "square.grid.2x2.fill"))
 
     // MARK: - View Creation
 
-    /// Creates a transparent drawing surface that redraws when its size changes.
+    /// Creates an app tile without requiring a bundled image asset.
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        backgroundColor = .clear
-        isOpaque = false
-        contentMode = .redraw
+        gradient.startPoint = CGPoint(x: 0, y: 0)
+        gradient.endPoint = CGPoint(x: 1, y: 1)
+        layer.insertSublayer(gradient, at: 0)
+
+        symbol.tintColor = .white
+        symbol.contentMode = .scaleAspectFit
+        addSubview(symbol)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    // MARK: - Drawing
+    // MARK: - View Sizing & Layout
 
-    /// Draws the rounded orange tile, halftone texture, and comic speech bubble.
-    override func draw(_ rect: CGRect) {
-        guard let context = UIGraphicsGetCurrentContext() else {
-            return
-        }
+    /// Keeps the symbol centered inside the rounded gradient tile.
+    override func layoutSubviews() {
+        super.layoutSubviews()
 
         let side = min(bounds.width, bounds.height)
-
-        // Clip the gradient and halftone texture to the icon's rounded outline.
-        context.saveGState()
-        UIBezierPath(roundedRect: bounds, cornerRadius: side * 0.24).addClip()
-        let colors = [UIColor(red: 1, green: 0.72, blue: 0.25, alpha: 1).cgColor,
-                      UIColor(red: 0.95, green: 0.44, blue: 0.06, alpha: 1).cgColor]
-        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                     colors: colors as CFArray, locations: [0, 1]) {
-            context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: side), options: [])
-        }
-
-        UIColor.black.withAlphaComponent(0.12).setFill()
-        for row in 0..<9 {
-            for column in 0..<20 {
-                let point = CGPoint(x: CGFloat(column) * side / 18, y: side * 0.63 + CGFloat(row) * side / 21)
-                UIBezierPath(ovalIn: CGRect(x: point.x, y: point.y, width: side * 0.014, height: side * 0.014)).fill()
-            }
-        }
-        context.restoreGState()
-
-        // Draw the speech bubble above the textured background.
-        let bubble = UIBezierPath()
-        bubble.move(to: CGPoint(x: side * 0.25, y: side * 0.23))
-        bubble.addLine(to: CGPoint(x: side * 0.75, y: side * 0.23))
-        bubble.addQuadCurve(to: CGPoint(x: side * 0.81, y: side * 0.29),
-                            controlPoint: CGPoint(x: side * 0.81, y: side * 0.23))
-        bubble.addLine(to: CGPoint(x: side * 0.81, y: side * 0.65))
-        bubble.addQuadCurve(to: CGPoint(x: side * 0.75, y: side * 0.71),
-                            controlPoint: CGPoint(x: side * 0.81, y: side * 0.71))
-        bubble.addLine(to: CGPoint(x: side * 0.48, y: side * 0.71))
-        bubble.addLine(to: CGPoint(x: side * 0.36, y: side * 0.84))
-        bubble.addLine(to: CGPoint(x: side * 0.39, y: side * 0.71))
-        bubble.addLine(to: CGPoint(x: side * 0.25, y: side * 0.71))
-        bubble.addQuadCurve(to: CGPoint(x: side * 0.19, y: side * 0.65),
-                            controlPoint: CGPoint(x: side * 0.19, y: side * 0.71))
-        bubble.addLine(to: CGPoint(x: side * 0.19, y: side * 0.29))
-        bubble.addQuadCurve(to: CGPoint(x: side * 0.25, y: side * 0.23),
-                            controlPoint: CGPoint(x: side * 0.19, y: side * 0.23))
-        bubble.close()
-        UIColor.white.setFill()
-        bubble.fill()
-        UIColor(white: 0.09, alpha: 1).setStroke()
-        bubble.lineWidth = side * 0.02
-        bubble.lineJoinStyle = .round
-        bubble.stroke()
-
-        // Add the lowercase “i” inside the bubble.
-        UIColor(white: 0.09, alpha: 1).setFill()
-        UIBezierPath(ovalIn: CGRect(x: side * 0.46, y: side * 0.32, width: side * 0.08, height: side * 0.08)).fill()
-        UIBezierPath(roundedRect: CGRect(x: side * 0.463, y: side * 0.44,
-                                        width: side * 0.074, height: side * 0.21),
-                     cornerRadius: side * 0.012).fill()
+        gradient.frame = bounds
+        gradient.cornerRadius = side * 0.24
+        gradient.colors = [UIColor.systemPurple.resolvedColor(with: traitCollection).cgColor,
+                           ExampleTheme.accent.resolvedColor(with: traitCollection).cgColor]
+        symbol.frame = bounds.insetBy(dx: side * 0.25, dy: side * 0.25)
     }
 }
 
-/// Displays a two-by-two grid of comic file formats described by the welcome flow.
+/// Displays a two-by-two grid of illustrative features described by the welcome flow.
 @MainActor
-final class FormatGridView: UIView {
+final class FeatureGridView: UIView {
 
     // MARK: - Private Properties
 
     /// The cards in reading order, arranged in two equal-width columns.
     private let cards = [
-        FormatCard(title: "CBZ", subtitle: "ZIP archive"),
-        FormatCard(title: "CBR", subtitle: "RAR archive"),
-        FormatCard(title: "PDF", subtitle: "Document"),
-        FormatCard(title: "ZIP", subtitle: "Image archive")
+        FeatureCard(title: "Organize", subtitle: "Find your focus", symbol: "square.grid.2x2"),
+        FeatureCard(title: "Create", subtitle: "Try a fresh idea", symbol: "pencil.and.outline"),
+        FeatureCard(title: "Explore", subtitle: "Discover more", symbol: "safari"),
+        FeatureCard(title: "Share", subtitle: "Make it a team effort", symbol: "person.2")
     ]
 
     // MARK: - View Creation
 
-    /// Creates format cards whose labels determine their height at the available width.
+    /// Creates feature cards whose labels determine their height at the available width.
     override init(frame: CGRect) {
         super.init(frame: frame)
 
@@ -198,42 +161,44 @@ final class FormatGridView: UIView {
     }
 }
 
-/// A single file format and its description, presented as one accessible element.
+/// A single feature and its description, presented as one accessible element.
 @MainActor
-private final class FormatCard: UIView {
+private final class FeatureCard: UIView {
 
     // MARK: - Private Properties
 
-    /// The decorative document symbol above the format's name.
-    private let symbol = UIImageView(image: UIImage(systemName: "doc.text"))
+    /// The decorative symbol above the feature's name.
+    private let symbol: UIImageView
 
-    /// The abbreviation displayed prominently on the card.
+    /// The feature name displayed prominently on the card.
     private let titleLabel: UILabel
 
-    /// The explanation beneath the abbreviation.
+    /// The explanation beneath the feature name.
     private let subtitleLabel: UILabel
 
     // MARK: - View Creation
 
-    /// Creates a card for one format using labels that scale with Dynamic Type.
+    /// Creates a card for one feature using labels that scale with Dynamic Type.
     /// - Parameters:
-    ///   - title: The file format abbreviation shown prominently on the card.
-    ///   - subtitle: The short description beneath the abbreviation.
-    init(title: String, subtitle: String) {
+    ///   - title: The feature name shown prominently on the card.
+    ///   - subtitle: The short description beneath the feature name.
+    ///   - symbol: The SF Symbol name used to illustrate the feature.
+    init(title: String, subtitle: String, symbol: String) {
+        self.symbol = UIImageView(image: UIImage(systemName: symbol))
         titleLabel = .example(title, style: .headline, color: .white)
-        subtitleLabel = .example(subtitle, style: .caption1, color: IComicsTheme.secondary)
+        subtitleLabel = .example(subtitle, style: .caption1, color: ExampleTheme.secondary)
         super.init(frame: .zero)
 
-        backgroundColor = IComicsTheme.card
+        backgroundColor = ExampleTheme.card
         layer.cornerRadius = 16
         layer.borderWidth = 1
         layer.borderColor = UIColor(white: 0.18, alpha: 1).cgColor
 
-        symbol.tintColor = UIColor(white: 0.37, alpha: 1)
-        symbol.contentMode = .scaleAspectFit
-        [symbol, titleLabel, subtitleLabel].forEach(addSubview)
+        self.symbol.tintColor = UIColor(white: 0.60, alpha: 1)
+        self.symbol.contentMode = .scaleAspectFit
+        [self.symbol, titleLabel, subtitleLabel].forEach(addSubview)
 
-        // Read the format and description together instead of focusing each label.
+        // Read the feature and description together instead of focusing each label.
         isAccessibilityElement = true
         accessibilityLabel = "\(title), \(subtitle)"
     }
@@ -268,25 +233,25 @@ private final class FormatCard: UIView {
     }
 }
 
-/// Lists the example app's three ways to import a comic collection.
+/// Lists three illustrative sources of content for a project.
 @MainActor
-final class ImportMethodsView: UIView {
+final class ContentSourcesView: UIView {
 
     // MARK: - Private Properties
 
-    /// The informational import rows in the order presented to the user.
+    /// The informational source rows in the order presented to the user.
     private let rows = [
-        ImportMethodRow(title: "Files", subtitle: "iCloud Drive and your file providers",
+        ContentSourceRow(title: "Files", subtitle: "iCloud Drive and your file providers",
                         symbol: "folder.fill", color: .systemBlue),
-        ImportMethodRow(title: "USB", subtitle: "Copy comics from your computer",
-                        symbol: "cable.connector", color: .systemIndigo),
-        ImportMethodRow(title: "Wi-Fi Transfer", subtitle: "Add files from a browser",
-                        symbol: "wifi", color: .systemGreen)
+        ContentSourceRow(title: "Photos", subtitle: "Images that capture your ideas",
+                        symbol: "photo.fill", color: .systemIndigo),
+        ContentSourceRow(title: "Links", subtitle: "Inspiration from around the web",
+                        symbol: "link", color: .systemGreen)
     ]
 
     // MARK: - View Creation
 
-    /// Creates vertically stacked import rows that grow with their text content.
+    /// Creates vertically stacked source rows that grow with their text content.
     override init(frame: CGRect) {
         super.init(frame: frame)
 
@@ -321,28 +286,28 @@ final class ImportMethodsView: UIView {
     }
 }
 
-/// A descriptive import method with a colored symbol and Dynamic Type labels.
+/// A descriptive content source with a colored symbol and Dynamic Type labels.
 @MainActor
-private final class ImportMethodRow: UIView {
+private final class ContentSourceRow: UIView {
 
     // MARK: - Private Properties
 
     /// The colored symbol tile at the leading edge of the row.
     private let icon: UIImageView
 
-    /// The import method's name.
+    /// The content source's name.
     private let titleLabel: UILabel
 
-    /// The explanation beneath the method's name.
+    /// The explanation beneath the source's name.
     private let subtitleLabel: UILabel
 
     // MARK: - View Creation
 
     /// Creates one informational row; the example does not perform an import when tapped.
     /// - Parameters:
-    ///   - title: The name of the import method.
-    ///   - subtitle: A short explanation of where files come from.
-    ///   - symbol: The SF Symbol name used to illustrate the method.
+    ///   - title: The name of the content source.
+    ///   - subtitle: A short explanation of the source's content.
+    ///   - symbol: The SF Symbol name used to illustrate the source.
     ///   - color: The background color of the symbol's tile.
     init(title: String, subtitle: String, symbol: String, color: UIColor) {
         icon = UIImageView(image: UIImage(
@@ -350,10 +315,10 @@ private final class ImportMethodRow: UIView {
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
         ))
         titleLabel = .example(title, style: .headline, color: .white)
-        subtitleLabel = .example(subtitle, style: .subheadline, color: IComicsTheme.secondary)
+        subtitleLabel = .example(subtitle, style: .subheadline, color: ExampleTheme.secondary)
         super.init(frame: .zero)
 
-        backgroundColor = IComicsTheme.card
+        backgroundColor = ExampleTheme.card
         layer.cornerRadius = 17
 
         // Keep the symbol tile fixed while allowing the descriptive text to wrap.
@@ -363,7 +328,7 @@ private final class ImportMethodRow: UIView {
         icon.layer.cornerRadius = 12
         [icon, titleLabel, subtitleLabel].forEach(addSubview)
 
-        // Combine the method and its explanation into a single VoiceOver stop.
+        // Combine the source and its explanation into a single VoiceOver stop.
         isAccessibilityElement = true
         accessibilityLabel = "\(title). \(subtitle)"
     }
@@ -403,34 +368,34 @@ private final class ImportMethodRow: UIView {
     }
 }
 
-/// Arranges three original placeholder covers in a fan for the optional samples page.
+/// Arranges three original project cards in a fan for the optional samples page.
 @MainActor
-final class SampleCoversView: UIView {
+final class SampleCardsView: UIView {
 
     // MARK: - Private Properties
 
-    /// The blue cover positioned behind the left edge of the front cover.
-    private let left = SampleCoverView(title: "ORBIT", subtitle: "A new world",
+    /// The blue card positioned behind the left edge of the front card.
+    private let left = SampleCardView(title: "ORBIT", subtitle: "Plan a launch",
                                       colors: [.systemCyan, .systemBlue], symbol: "moon.stars.fill")
 
-    /// The green cover positioned behind the right edge of the front cover.
-    private let right = SampleCoverView(title: "WILDS", subtitle: "Into the green",
+    /// The green card positioned behind the right edge of the front card.
+    private let right = SampleCardView(title: "WILDS", subtitle: "Find inspiration",
                                        colors: [.systemMint, .systemGreen], symbol: "leaf.fill")
 
-    /// The orange cover centered above the other two covers.
-    private let frontCover = SampleCoverView(title: "SPARK", subtitle: "Every story starts here",
+    /// The orange card centered above the other two cards.
+    private let frontCard = SampleCardView(title: "SPARK", subtitle: "Start something new",
                                             colors: [.systemOrange, .systemRed], symbol: "sparkles")
 
     // MARK: - View Creation
 
-    /// Installs the covers in display order and describes them as one illustration.
+    /// Installs the cards in display order and describes them as one illustration.
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        [left, right, frontCover].forEach(addSubview)
+        [left, right, frontCard].forEach(addSubview)
         isAccessibilityElement = true
         accessibilityTraits = .image
-        accessibilityLabel = "Three original demo comic covers: Orbit, Wilds, and Spark"
+        accessibilityLabel = "Three starter project cards: Orbit, Wilds, and Spark"
     }
 
     required init?(coder: NSCoder) {
@@ -439,57 +404,57 @@ final class SampleCoversView: UIView {
 
     // MARK: - View Sizing & Layout
 
-    /// Fits the three covers within the media region and angles the rear covers outward.
+    /// Fits the three cards within the media region and angles the rear cards outward.
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        // Preserve the cover aspect ratio as the available media size changes.
+        // Preserve the card aspect ratio as the available media size changes.
         let height = min(bounds.height * 0.82, bounds.width * 0.60)
         let width = height * 0.66
 
-        for cover in [left, right, frontCover] {
-            cover.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        for card in [left, right, frontCard] {
+            card.bounds = CGRect(x: 0, y: 0, width: width, height: height)
         }
 
         left.center = CGPoint(x: bounds.midX - width * 0.62, y: bounds.midY + height * 0.06)
         right.center = CGPoint(x: bounds.midX + width * 0.62, y: bounds.midY + height * 0.06)
-        frontCover.center = CGPoint(x: bounds.midX, y: bounds.midY - height * 0.06)
+        frontCard.center = CGPoint(x: bounds.midX, y: bounds.midY - height * 0.06)
         left.transform = CGAffineTransform(rotationAngle: -.pi / 15)
         right.transform = CGAffineTransform(rotationAngle: .pi / 15)
     }
 }
 
-/// A decorative comic cover composed of a gradient, symbol, and fixed artwork typography.
+/// A decorative project card composed of a gradient, symbol, and fixed artwork typography.
 @MainActor
-private final class SampleCoverView: UIView {
+private final class SampleCardView: UIView {
 
     // MARK: - Private Properties
 
-    /// The diagonal background gradient beneath the cover artwork.
+    /// The diagonal background gradient beneath the card artwork.
     private let gradient = CAGradientLayer()
 
-    /// The comic's display title at the bottom of the cover.
+    /// The project's display title at the bottom of the card.
     private let titleLabel = UILabel()
 
     /// The short uppercase tagline beneath the title.
     private let subtitleLabel = UILabel()
 
-    /// The SF Symbol used as the cover's central illustration.
+    /// The SF Symbol used as the card's central illustration.
     private let symbolView: UIImageView
 
     // MARK: - View Creation
 
-    /// Creates a placeholder cover without requiring a bundled image asset.
+    /// Creates a project card without requiring a bundled image asset.
     /// - Parameters:
-    ///   - title: The comic's title.
+    ///   - title: The project's title.
     ///   - subtitle: The tagline displayed beneath the title.
     ///   - colors: The colors used by the diagonal background gradient.
-    ///   - symbol: The SF Symbol name used for the cover illustration.
+    ///   - symbol: The SF Symbol name used for the card illustration.
     init(title: String, subtitle: String, colors: [UIColor], symbol: String) {
         symbolView = UIImageView(image: UIImage(systemName: symbol))
         super.init(frame: .zero)
 
-        // A border and drop shadow separate overlapping covers from one another.
+        // A border and drop shadow separate overlapping cards from one another.
         layer.cornerRadius = 9
         layer.borderColor = UIColor.white.withAlphaComponent(0.9).cgColor
         layer.borderWidth = 1.5
@@ -529,7 +494,7 @@ private final class SampleCoverView: UIView {
 
     // MARK: - View Sizing & Layout
 
-    /// Updates the background, shadow, and artwork to match the cover's current size.
+    /// Updates the background, shadow, and artwork to match the card's current size.
     override func layoutSubviews() {
         super.layoutSubviews()
 

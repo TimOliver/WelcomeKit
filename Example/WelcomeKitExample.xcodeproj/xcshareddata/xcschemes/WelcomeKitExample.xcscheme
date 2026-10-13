@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "751209634DD3BCA6E50CD153"
-               BuildableName = "iComicsExample.app"
-               BlueprintName = "iComicsExample"
-               ReferencedContainer = "container:iComicsExample.xcodeproj">
+               BlueprintIdentifier = "1690BC5842747F318832570E"
+               BuildableName = "WelcomeKitExample.app"
+               BlueprintName = "WelcomeKitExample"
+               ReferencedContainer = "container:WelcomeKitExample.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -32,10 +32,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "751209634DD3BCA6E50CD153"
-            BuildableName = "iComicsExample.app"
-            BlueprintName = "iComicsExample"
-            ReferencedContainer = "container:iComicsExample.xcodeproj">
+            BlueprintIdentifier = "1690BC5842747F318832570E"
+            BuildableName = "WelcomeKitExample.app"
+            BlueprintName = "WelcomeKitExample"
+            ReferencedContainer = "container:WelcomeKitExample.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -44,10 +44,10 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "D82CE4EC2C7CF1285D500259"
-               BuildableName = "iComicsExampleTests.xctest"
-               BlueprintName = "iComicsExampleTests"
-               ReferencedContainer = "container:iComicsExample.xcodeproj">
+               BlueprintIdentifier = "B7DEC16D78544235A8C6540E"
+               BuildableName = "WelcomeKitExampleTests.xctest"
+               BlueprintName = "WelcomeKitExampleTests"
+               ReferencedContainer = "container:WelcomeKitExample.xcodeproj">
             </BuildableReference>
          </TestableReference>
          <TestableReference
@@ -55,10 +55,10 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "85CE5EFCFF92031CB4003602"
-               BuildableName = "iComicsExampleUITests.xctest"
-               BlueprintName = "iComicsExampleUITests"
-               ReferencedContainer = "container:iComicsExample.xcodeproj">
+               BlueprintIdentifier = "95ECB766B244A54739BED9DD"
+               BuildableName = "WelcomeKitExampleUITests.xctest"
+               BlueprintName = "WelcomeKitExampleUITests"
+               ReferencedContainer = "container:WelcomeKitExample.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -79,10 +79,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "751209634DD3BCA6E50CD153"
-            BuildableName = "iComicsExample.app"
-            BlueprintName = "iComicsExample"
-            ReferencedContainer = "container:iComicsExample.xcodeproj">
+            BlueprintIdentifier = "1690BC5842747F318832570E"
+            BuildableName = "WelcomeKitExample.app"
+            BlueprintName = "WelcomeKitExample"
+            ReferencedContainer = "container:WelcomeKitExample.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -98,10 +98,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "751209634DD3BCA6E50CD153"
-            BuildableName = "iComicsExample.app"
-            BlueprintName = "iComicsExample"
-            ReferencedContainer = "container:iComicsExample.xcodeproj">
+            BlueprintIdentifier = "1690BC5842747F318832570E"
+            BuildableName = "WelcomeKitExample.app"
+            BlueprintName = "WelcomeKitExample"
+            ReferencedContainer = "container:WelcomeKitExample.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

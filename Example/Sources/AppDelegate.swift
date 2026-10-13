@@ -1,6 +1,6 @@
 //
 //  AppDelegate.swift
-//  iComicsExample
+//  WelcomeKitExample
 //
 //  Copyright 2026 Tim Oliver. All rights reserved.
 //
@@ -15,7 +15,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     // MARK: - Properties
 
-    /// The window containing either the welcome flow or the demo library.
+    /// The window containing either the welcome flow or the demo home screen.
     var window: UIWindow?
 
     /// The host's owner of first-run policy, persistence, and screen transitions.
@@ -30,6 +30,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     ) -> Bool {
         let window = UIWindow(frame: UIScreen.main.bounds)
         window.overrideUserInterfaceStyle = .dark
+        window.tintColor = ExampleTheme.accent
 
         // Retain the coordinator before presenting its first screen.
         let coordinator = ExampleCoordinator(window: window)
@@ -52,10 +53,10 @@ final class ExampleCoordinator {
     private enum Keys {
 
         /// Whether the user has completed or skipped the initial welcome flow.
-        static let handledOnboarding = "iComicsExample.handledOnboarding"
+        static let handledOnboarding = "WelcomeKitExample.handledOnboarding"
 
         /// Whether a completed flow has requested the mock sample queue.
-        static let queuedSamples = "iComicsExample.queuedSamples"
+        static let queuedSamples = "WelcomeKitExample.queuedSamples"
     }
 
     // MARK: - Private Properties
@@ -73,7 +74,7 @@ final class ExampleCoordinator {
 
     /// Creates a coordinator using the host's window and persistent settings.
     /// - Parameters:
-    ///   - window: The window in which to present the welcome flow and library.
+    ///   - window: The window in which to present the welcome flow and home screen.
     ///   - defaults: The store containing the example's first-run settings.
     init(window: UIWindow, defaults: UserDefaults = .standard) {
         self.window = window
@@ -90,10 +91,10 @@ final class ExampleCoordinator {
 
     // MARK: - Screen Presentation
 
-    /// Shows onboarding on first launch, or the library once onboarding is handled.
+    /// Shows onboarding on first launch, or the home screen once onboarding is handled.
     func start() {
         if defaults.bool(forKey: Keys.handledOnboarding) {
-            showLibrary()
+            showHome()
         } else {
             showWelcome()
         }
@@ -104,19 +105,19 @@ final class ExampleCoordinator {
         do {
             // Replaying creates new page definitions and fresh pending answers.
             let welcome = try WelcomeViewController(
-                pages: IComicsWelcome.pages(),
-                appearance: IComicsWelcome.appearance()
+                pages: ExampleWelcome.pages(),
+                appearance: ExampleWelcome.appearance()
             ) { [weak self] outcome in
                 self?.finishWelcome(outcome)
             }
             window.rootViewController = welcome
         } catch {
             assertionFailure("The example's static page definitions must be valid: \(error)")
-            showLibrary()
+            showHome()
         }
     }
 
-    /// Commits completed choices, records that onboarding was handled, and opens the library.
+    /// Commits completed choices, records that onboarding was handled, and opens the home screen.
     /// Skipping preserves the sample queue; both outcomes mark onboarding as handled.
     /// - Parameter outcome: The terminal result returned by WelcomeKit.
     private func finishWelcome(_ outcome: WelcomeOutcome) {
@@ -134,12 +135,12 @@ final class ExampleCoordinator {
         }
 
         defaults.set(true, forKey: Keys.handledOnboarding)
-        showLibrary()
+        showHome()
     }
 
     /// Displays the committed sample state and provides a way to replay onboarding.
-    private func showLibrary() {
-        window.rootViewController = DemoLibraryViewController(
+    private func showHome() {
+        window.rootViewController = DemoHomeViewController(
             samplesQueued: queuedSamples,
             onReplay: { [weak self] in
                 self?.showWelcome()

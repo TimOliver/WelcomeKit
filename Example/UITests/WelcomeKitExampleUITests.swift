@@ -1,6 +1,6 @@
 import XCTest
 
-final class IComicsExampleUITests: XCTestCase {
+final class WelcomeKitExampleUITests: XCTestCase {
 
     // MARK: - Test Setup
 
@@ -21,11 +21,11 @@ final class IComicsExampleUITests: XCTestCase {
         XCTAssertFalse(app.buttons["welcome.back"].exists)
         XCTAssertTrue(app.buttons["welcome.skip"].exists)
         tapPrimary()
-        waitForPage("formats")
-        capture("02-formats")
-        app.scrollViews["welcome.content.formats"].swipeLeft()
-        waitForPage("import")
-        capture("03-import")
+        waitForPage("features")
+        capture("02-features")
+        app.scrollViews["welcome.content.features"].swipeLeft()
+        waitForPage("content")
+        capture("03-content")
         tapPrimary()
         waitForPage("samples")
         capture("04-samples")
@@ -35,18 +35,18 @@ final class IComicsExampleUITests: XCTestCase {
         option.tap()
         XCTAssertEqual(option.value as? String, "Selected")
         app.buttons["welcome.back"].tap()
-        waitForPage("import")
+        waitForPage("content")
         tapPrimary()
         waitForPage("samples")
         XCTAssertEqual(revealSamplesOption().value as? String, "Selected")
 
         XCTAssertFalse(app.buttons["welcome.skip"].exists)
         app.scrollViews["welcome.content.samples"].swipeLeft()
-        XCTAssertFalse(app.staticTexts["icomics.samplesQueued"].exists)
+        XCTAssertFalse(app.staticTexts["example.samplesQueued"].exists)
         XCTAssertTrue(app.buttons["welcome.primary"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.buttons["welcome.primary"].label, "Get Started")
         tapPrimary()
-        XCTAssertTrue(app.staticTexts["icomics.samplesQueued"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["example.samplesQueued"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["welcome.primary"].exists)
     }
 
@@ -54,19 +54,19 @@ final class IComicsExampleUITests: XCTestCase {
         advanceToSamples()
         revealSamplesOption().tap()
         app.buttons["welcome.back"].tap()
-        waitForPage("import")
+        waitForPage("content")
         app.buttons["welcome.skip"].tap()
-        XCTAssertTrue(app.staticTexts["icomics.emptyLibrary"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["icomics.samplesQueued"].exists)
+        XCTAssertTrue(app.staticTexts["example.emptyState"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["example.samplesQueued"].exists)
     }
 
     func testUncheckedCompletionAndReplayStartFresh() {
         advanceToSamples()
         XCTAssertEqual(revealSamplesOption().value as? String, "Not selected")
         tapPrimary()
-        XCTAssertTrue(app.staticTexts["icomics.emptyLibrary"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["example.emptyState"].waitForExistence(timeout: 5))
 
-        let replay = app.buttons["icomics.replay"]
+        let replay = app.buttons["example.replay"]
         for _ in 0..<4 where !replay.isHittable {
             app.swipeUp()
         }
@@ -85,7 +85,7 @@ final class IComicsExampleUITests: XCTestCase {
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        for page in ["formats", "import", "samples"] {
+        for page in ["features", "content", "samples"] {
             tapPrimary()
             XCTAssertTrue(app.scrollViews["welcome.content.\(page)"].waitForExistence(timeout: 5))
         }
@@ -94,7 +94,7 @@ final class IComicsExampleUITests: XCTestCase {
         XCTAssertEqual(option.value as? String, "Selected")
         capture("05-accessibility-landscape")
         tapPrimary()
-        XCTAssertTrue(app.staticTexts["icomics.samplesQueued"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["example.samplesQueued"].waitForExistence(timeout: 5))
     }
 
     // MARK: - Test Helpers
@@ -108,7 +108,7 @@ final class IComicsExampleUITests: XCTestCase {
     }
 
     private func advanceToSamples() {
-        for page in ["formats", "import", "samples"] {
+        for page in ["features", "content", "samples"] {
             tapPrimary()
             waitForPage(page)
         }

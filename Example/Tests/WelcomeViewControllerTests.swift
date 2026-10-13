@@ -10,7 +10,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     func testRenderedAnswersSurviveNavigationAndCellReloadingAcrossOptionPages() throws {
         var outcomes: [WelcomeOutcome] = []
         let controller = try WelcomeViewController(pages: [
-            optionsPage("library", choices: [
+            optionsPage("preferences", choices: [
                 WelcomeOption(id: "sync", title: "Sync", initiallySelected: true),
                 WelcomeOption(id: "samples", title: "Samples")
             ]),
@@ -21,11 +21,11 @@ final class WelcomeViewControllerTests: XCTestCase {
         let host = ViewHost(controller)
         defer { host.close() }
 
-        let initialSync: UIControl = try find("welcome.option.library.sync", in: controller.view)
+        let initialSync: UIControl = try find("welcome.option.preferences.sync", in: controller.view)
         XCTAssertTrue(initialSync.isSelected)
         initialSync.sendActions(for: .touchUpInside)
         XCTAssertFalse(initialSync.isSelected)
-        let samples: UIControl = try find("welcome.option.library.samples", in: controller.view)
+        let samples: UIControl = try find("welcome.option.preferences.samples", in: controller.view)
         XCTAssertFalse(samples.isSelected)
         XCTAssertTrue(samples.accessibilityActivate())
         XCTAssertTrue(samples.isSelected)
@@ -51,8 +51,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertTrue(restoredAnalytics.isSelected)
         try tap("welcome.back", in: controller)
         try tap("welcome.back", in: controller)
-        let restoredSync: UIControl = try find("welcome.option.library.sync", in: controller.view)
-        let restoredSamples: UIControl = try find("welcome.option.library.samples", in: controller.view)
+        let restoredSync: UIControl = try find("welcome.option.preferences.sync", in: controller.view)
+        let restoredSamples: UIControl = try find("welcome.option.preferences.samples", in: controller.view)
         XCTAssertFalse(restoredSync.isSelected)
         XCTAssertTrue(restoredSamples.isSelected)
         restoredSamples.sendActions(for: .touchUpInside)
@@ -64,7 +64,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         try tap("welcome.primary", in: controller)
 
         XCTAssertEqual(outcomes, [.completed(WelcomeAnswers(values: [
-            "library": ["sync": false, "samples": false],
+            "preferences": ["sync": false, "samples": false],
             "privacy": ["analytics": true]
         ]))])
         XCTAssertTrue(controller.parent === host.container)
@@ -105,7 +105,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         var outcomes: [WelcomeOutcome] = []
         let controller = try WelcomeViewController(
             pages: [informationPage("only")],
-            strings: WelcomeStrings(back: "Previous", skip: "Later", continue: "Next", getStarted: "Start Reading")
+            strings: WelcomeStrings(back: "Previous", skip: "Later", continue: "Next", getStarted: "Start Exploring")
         ) { outcomes.append($0) }
         let host = ModalHost()
         defer { host.close() }
@@ -118,7 +118,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         XCTAssertTrue(back.isHidden)
         XCTAssertTrue(skip.isHidden)
-        XCTAssertEqual(primary.configuration?.title, "Start Reading")
+        XCTAssertEqual(primary.configuration?.title, "Start Exploring")
         XCTAssertEqual(progress.numberOfPages, 1)
         XCTAssertEqual(progress.currentPage, 0)
         XCTAssertTrue(controller.isModalInPresentation)
@@ -412,11 +412,11 @@ final class WelcomeViewControllerTests: XCTestCase {
     @MainActor
     func testLargeDynamicTypeContentScrollsInAShortViewportWithoutShrinkingText() throws {
         let page = WelcomePage(id: "large-text", template: .options(WelcomeOptions(
-            content: WelcomeContent(title: "Choose how to build your library",
-                                    body: "These options can be changed later. Your reading preferences stay under your control."),
+            content: WelcomeContent(title: "Choose how to personalize your experience",
+                                    body: "These options can be changed later. Your preferences stay under your control."),
             choices: [
-                WelcomeOption(id: "sync", title: "Keep my library synchronized",
-                              detail: "Make my reading progress available on all of my devices."),
+                WelcomeOption(id: "sync", title: "Keep my preferences synchronized",
+                              detail: "Make my preferences available on all of my devices."),
                 WelcomeOption(id: "analytics", title: "Share anonymous usage information",
                               detail: "Help improve the app with optional reports.")
             ]
@@ -491,7 +491,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let controller = try WelcomeViewController(
             pages: [informationPage("first"), informationPage("second"), informationPage("third")],
             strings: WelcomeStrings(back: "Previous page", skip: "Maybe later",
-                                    continue: "Continue to the next page", getStarted: "Start reading my comics")
+                                    continue: "Continue to the next page", getStarted: "Start exploring the example")
         ) { _ in }
         let host = ViewHost(controller, size: CGSize(width: 320, height: 568))
         defer { host.close() }
@@ -529,7 +529,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     func testRightToLeftLayoutPlacesNavigationAndOptionIndicatorsAtTheirLeadingEdges() throws {
         let controller = try WelcomeViewController(pages: [
             informationPage("first"),
-            optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Sample comics")]),
+            optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Sample content")]),
             informationPage("third")
         ]) { _ in }
         let host = ViewHost(controller)
@@ -553,7 +553,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let back: UIButton = try find("welcome.back", in: controller.view)
         let skip: UIButton = try find("welcome.skip", in: controller.view)
         let option: UIControl = try find("welcome.option.choices.samples", in: controller.view)
-        let title = try XCTUnwrap(descendants(option).compactMap { $0 as? UILabel }.first { $0.text == "Sample comics" })
+        let title = try XCTUnwrap(descendants(option).compactMap { $0 as? UILabel }.first { $0.text == "Sample content" })
         let indicator = try XCTUnwrap(descendants(option).compactMap { $0 as? UIImageView }.first)
         XCTAssertEqual(controller.view.effectiveUserInterfaceLayoutDirection, .rightToLeft)
         XCTAssertEqual(option.effectiveUserInterfaceLayoutDirection, .rightToLeft)

@@ -2,7 +2,7 @@
 
 A reusable UIKit onboarding library for iOS 15 and later. Supply an ordered array of welcome, information, and options pages. WelcomeKit presents them and collects temporary choices; your app applies the result.
 
-The initial implementation includes a four-page iComics example, Swift Package Manager and CocoaPods integration, and tests for flow state and UIKit behavior. It requires a Swift 5.7 or newer compiler and uses Swift 5 language mode. There are no third-party runtime dependencies.
+The library includes a four-page example, Swift Package Manager and CocoaPods integration, and tests for flow state and UIKit behavior. It requires a Swift 5.7 or newer compiler and uses Swift 5 language mode. There are no third-party runtime dependencies.
 
 ## Installation
 
@@ -43,7 +43,7 @@ let pages: [WelcomePage] = [
         body: "Make yourself at home."
     ))),
     WelcomePage(id: "preferences", template: .options(WelcomeOptions(
-        content: WelcomeContent(title: "Start with something to read"),
+        content: WelcomeContent(title: "Start with sample content"),
         choices: [WelcomeOption(
             id: "samples",
             title: "Add sample content",
@@ -78,7 +78,7 @@ Use `WelcomeMedia.image(image, accessibilityLabel: "Description")` for an aspect
 
 ```swift
 let media = WelcomeMedia(
-    makeView: { ImportMethodsView() },
+    makeView: { ContentSourcesView() },
     preferredHeight: { view, width in
         view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
     },
@@ -87,7 +87,7 @@ let media = WelcomeMedia(
 )
 ```
 
-Factories must create a new view each time. In this example, `ImportMethodsView` implements `sizeThatFits(_:)` to measure its contents at the supplied width and `layoutSubviews()` to position them. WelcomeKit assigns the media view's frame using the measured height. Custom media should provide its own accessible text and respond to Dynamic Type.
+Factories must create a new view each time. In this example, `ContentSourcesView` implements `sizeThatFits(_:)` to measure its contents at the supplied width and `layoutSubviews()` to position them. WelcomeKit assigns the media view's frame using the measured height. Custom media should provide its own accessible text and respond to Dynamic Type.
 
 Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. The welcome blur/fade runs once per welcome page in each flow, respects Reduce Motion, and leaves navigation usable.
 
@@ -101,7 +101,7 @@ Override any title independently; omitted titles keep their localized defaults. 
 
 ```swift
 let strings = WelcomeStrings(
-    getStarted: NSLocalizedString("Start Reading", comment: "Finish onboarding and open the library")
+    getStarted: NSLocalizedString("Open Workspace", comment: "Finish onboarding and open the workspace")
 )
 
 let controller = try WelcomeViewController(pages: pages, strings: strings) { outcome in
@@ -115,13 +115,13 @@ Language selection follows Foundation's normal bundle behavior and your app's su
 
 These bundled translations cover the four navigation titles. The host still supplies localized page content, option text, and any custom media descriptions.
 
-## Run the iComics example
+## Run the example
 
-Open `Examples/iComicsExample.xcodeproj`, choose **iComicsExample**, and run on an iPhone or iPad simulator. The project consumes the local Swift package. Its four pages demonstrate the app icon, file formats, import methods, and optional samples using native media views.
+Open `Example/WelcomeKitExample.xcodeproj`, choose **WelcomeKitExample**, and run on an iPhone or iPad simulator. The project consumes the local Swift package. Its four pages introduce a sample app, present features and content sources, and offer optional starter projects using native media views. The host window supplies the accent color, which WelcomeKit inherits through its default appearance.
 
-Sample artwork is original placeholder artwork; no sample files or external licenses are implied. Get Started with samples selected records an idempotent mock queue in the host and opens the demo library. Skip leaves the queue unchanged. The host remembers that onboarding was handled and offers **Replay onboarding** to start a fresh flow. Launch with `--uitesting` to reset the example's first-run and queue flags.
+Sample artwork and starter projects are demonstration placeholders. Get Started with samples selected records an idempotent mock queue in the host and opens the demo workspace. Skip leaves the queue unchanged. The host remembers that onboarding was handled and offers **Replay onboarding** to start a fresh flow. Launch with `--uitesting` to reset the example's first-run and queue flags.
 
-The Xcode project is checked in. If you change its definition, regenerate it with `xcodegen generate --spec Examples/project.yml`.
+The Xcode project is checked in. If you change its definition, regenerate it with `xcodegen generate --spec Example/project.yml`.
 
 ## Validation
 
@@ -131,8 +131,8 @@ Run the package's tests against an installed iOS simulator, for example:
 xcodebuild -scheme WelcomeKit \
   -destination 'platform=iOS Simulator,name=iPhone SE (3rd generation)' test
 
-xcodebuild -project Examples/iComicsExample.xcodeproj \
-  -scheme iComicsExample \
+xcodebuild -project Example/WelcomeKitExample.xcodeproj \
+  -scheme WelcomeKitExample \
   -destination 'platform=iOS Simulator,name=iPhone SE (3rd generation)' test
 
 pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization
@@ -141,15 +141,13 @@ pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization
 pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization --use-libraries
 ```
 
-Use an available simulator name on your machine. The package scheme runs flow-state and localization tests. The CocoaPods `Localization` test spec uses the same localization tests to check its built resource bundle. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Examples/Tests` rather than the package's hostless test target.
+Use an available simulator name on your machine. The package scheme runs flow-state and localization tests. The CocoaPods `Localization` test spec uses the same localization tests to check its built resource bundle. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Example/Tests` rather than the package's hostless test target.
 
-Validated with Xcode 27.1 and iOS 18.6 simulators: 16 flow-state tests, 7 localization tests, and 15 hosted UIKit tests pass. UIKit coverage includes safe-area resizing, long button titles at accessibility text sizes, right-to-left navigation and options, inherited and explicit tints, and dynamic-color updates. The 4 end-to-end UI tests passed during the frame-layout conversion. CocoaPods local lint/build validation passes with dynamic frameworks and static libraries; both integrations also passed the same 7 localization tests when localization was added. The four example screens and the largest accessibility text size in landscape were visually reviewed.
+Validated with Xcode 27.1 and iOS 18.6 simulators: 16 flow-state tests, 7 localization tests, and 15 hosted UIKit tests pass. UIKit coverage includes safe-area resizing, long button titles at accessibility text sizes, right-to-left navigation and options, inherited and explicit tints, and dynamic-color updates. The renamed generic example passes all 15 hosted UIKit tests and 4 end-to-end UI tests. CocoaPods local lint/build validation passes with dynamic frameworks and static libraries; both integrations also passed the same 7 localization tests when localization was added. The four generic example screens and the largest accessibility text size in landscape were visually reviewed.
 
 Separate consumer apps on iOS 27.1 also verified French and Japanese defaults and partial overrides through SPM, CocoaPods dynamic frameworks, and CocoaPods static libraries. An unsupported Dutch preference fell back to English.
 
 The package is UIKit-based, so `swift test` on a macOS destination is not an iOS test run. iOS 15 is the deployment target; an iOS 15 runtime or device was not available for this validation.
-
-The [project summary](SUMMARY.md) records the design and remaining product decisions. The original handoff and mockups remain in `WelcomeKit-Codex-Handoff.zip`.
 
 ## License
 

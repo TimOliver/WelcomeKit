@@ -1,6 +1,6 @@
 //
-//  IComicsWelcome.swift
-//  iComicsExample
+//  ExampleWelcome.swift
+//  WelcomeKitExample
 //
 //  Copyright 2026 Tim Oliver. All rights reserved.
 //
@@ -8,20 +8,20 @@
 import UIKit
 import WelcomeKit
 
-/// The shared colors used by the welcome flow and its host library screen.
+/// The shared colors used by the welcome flow and its host home screen.
 @MainActor
-enum IComicsTheme {
+enum ExampleTheme {
 
     // MARK: - Colors
 
-    /// The dark canvas behind page content and the library.
+    /// The dark canvas behind page content and the home screen.
     static let background = UIColor(white: 0.07, alpha: 1)
 
-    /// The elevated background used for format cards, import rows, and queue items.
+    /// The elevated background used for feature cards, content sources, and project rows.
     static let card = UIColor(white: 0.12, alpha: 1)
 
     /// The primary accent used for controls and illustrations.
-    static let orange = UIColor(red: 1, green: 0.62, blue: 0.03, alpha: 1)
+    static let accent = UIColor.systemIndigo
 
     /// The color of supporting body text.
     static let secondary = UIColor(white: 0.68, alpha: 1)
@@ -32,21 +32,20 @@ enum IComicsTheme {
 
 /// Defines the example's four-page welcome flow and its visual appearance.
 @MainActor
-enum IComicsWelcome {
+enum ExampleWelcome {
 
     // MARK: - Appearance
 
-    /// Creates the dark iComics appearance, using base fonts that WelcomeKit scales for Dynamic Type.
+    /// Creates the example's dark appearance, using base fonts that WelcomeKit scales for Dynamic Type.
     static func appearance() -> WelcomeAppearance {
         var appearance = WelcomeAppearance()
 
-        // Apply the same palette used by the host library screen.
-        appearance.backgroundColor = IComicsTheme.background
-        appearance.tintColor = IComicsTheme.orange
+        // Inherit the host's tint and apply the same palette used by its home screen.
+        appearance.backgroundColor = ExampleTheme.background
         appearance.titleColor = .white
-        appearance.bodyColor = IComicsTheme.secondary
-        appearance.captionColor = IComicsTheme.quiet
-        appearance.buttonTextColor = .black
+        appearance.bodyColor = ExampleTheme.secondary
+        appearance.captionColor = ExampleTheme.quiet
+        appearance.buttonTextColor = .white
 
         // Supply unscaled fonts so the library can adapt to the current text size.
         appearance.titleFont = .systemFont(ofSize: 34, weight: .bold)
@@ -66,8 +65,8 @@ enum IComicsWelcome {
             WelcomePage(
                 id: "welcome",
                 template: .welcome(WelcomeContent(
-                    title: "Welcome to iComics",
-                    body: "A fast, focused reader for the comics you already own.",
+                    title: "Welcome to WelcomeKit",
+                    body: "A thoughtful first hello for your app. Explore a few features, then make yourself at home.",
                     media: WelcomeMedia(
                         makeView: { AppIconMediaView() },
                         preferredHeight: { _, width in
@@ -77,27 +76,27 @@ enum IComicsWelcome {
                 ))
             ),
 
-            // Explain supported files using a media view that measures its own content.
+            // Introduce features using a media view that measures its own content.
             WelcomePage(
-                id: "formats",
+                id: "features",
                 template: .information(WelcomeContent(
-                    title: "Made for\nDRM-free comics",
+                    title: "Make room for\nyour ideas",
                     body: emphasized(
-                        "iComics opens standard comic files. It’s a reader, not a store, and can’t open copy-protected purchases. DRM-free describes protection, not price.",
-                        phrase: "a reader, not a store"
+                        "Gather your thoughts, explore something new, and turn inspiration into your next project. Make it your own, one idea at a time.",
+                        phrase: "Make it your own"
                     ),
-                    media: fittingMedia { FormatGridView() }
+                    media: fittingMedia { FeatureGridView() }
                 ))
             ),
 
-            // Show the host's import methods and lead into the optional samples.
+            // Show illustrative content sources and lead into the optional starter projects.
             WelcomePage(
-                id: "import",
+                id: "content",
                 template: .information(WelcomeContent(
-                    title: "Bring your\nown collection",
-                    body: "Your library is made of your files. Add them from wherever you keep them, and read on your device.",
-                    caption: "No comics yet? No problem. We’ll offer you a few free samples to try.",
-                    media: fittingMedia { ImportMethodsView() }
+                    title: "Bring everything\ntogether",
+                    body: "Your ideas can start anywhere. Keep useful files, favorite photos, and interesting links close at hand.",
+                    caption: "These sources illustrate an onboarding page. This example doesn’t import your content.",
+                    media: fittingMedia { ContentSourcesView() }
                 ))
             ),
 
@@ -106,11 +105,11 @@ enum IComicsWelcome {
                 id: "samples",
                 template: .options(WelcomeOptions(
                     content: WelcomeContent(
-                        title: "Start with\nsomething to read",
-                        body: "Try a small starter collection and make yourself at home. Adding samples is optional.",
-                        caption: "Demo artwork and sample queue. No files are downloaded in this example.",
+                        title: "Start with a\nlittle inspiration",
+                        body: "Explore three starter projects, or begin with a blank slate. The choice is yours.",
+                        caption: "These are local demo projects. No files are downloaded in this example.",
                         media: WelcomeMedia(
-                            makeView: { SampleCoversView() },
+                            makeView: { SampleCardsView() },
                             preferredHeight: { _, width in
                                 min(width * 0.74, 280)
                             }
@@ -118,8 +117,8 @@ enum IComicsWelcome {
                     ),
                     choices: [WelcomeOption(
                         id: "addSamples",
-                        title: "Add these comics to my library",
-                        detail: "They’ll download after you tap Get Started.",
+                        title: "Add starter projects",
+                        detail: "They’ll appear after you tap Get Started.",
                         initiallySelected: false
                     )]
                 ))

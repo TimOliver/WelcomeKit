@@ -1,4 +1,4 @@
-name: iComicsExample
+name: WelcomeKitExample
 options:
   bundleIdPrefix: com.timoliver
   deploymentTarget:
@@ -13,7 +13,7 @@ packages:
   WelcomeKit:
     path: ..
 targets:
-  iComicsExample:
+  WelcomeKitExample:
     type: application
     platform: iOS
     sources:
@@ -24,10 +24,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.timoliver.WelcomeKitExample
-        PRODUCT_NAME: iComicsExample
+        PRODUCT_NAME: WelcomeKitExample
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: iComics Demo
+        INFOPLIST_KEY_CFBundleDisplayName: WelcomeKit Example
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
@@ -35,44 +35,44 @@ targets:
         MARKETING_VERSION: 1.0
         CURRENT_PROJECT_VERSION: 1
         CODE_SIGN_STYLE: Automatic
-  iComicsExampleTests:
+  WelcomeKitExampleTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - Tests
     dependencies:
-      - target: iComicsExample
+      - target: WelcomeKitExample
       - package: WelcomeKit
         product: WelcomeKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.timoliver.WelcomeKitExampleTests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/iComicsExample.app/iComicsExample"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/WelcomeKitExample.app/WelcomeKitExample"
         BUNDLE_LOADER: "$(TEST_HOST)"
-  iComicsExampleUITests:
+  WelcomeKitExampleUITests:
     type: bundle.ui-testing
     platform: iOS
     sources:
       - UITests
     dependencies:
-      - target: iComicsExample
+      - target: WelcomeKitExample
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.timoliver.WelcomeKitExampleUITests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: iComicsExample
+        TEST_TARGET_NAME: WelcomeKitExample
 schemes:
-  iComicsExample:
+  WelcomeKitExample:
     build:
       targets:
-        iComicsExample: all
+        WelcomeKitExample: all
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - iComicsExampleTests
-        - iComicsExampleUITests
+        - WelcomeKitExampleTests
+        - WelcomeKitExampleUITests
     archive:
       config: Release
