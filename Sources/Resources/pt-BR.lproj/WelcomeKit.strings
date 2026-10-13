@@ -1,0 +1,11 @@
+/* Navigate to the previous onboarding page. */
+"Back" = "Voltar";
+
+/* Skip the remaining onboarding pages and enter the app. */
+"Skip" = "Pular";
+
+/* Advance to the next onboarding page. */
+"Continue" = "Continuar";
+
+/* Finish onboarding and enter the app. */
+"Get Started" = "Começar";

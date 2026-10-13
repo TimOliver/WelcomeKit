@@ -1,0 +1,11 @@
+/* Navigate to the previous onboarding page. */
+"Back" = "返回";
+
+/* Skip the remaining onboarding pages and enter the app. */
+"Skip" = "略過";
+
+/* Advance to the next onboarding page. */
+"Continue" = "繼續";
+
+/* Finish onboarding and enter the app. */
+"Get Started" = "開始使用";

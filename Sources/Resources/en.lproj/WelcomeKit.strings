@@ -1,0 +1,11 @@
+/* Navigate to the previous onboarding page. */
+"Back" = "Back";
+
+/* Skip the remaining onboarding pages and enter the app. */
+"Skip" = "Skip";
+
+/* Advance to the next onboarding page. */
+"Continue" = "Continue";
+
+/* Finish onboarding and enter the app. */
+"Get Started" = "Get Started";

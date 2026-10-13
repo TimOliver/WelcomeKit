@@ -1,0 +1,11 @@
+/* Navigate to the previous onboarding page. */
+"Back" = "戻る";
+
+/* Skip the remaining onboarding pages and enter the app. */
+"Skip" = "スキップ";
+
+/* Advance to the next onboarding page. */
+"Continue" = "続ける";
+
+/* Finish onboarding and enter the app. */
+"Get Started" = "はじめる";

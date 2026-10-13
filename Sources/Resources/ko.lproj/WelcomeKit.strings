@@ -1,0 +1,11 @@
+/* Navigate to the previous onboarding page. */
+"Back" = "뒤로";
+
+/* Skip the remaining onboarding pages and enter the app. */
+"Skip" = "건너뛰기";
+
+/* Advance to the next onboarding page. */
+"Continue" = "계속";
+
+/* Finish onboarding and enter the app. */
+"Get Started" = "시작하기";
