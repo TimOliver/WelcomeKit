@@ -93,7 +93,29 @@ let media = WelcomeMedia(
 
 Factories must create a new view each time. Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. Custom media should provide its own accessible text and respond to Dynamic Type. The welcome blur/fade runs once per welcome page in each flow, respects Reduce Motion, and leaves navigation usable.
 
-`WelcomeAppearance` provides colors, base fonts, and maximum content width. `WelcomeStrings` supplies navigation labels for localization. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
+`WelcomeAppearance` provides colors, base fonts, and maximum content width. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
+
+## Localization
+
+`WelcomeStrings()` loads bundled translations for **Back**, **Skip**, **Continue**, and **Get Started**. The initial languages are English, Japanese, French, German, Spanish, Italian, Brazilian Portuguese, Korean, Simplified Chinese, and Traditional Chinese. English is the development language and fallback.
+
+Override any title independently; omitted titles keep their localized defaults. Explicit values, including empty strings, are used exactly as supplied:
+
+```swift
+let strings = WelcomeStrings(
+    getStarted: NSLocalizedString("Start Reading", comment: "Finish onboarding and open the library")
+)
+
+let controller = try WelcomeViewController(pages: pages, strings: strings) { outcome in
+    // Handle the outcome in your app.
+}
+```
+
+The translations live in `Sources/Resources/<language>.lproj/WelcomeKit.strings`. Swift Package Manager loads them through `Bundle.module`; CocoaPods embeds `WelcomeKitResources.bundle` for static and framework integrations. Both use the same files and require no additional resource setup in the consuming target.
+
+Language selection follows Foundation's normal bundle behavior and your app's supported languages. Add the languages your app supports in its localization settings. If you intentionally want library controls translated into languages that the rest of your app does not support, opt into `CFBundleAllowMixedLocalizations` in the app's Info.plist. WelcomeKit does not change that app-wide policy. See Apple's [package localization guidance](https://developer.apple.com/documentation/xcode/localizing-package-resources) and [bundle localization settings](https://developer.apple.com/documentation/bundleresources/bundle-configuration).
+
+These bundled translations cover the four navigation titles. The host still supplies localized page content, option text, and any custom media descriptions.
 
 ## Run the iComics example
 
@@ -115,10 +137,13 @@ xcodebuild -project Examples/iComicsExample.xcodeproj \
   -scheme iComicsExample \
   -destination 'platform=iOS Simulator,name=iPhone SE (3rd generation)' test
 
-pod lib lint WelcomeKit.podspec --allow-warnings
+pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization
+
+# Check CocoaPods static library integration as well.
+pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization --use-libraries
 ```
 
-Use an available simulator name on your machine. The package scheme runs flow-state tests. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Examples/Tests` rather than the package's hostless test target.
+Use an available simulator name on your machine. The package scheme runs flow-state and localization tests. The CocoaPods `Localization` test spec uses the same localization tests to check its built resource bundle. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Examples/Tests` rather than the package's hostless test target.
 
 Validated with Xcode 27.1 and iOS 18.6 simulators: 16 flow-state tests, 9 hosted UIKit tests, and 4 UI tests pass. CocoaPods local lint/build validation also passes. The four example screens and the largest accessibility text size in landscape were visually reviewed.
 

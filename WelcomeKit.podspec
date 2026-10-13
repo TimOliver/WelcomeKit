@@ -14,5 +14,12 @@ Pod::Spec.new do |spec|
   spec.ios.deployment_target = '15.0'
   spec.swift_versions = ['5.0']
   spec.source_files = 'Sources/**/*.swift'
+  spec.resource_bundles = {
+    'WelcomeKitResources' => 'Sources/Resources/**/*.strings'
+  }
   spec.frameworks = 'UIKit', 'CoreImage'
+
+  spec.test_spec 'Localization' do |tests|
+    tests.source_files = 'Tests/WelcomeStringsTests.swift'
+  end
 end
