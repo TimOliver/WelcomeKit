@@ -107,7 +107,7 @@ final class WelcomeViewControllerTests: XCTestCase {
             pages: [informationPage("only")],
             strings: WelcomeStrings(back: "Previous", skip: "Later", continue: "Next", getStarted: "Start Exploring")
         ) { outcomes.append($0) }
-        let host = ModalHost()
+        let host = try ModalHost()
         defer { host.close() }
         await host.present(controller)
         layout(controller)
@@ -286,7 +286,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let controller = try WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
         ]) { _ in }
-        let host = ModalHost()
+        let host = try ModalHost()
         defer { host.close() }
         await host.present(controller)
         layout(controller)
@@ -713,10 +713,19 @@ private final class FittingMediaView: UIView {
 @MainActor
 private final class ModalHost {
 
-    let window = UIWindow(frame: UIScreen.main.bounds)
+    let window: UIWindow
     let presenter = ModalHostViewController()
 
-    init() {
+    /// Restores the application's key window after the temporary presentation ends.
+    private weak var previousKeyWindow: UIWindow?
+
+    init() throws {
+        let windowScene = try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first,
+            "The example must connect a window scene before modal presentation tests can run."
+        )
+        previousKeyWindow = windowScene.windows.first { $0.isKeyWindow }
+        window = UIWindow(windowScene: windowScene)
         window.rootViewController = presenter
     }
 
@@ -740,8 +749,13 @@ private final class ModalHost {
     }
 
     func close() {
+        let shouldRestoreKeyWindow = window.isKeyWindow
         window.isHidden = true
         window.rootViewController = nil
+
+        if shouldRestoreKeyWindow, let previousKeyWindow, !previousKeyWindow.isHidden {
+            previousKeyWindow.makeKey()
+        }
     }
 }
 

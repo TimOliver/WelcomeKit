@@ -4,7 +4,7 @@ Open `WelcomeKitExample.xcodeproj`, select the `WelcomeKitExample` scheme, and r
 
 The shared scheme also runs hosted UIKit integration tests from `Tests` and end-to-end tests from `UITests`. Use **Product → Test** in Xcode to run both suites.
 
-`project.yml` is the source for the checked-in project. After changing its targets or build settings, regenerate with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+`project.yml` is the source for the checked-in project and `Info.plist`. After changing its targets, build settings, or scene configuration, regenerate with [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 
 ```sh
 cd Example
@@ -12,6 +12,8 @@ xcodegen generate
 ```
 
 The four page definitions are in `Sources/ExampleWelcome.swift`. Welcome, features, content sources, and optional starter projects demonstrate the available page templates. Feature cards, content-source rows, the icon, and sample cards are native UIKit views created afresh by each page's media factory. Text-bearing media supports Dynamic Type, and all views use manual frame layout. The host window uses `ExampleTheme.accent` as its tint, which WelcomeKit inherits through its default appearance.
+
+The example uses the UIKit scene lifecycle. `SceneDelegate` creates a `UIWindow` attached to its `UIWindowScene` and retains the window's `ExampleCoordinator`. The scene manifest configures one application scene; the app supports a single window.
 
 `ExampleCoordinator` owns first-run persistence, controller replacement, and a mock sample queue. Samples start unchecked. Get Started queues samples only if selected; Skip discards pending changes. Both outcomes record onboarding as handled and open **Your workspace**. Its **Replay onboarding** button creates a fresh flow with unchecked samples, while preserving any mock samples already queued by the host. Adding the `--uitesting` launch argument resets the example's first-run and queue flags at launch.
 

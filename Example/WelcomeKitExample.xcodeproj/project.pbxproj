@@ -11,6 +11,8 @@
 		42C01721F7F974CB4EF1980C /* WelcomeKit in Frameworks */ = {isa = PBXBuildFile; productRef = 88355199BB17307053229D48 /* WelcomeKit */; };
 		66DFB1A1F62C7AC7EAACF754 /* WelcomeMediaViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B070BC7787D9013CD21053D /* WelcomeMediaViews.swift */; };
 		8D6DBE0E12BECB77BDD97291 /* WelcomeKit in Frameworks */ = {isa = PBXBuildFile; productRef = 013ACDA3409FCBFDF45B0BA0 /* WelcomeKit */; };
+		9A285F9E3A91513FB60E0818 /* ExampleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04DE34D170FF31B29409C964 /* ExampleCoordinator.swift */; };
+		A2CD5689A93A190CA0EFEC7E /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F8FD2D2FDBBD8B7058ABD9B /* SceneDelegate.swift */; };
 		B9E3387E5E303D05B075F302 /* ExampleWelcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = D06449C733F63360DAA4499A /* ExampleWelcome.swift */; };
 		C7A5E1B5B49D0EAAD31D1AAF /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D40DA52AF784DCC963AEAD /* AppDelegate.swift */; };
 		CA201E0591C717056A46441D /* WelcomeKitExampleUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 450A5CBB813085D2E5B01469 /* WelcomeKitExampleUITests.swift */; };
@@ -35,12 +37,15 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		04DE34D170FF31B29409C964 /* ExampleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExampleCoordinator.swift; sourceTree = "<group>"; };
+		06E993C5C205558754F2E03A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		2934BA2B9869B04DFE62EA1D /* DemoHomeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoHomeViewController.swift; sourceTree = "<group>"; };
 		30C46F0D497885395CA0676E /* WelcomeKitExample.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = WelcomeKitExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4006624AD6405BE7CB2186A5 /* WelcomeViewControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeViewControllerTests.swift; sourceTree = "<group>"; };
 		450A5CBB813085D2E5B01469 /* WelcomeKitExampleUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeKitExampleUITests.swift; sourceTree = "<group>"; };
 		537240A0DA6B976D6B7534D1 /* WelcomeKitExampleUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WelcomeKitExampleUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5B070BC7787D9013CD21053D /* WelcomeMediaViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeMediaViews.swift; sourceTree = "<group>"; };
+		5F8FD2D2FDBBD8B7058ABD9B /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		B6B86F659D86471F81660302 /* WelcomeKitExampleTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WelcomeKitExampleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D06449C733F63360DAA4499A /* ExampleWelcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExampleWelcome.swift; sourceTree = "<group>"; };
 		D2D40DA52AF784DCC963AEAD /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -96,6 +101,7 @@
 		9240780F646B7525A63BE2E6 = {
 			isa = PBXGroup;
 			children = (
+				06E993C5C205558754F2E03A /* Info.plist */,
 				0ED1BD16FF53C6375A67C86F /* Packages */,
 				E2945758417B1A1BCC5538CB /* Sources */,
 				D67994869F4C118153ED47DD /* Tests */,
@@ -117,7 +123,9 @@
 			children = (
 				D2D40DA52AF784DCC963AEAD /* AppDelegate.swift */,
 				2934BA2B9869B04DFE62EA1D /* DemoHomeViewController.swift */,
+				04DE34D170FF31B29409C964 /* ExampleCoordinator.swift */,
 				D06449C733F63360DAA4499A /* ExampleWelcome.swift */,
+				5F8FD2D2FDBBD8B7058ABD9B /* SceneDelegate.swift */,
 				5B070BC7787D9013CD21053D /* WelcomeMediaViews.swift */,
 			);
 			path = Sources;
@@ -231,7 +239,9 @@
 			files = (
 				C7A5E1B5B49D0EAAD31D1AAF /* AppDelegate.swift in Sources */,
 				3CA716BA341C13A7E50708F7 /* DemoHomeViewController.swift in Sources */,
+				9A285F9E3A91513FB60E0818 /* ExampleCoordinator.swift in Sources */,
 				B9E3387E5E303D05B075F302 /* ExampleWelcome.swift in Sources */,
+				A2CD5689A93A190CA0EFEC7E /* SceneDelegate.swift in Sources */,
 				66DFB1A1F62C7AC7EAACF754 /* WelcomeMediaViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -331,12 +341,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "WelcomeKit Example";
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -356,12 +361,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "WelcomeKit Example";
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
