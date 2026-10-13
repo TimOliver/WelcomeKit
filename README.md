@@ -93,6 +93,8 @@ Activation means the page has settled while the controller is visible, not merel
 
 `WelcomeAppearance` provides colors, base fonts, and maximum content width. Its `tintColor` defaults to `nil`, so the primary button, active progress dot, and options inherit the host view or window's tint and follow changes to it. Set `appearance.tintColor` to supply an explicit accent color. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
 
+Back and Skip are native `UIButton` controls. When built with Xcode 26 or later, they use Liquid Glass on iOS 26 and later. Earlier iOS versions and older toolchains use the plain button style. Titles still support localization, Dynamic Type, and right-to-left layout.
+
 ## Localization
 
 `WelcomeStrings()` loads bundled translations for **Back**, **Skip**, **Continue**, and **Get Started**. The initial languages are English, Japanese, French, German, Spanish, Italian, Brazilian Portuguese, Korean, Simplified Chinese, and Traditional Chinese. English is the development language and fallback.

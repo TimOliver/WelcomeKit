@@ -55,10 +55,10 @@ public final class WelcomeViewController: UIViewController {
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
 
     /// Returns to the preceding page. Hidden on the first page.
-    private let backButton = WelcomeNavigationButton(type: .system)
+    private let backButton = UIButton(type: .system)
 
     /// Ends the flow without returning pending answers. Hidden on the last page.
-    private let skipButton = WelcomeNavigationButton(type: .system)
+    private let skipButton = UIButton(type: .system)
 
     /// Advances to the next page, or completes the flow on the last page.
     private let primaryButton = UIButton(type: .system)
@@ -211,10 +211,10 @@ public final class WelcomeViewController: UIViewController {
 
         // Measure the navigation titles before assigning their shared row height.
         // Give a short title its natural width so a longer translation can use the remaining space.
-        var backWidth = backButton.isHidden ? 0 : backButton.sizeThatFits(
-            CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).width
-        var skipWidth = skipButton.isHidden ? 0 : skipButton.sizeThatFits(
-            CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).width
+        var backWidth = backButton.isHidden ? 0 : min(controlWidth, max(44, backButton.sizeThatFits(
+            CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).width))
+        var skipWidth = skipButton.isHidden ? 0 : min(controlWidth, max(44, skipButton.sizeThatFits(
+            CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).width))
         if !backButton.isHidden, !skipButton.isHidden {
             let availableWidth = max(0, controlWidth - 12)
             if backWidth + skipWidth > availableWidth {
@@ -282,15 +282,12 @@ public final class WelcomeViewController: UIViewController {
     /// Creates the top navigation and the footer containing page progress and the primary action.
     private func configureControls() {
         // Place Back and Skip above the page's scrollable content.
-        backButton.setTitle(strings.back, for: .normal)
-        backButton.setImage(UIImage(systemName: "chevron.backward"), for: .normal)
-        backButton.tintColor = appearance.bodyColor
-        backButton.setTitleColor(appearance.bodyColor, for: .normal)
+        backButton.configuration = navigationButtonConfiguration(
+            title: strings.back, image: UIImage(systemName: "chevron.backward"))
         backButton.accessibilityIdentifier = "welcome.back"
         backButton.addTarget(self, action: #selector(goBack), for: .touchUpInside)
 
-        skipButton.setTitle(strings.skip, for: .normal)
-        skipButton.setTitleColor(appearance.bodyColor, for: .normal)
+        skipButton.configuration = navigationButtonConfiguration(title: strings.skip)
         skipButton.accessibilityIdentifier = "welcome.skip"
         skipButton.addTarget(self, action: #selector(skip), for: .touchUpInside)
 
@@ -321,17 +318,41 @@ public final class WelcomeViewController: UIViewController {
         configureButtonFonts()
     }
 
-    /// Applies Dynamic Type fonts to both standard and configuration-based buttons.
+    /// Uses the system's glass treatment when available, with plain buttons on earlier releases.
+    private func navigationButtonConfiguration(title: String, image: UIImage? = nil) -> UIButton.Configuration {
+        var configuration = UIButton.Configuration.plain()
+
+        // Keep the package usable with older Swift compilers and SDKs as well as iOS 15.
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            configuration = .glass()
+        }
+        #endif
+
+        configuration.title = title
+        configuration.image = image
+        configuration.imagePlacement = .leading
+        configuration.imagePadding = 4
+        configuration.baseForegroundColor = appearance.bodyColor
+        configuration.cornerStyle = .capsule
+        configuration.titleAlignment = .center
+        configuration.titleLineBreakMode = .byWordWrapping
+        return configuration
+    }
+
+    /// Lets each button configuration apply its scaled title font across control state changes.
     private func configureButtonFonts() {
         let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
-        backButton.titleLabel?.font = font
-        backButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        backButton.titleLabel?.numberOfLines = 0
-        backButton.titleLabel?.lineBreakMode = .byWordWrapping
-        skipButton.titleLabel?.font = font
-        skipButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        skipButton.titleLabel?.numberOfLines = 0
-        skipButton.titleLabel?.lineBreakMode = .byWordWrapping
+        for button in [backButton, skipButton] {
+            button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var result = attributes
+                result.font = font
+                return result
+            }
+            button.configuration?.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(font: font)
+            button.titleLabel?.adjustsFontForContentSizeCategory = true
+            button.titleLabel?.numberOfLines = 0
+        }
 
         // UIButton.Configuration owns the primary title's attributes across state changes.
         let headlineFont = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)

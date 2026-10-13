@@ -488,10 +488,11 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     @MainActor
     func testLongButtonOverridesWrapAtAccessibilitySizesWithoutOverlappingContent() throws {
+        let strings = WelcomeStrings(back: "Previous page", skip: "Maybe later",
+                                     continue: "Continue to the next page", getStarted: "Start exploring the example")
         let controller = try WelcomeViewController(
             pages: [informationPage("first"), informationPage("second"), informationPage("third")],
-            strings: WelcomeStrings(back: "Previous page", skip: "Maybe later",
-                                    continue: "Continue to the next page", getStarted: "Start exploring the example")
+            strings: strings
         ) { _ in }
         let host = ViewHost(controller, size: CGSize(width: 320, height: 568))
         defer { host.close() }
@@ -512,13 +513,40 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertGreaterThan(collection.bounds.height, 0)
         XCTAssertLessThanOrEqual(primaryFrame.maxY, controller.view.bounds.height)
 
-        for button in [back, skip, primary] {
+        for (button, expectedTitle) in [(back, strings.back), (skip, strings.skip), (primary, strings.continue)] {
+            let configuration = try XCTUnwrap(button.configuration)
             let label = try XCTUnwrap(button.titleLabel)
-            XCTAssertEqual(label.numberOfLines, 0)
+            XCTAssertEqual(configuration.title, expectedTitle)
+            XCTAssertEqual(configuration.titleLineBreakMode, .byWordWrapping)
+            XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
+            XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+            XCTAssertGreaterThan(label.bounds.width, 0)
             XCTAssertFalse(label.adjustsFontSizeToFitWidth)
-            XCTAssertGreaterThan(label.font.pointSize, 17)
-            let requiredHeight = label.sizeThatFits(CGSize(width: label.bounds.width,
-                                                          height: .greatestFiniteMagnitude)).height
+
+            let renderedTitle = label.attributedText ?? NSAttributedString(string: label.text ?? "")
+            XCTAssertEqual(renderedTitle.string, expectedTitle)
+            let attributedFont = renderedTitle.length > 0
+                ? renderedTitle.attribute(.font, at: 0, effectiveRange: nil) as? UIFont : nil
+            let renderedFont = try XCTUnwrap(attributedFont ?? label.font)
+            XCTAssertGreaterThan(renderedFont.pointSize, 17)
+
+            // Measure all of the displayed text independently, so the button's
+            // own line limit or truncation mode cannot hide a clipped title.
+            let measuredTitle = NSMutableAttributedString(attributedString: renderedTitle)
+            renderedTitle.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: renderedTitle.length)) {
+                value, range, _ in
+                let paragraph = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle
+                    ?? NSMutableParagraphStyle()
+                paragraph.lineBreakMode = .byWordWrapping
+                measuredTitle.addAttribute(.paragraphStyle, value: paragraph, range: range)
+            }
+            let measurementLabel = UILabel()
+            measurementLabel.font = label.font
+            measurementLabel.numberOfLines = 0
+            measurementLabel.lineBreakMode = .byWordWrapping
+            measurementLabel.attributedText = measuredTitle
+            let requiredHeight = measurementLabel.sizeThatFits(
+                CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
             XCTAssertGreaterThanOrEqual(label.bounds.height + 0.5, requiredHeight,
                                         "\(button.accessibilityIdentifier ?? "Button") clips its title.")
             XCTAssertTrue(button.bounds.contains(label.convert(label.bounds, to: button)))
@@ -559,6 +587,17 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(option.effectiveUserInterfaceLayoutDirection, .rightToLeft)
         XCTAssertGreaterThan(back.convert(back.bounds, to: controller.view).minX,
                              skip.convert(skip.bounds, to: controller.view).maxX)
+
+        let backTitle = try XCTUnwrap(back.titleLabel)
+        let backImage = try XCTUnwrap(back.imageView)
+        let backTitleFrame = backTitle.convert(backTitle.bounds, to: back)
+        let backImageFrame = backImage.convert(backImage.bounds, to: back)
+        XCTAssertGreaterThan(backImageFrame.width, 0)
+        XCTAssertGreaterThan(backImageFrame.height, 0)
+        XCTAssertGreaterThanOrEqual(backImageFrame.minX, backTitleFrame.maxX)
+        XCTAssertTrue(back.bounds.contains(backTitleFrame))
+        XCTAssertTrue(back.bounds.contains(backImageFrame))
+
         XCTAssertGreaterThan(indicator.convert(indicator.bounds, to: option).minX,
                              title.convert(title.bounds, to: option).maxX)
         XCTAssertTrue(option.bounds.contains(title.convert(title.bounds, to: option)))
