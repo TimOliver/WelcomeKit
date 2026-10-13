@@ -60,3 +60,12 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Local build and validation artifacts
+.DS_Store
+.swiftpm/
+DerivedData/
+build/
+Pods/
+*.xcuserstate
+*.xcresult/
