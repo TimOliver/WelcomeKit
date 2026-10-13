@@ -88,7 +88,7 @@ public final class WelcomeViewController: UIViewController {
     ///   - pages: The pages to display, in order. Page IDs must be nonempty and unique;
     ///     option IDs must be nonempty and unique within their page.
     ///   - appearance: The colors, base fonts, and content width. Uses the default appearance when `nil`.
-    ///   - strings: The navigation button titles. Defaults to English copy.
+    ///   - strings: The navigation button titles. Defaults to WelcomeKit's bundled localized copy.
     ///   - onFinish: Called on the main actor once the user completes or skips the flow.
     ///     The host is responsible for dismissal, persistence, and any work requested by the answers.
     /// - Throws: A `WelcomeConfigurationError` if the page list or its identifiers are invalid.
