@@ -72,7 +72,9 @@ public struct WelcomeAppearance {
     public init() {}
 }
 
-/// Host-supplied navigation copy allows localization without a resource bundle.
+/// The navigation titles displayed by the welcome controller.
+/// Omitted titles use WelcomeKit's bundled translations, falling back to English.
+/// Supply individual titles to override the defaults with the host's own copy.
 public struct WelcomeStrings {
 
     // MARK: - Public Properties
@@ -91,14 +93,17 @@ public struct WelcomeStrings {
 
     // MARK: - Creation
 
-    /// Creates the navigation titles displayed by the welcome controller.
+    /// Creates navigation titles using the app's language and WelcomeKit's bundled translations.
+    /// Explicit values are used as supplied, including empty strings.
     /// - Parameters:
-    ///   - back: The previous-page button title. Defaults to "Back".
-    ///   - skip: The exit button title. Defaults to "Skip".
-    ///   - continue: The next-page button title. Defaults to "Continue".
-    ///   - getStarted: The completion button title. Defaults to "Get Started".
-    public init(back: String = "Back", skip: String = "Skip",
-                continue: String = "Continue", getStarted: String = "Get Started") {
+    ///   - back: The previous-page button title. Defaults to the localized equivalent of "Back".
+    ///   - skip: The exit button title. Defaults to the localized equivalent of "Skip".
+    ///   - continue: The next-page button title. Defaults to the localized equivalent of "Continue".
+    ///   - getStarted: The completion button title. Defaults to the localized equivalent of "Get Started".
+    public init(back: String = WelcomeLocalization.string("Back", fallback: "Back"),
+                skip: String = WelcomeLocalization.string("Skip", fallback: "Skip"),
+                continue: String = WelcomeLocalization.string("Continue", fallback: "Continue"),
+                getStarted: String = WelcomeLocalization.string("Get Started", fallback: "Get Started")) {
         self.back = back
         self.skip = skip
         self.continue = `continue`
