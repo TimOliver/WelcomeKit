@@ -72,7 +72,7 @@ Back, Continue, and horizontal swipes preserve selections. Only Get Started comp
 
 ## Content and appearance
 
-`WelcomeContent` accepts a title, optional body and caption, and optional media. Body and caption support plain string literals or `.attributed(NSAttributedString)` for selective emphasis. Fonts scale with Dynamic Type; content scrolls vertically when necessary while shared controls stay anchored.
+`WelcomeContent` accepts a title, optional body and caption, and optional media. Body and caption support plain string literals or `.attributed(NSAttributedString)` for selective emphasis. WelcomeKit and the example use manual frame layout throughout. Fonts scale with Dynamic Type; content scrolls vertically when necessary while shared controls stay anchored.
 
 Use `WelcomeMedia.image(image, accessibilityLabel: "Description")` for an aspect-fit image. For native custom media, supply a factory and height measurement:
 
@@ -80,18 +80,16 @@ Use `WelcomeMedia.image(image, accessibilityLabel: "Description")` for an aspect
 let media = WelcomeMedia(
     makeView: { ImportMethodsView() },
     preferredHeight: { view, width in
-        view.systemLayoutSizeFitting(
-            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-            withHorizontalFittingPriority: .required,
-            verticalFittingPriority: .fittingSizeLevel
-        ).height
+        view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
     },
     didBecomeActive: { view in /* Start visible-page work. */ },
     didResignActive: { view in /* Stop visible-page work. */ }
 )
 ```
 
-Factories must create a new view each time. Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. Custom media should provide its own accessible text and respond to Dynamic Type. The welcome blur/fade runs once per welcome page in each flow, respects Reduce Motion, and leaves navigation usable.
+Factories must create a new view each time. In this example, `ImportMethodsView` implements `sizeThatFits(_:)` to measure its contents at the supplied width and `layoutSubviews()` to position them. WelcomeKit assigns the media view's frame using the measured height. Custom media should provide its own accessible text and respond to Dynamic Type.
+
+Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. The welcome blur/fade runs once per welcome page in each flow, respects Reduce Motion, and leaves navigation usable.
 
 `WelcomeAppearance` provides colors, base fonts, and maximum content width. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
 
@@ -145,7 +143,9 @@ pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization --use
 
 Use an available simulator name on your machine. The package scheme runs flow-state and localization tests. The CocoaPods `Localization` test spec uses the same localization tests to check its built resource bundle. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Examples/Tests` rather than the package's hostless test target.
 
-Validated with Xcode 27.1 and iOS 18.6 simulators: 16 flow-state tests, 9 hosted UIKit tests, and 4 UI tests pass. CocoaPods local lint/build validation also passes. The four example screens and the largest accessibility text size in landscape were visually reviewed.
+Validated with Xcode 27.1 and iOS 18.6 simulators: 16 flow-state tests, 7 localization tests, 12 hosted UIKit tests, and 4 UI tests pass. Frame layout coverage includes safe-area resizing, long button titles at accessibility text sizes, and right-to-left navigation and options. CocoaPods local lint/build validation passes with dynamic frameworks and static libraries; both integrations also passed the same 7 localization tests when localization was added. The four example screens and the largest accessibility text size in landscape were visually reviewed.
+
+Separate consumer apps on iOS 27.1 also verified French and Japanese defaults and partial overrides through SPM, CocoaPods dynamic frameworks, and CocoaPods static libraries. An unsupported Dutch preference fell back to English.
 
 The package is UIKit-based, so `swift test` on a macOS destination is not an iOS test run. iOS 15 is the deployment target; an iOS 15 runtime or device was not available for this validation.
 

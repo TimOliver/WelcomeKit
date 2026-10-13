@@ -77,7 +77,7 @@ enum IComicsWelcome {
                 ))
             ),
 
-            // Explain supported files using a media view sized by Auto Layout.
+            // Explain supported files using a media view that measures its own content.
             WelcomePage(
                 id: "formats",
                 template: .information(WelcomeContent(
@@ -129,15 +129,11 @@ enum IComicsWelcome {
 
     // MARK: - Content Helpers
 
-    /// Wraps a native view whose Auto Layout content determines its height at the available width.
+    /// Wraps a native view that reports its preferred height for the available width.
     /// - Parameter makeView: Creates the native view to measure and display.
     private static func fittingMedia(makeView: @escaping () -> UIView) -> WelcomeMedia {
         WelcomeMedia(makeView: makeView, preferredHeight: { view, width in
-            view.systemLayoutSizeFitting(
-                CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-                withHorizontalFittingPriority: .required,
-                verticalFittingPriority: .fittingSizeLevel
-            ).height
+            view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         })
     }
 

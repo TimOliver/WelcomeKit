@@ -297,30 +297,13 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     @MainActor
     func testCustomMediaCanMeasureItsOwnSubviewsWithoutInheritingThePlaceholderHeight() throws {
-        let mediaView = UIView()
-        let label = UILabel()
-        label.text = "Custom media measures its own content."
-        label.font = .systemFont(ofSize: 17)
-        label.numberOfLines = 0
-        label.translatesAutoresizingMaskIntoConstraints = false
-        mediaView.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: mediaView.leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(equalTo: mediaView.trailingAnchor, constant: -16),
-            label.topAnchor.constraint(equalTo: mediaView.topAnchor, constant: 16),
-            label.bottomAnchor.constraint(equalTo: mediaView.bottomAnchor, constant: -16)
-        ])
-        @MainActor func fittingHeight(_ view: UIView, width: CGFloat) -> CGFloat {
-            view.systemLayoutSizeFitting(CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-                                         withHorizontalFittingPriority: .required,
-                                         verticalFittingPriority: .fittingSizeLevel).height
-        }
-        let expectedHeight = fittingHeight(mediaView, width: 272)
+        let mediaView = FittingMediaView()
+        let expectedHeight = mediaView.sizeThatFits(CGSize(width: 272, height: CGFloat.greatestFiniteMagnitude)).height
         XCTAssertGreaterThan(expectedHeight, 32)
         XCTAssertLessThan(expectedHeight, 200)
         var measuredHeights: [CGFloat] = []
         let media = WelcomeMedia(makeView: { mediaView }, preferredHeight: { view, width in
-            let height = fittingHeight(view, width: width)
+            let height = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
             measuredHeights.append(height)
             return height
         })
@@ -334,6 +317,7 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         XCTAssertEqual(try XCTUnwrap(measuredHeights.last), expectedHeight, accuracy: 0.5)
         XCTAssertEqual(mediaView.bounds.height, expectedHeight, accuracy: 0.5)
+        XCTAssertTrue(mediaView.bounds.contains(mediaView.label.frame))
     }
 
     @MainActor
@@ -353,18 +337,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         contentController.view = content
         let host = ViewHost(contentController, size: CGSize(width: 320, height: 240))
         defer { host.close() }
-        if #available(iOS 17.0, *) {
-            contentController.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
-            contentController.updateTraitsIfNeeded()
-            for view in descendants(content) {
-                view.updateTraitsIfNeeded()
-            }
-        } else {
-            host.container.setOverrideTraitCollection(
-                UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge),
-                forChild: contentController
-            )
-        }
+        setContentSizeCategory(.accessibilityExtraExtraExtraLarge, on: contentController, in: host)
         layout(contentController)
 
         let scroll: UIScrollView = try find("welcome.content.large-text", in: content)
@@ -381,6 +354,131 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertLessThanOrEqual(optionFrame.maxY, scroll.contentSize.height + 0.5)
     }
 
+    // MARK: - Frame Layout & Reading Direction
+
+    @MainActor
+    func testViewportResizeKeepsTheSelectedPageAndControlsInsideTheSafeArea() throws {
+        let controller = try WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second"), informationPage("third")
+        ]) { _ in }
+        let host = ViewHost(controller)
+        defer { host.close() }
+        try tap("welcome.primary", in: controller)
+        XCTAssertEqual(controller.currentPageID, "second")
+
+        // Model a wide presentation with asymmetric cutouts and a bottom inset.
+        controller.additionalSafeAreaInsets = UIEdgeInsets(top: 20, left: 30, bottom: 24, right: 12)
+        controller.view.frame.size = CGSize(width: 900, height: 400)
+        layout(controller)
+
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let back: UIButton = try find("welcome.back", in: controller.view)
+        let skip: UIButton = try find("welcome.skip", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        let safeBounds = controller.view.bounds.inset(by: controller.view.safeAreaInsets)
+        XCTAssertEqual(controller.currentPageID, "second")
+        XCTAssertEqual(progress.currentPage, 1)
+
+        for control in [back, skip, primary] {
+            let frame = control.convert(control.bounds, to: controller.view)
+            XCTAssertTrue(safeBounds.contains(frame), "\(control.accessibilityIdentifier ?? "Control") leaves the safe area.")
+            XCTAssertGreaterThanOrEqual(frame.width, 44)
+            XCTAssertGreaterThanOrEqual(frame.height, 44)
+        }
+        let primaryFrame = primary.convert(primary.bounds, to: controller.view)
+        XCTAssertLessThanOrEqual(primaryFrame.width, WelcomeAppearance().maximumContentWidth)
+        XCTAssertEqual(primaryFrame.midX, safeBounds.midX, accuracy: 0.5)
+        XCTAssertTrue(safeBounds.contains(collection.frame))
+        XCTAssertEqual(collection.contentOffset.x, collection.bounds.width, accuracy: 0.5)
+        let cell = try XCTUnwrap(collection.cellForItem(at: IndexPath(item: 1, section: 0)))
+        XCTAssertEqual(cell.bounds.size, collection.bounds.size)
+        let heading: UILabel = try find("welcome.title.second", in: cell)
+        XCTAssertGreaterThan(heading.bounds.height, 0)
+    }
+
+    @MainActor
+    func testLongButtonOverridesWrapAtAccessibilitySizesWithoutOverlappingContent() throws {
+        let controller = try WelcomeViewController(
+            pages: [informationPage("first"), informationPage("second"), informationPage("third")],
+            strings: WelcomeStrings(back: "Previous page", skip: "Maybe later",
+                                    continue: "Continue to the next page", getStarted: "Start reading my comics")
+        ) { _ in }
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 568))
+        defer { host.close() }
+        try tap("welcome.primary", in: controller)
+        setContentSizeCategory(.accessibilityLarge, on: controller, in: host)
+        layout(controller)
+
+        let back: UIButton = try find("welcome.back", in: controller.view)
+        let skip: UIButton = try find("welcome.skip", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let backFrame = back.convert(back.bounds, to: controller.view)
+        let skipFrame = skip.convert(skip.bounds, to: controller.view)
+        let primaryFrame = primary.convert(primary.bounds, to: controller.view)
+        XCTAssertLessThanOrEqual(backFrame.maxX, skipFrame.minX)
+        XCTAssertLessThanOrEqual(max(backFrame.maxY, skipFrame.maxY), collection.frame.minY)
+        XCTAssertLessThanOrEqual(collection.frame.maxY, primaryFrame.minY)
+        XCTAssertGreaterThan(collection.bounds.height, 0)
+        XCTAssertLessThanOrEqual(primaryFrame.maxY, controller.view.bounds.height)
+
+        for button in [back, skip, primary] {
+            let label = try XCTUnwrap(button.titleLabel)
+            XCTAssertEqual(label.numberOfLines, 0)
+            XCTAssertFalse(label.adjustsFontSizeToFitWidth)
+            XCTAssertGreaterThan(label.font.pointSize, 17)
+            let requiredHeight = label.sizeThatFits(CGSize(width: label.bounds.width,
+                                                          height: .greatestFiniteMagnitude)).height
+            XCTAssertGreaterThanOrEqual(label.bounds.height + 0.5, requiredHeight,
+                                        "\(button.accessibilityIdentifier ?? "Button") clips its title.")
+            XCTAssertTrue(button.bounds.contains(label.convert(label.bounds, to: button)))
+        }
+    }
+
+    @MainActor
+    func testRightToLeftLayoutPlacesNavigationAndOptionIndicatorsAtTheirLeadingEdges() throws {
+        let controller = try WelcomeViewController(pages: [
+            informationPage("first"),
+            optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Sample comics")]),
+            informationPage("third")
+        ]) { _ in }
+        let host = ViewHost(controller)
+        defer { host.close() }
+
+        // Model an RTL interface throughout the hierarchy. A semantic override
+        // on the root view alone only describes that view's immediate content.
+        if #available(iOS 17.0, *) {
+            controller.traitOverrides.layoutDirection = .rightToLeft
+            controller.updateTraitsIfNeeded()
+            for view in descendants(controller.view) {
+                view.updateTraitsIfNeeded()
+            }
+        } else {
+            host.container.setOverrideTraitCollection(UITraitCollection(layoutDirection: .rightToLeft),
+                                                      forChild: controller)
+        }
+        layout(controller)
+        try tap("welcome.primary", in: controller)
+
+        let back: UIButton = try find("welcome.back", in: controller.view)
+        let skip: UIButton = try find("welcome.skip", in: controller.view)
+        let option: UIControl = try find("welcome.option.choices.samples", in: controller.view)
+        let title = try XCTUnwrap(descendants(option).compactMap { $0 as? UILabel }.first { $0.text == "Sample comics" })
+        let indicator = try XCTUnwrap(descendants(option).compactMap { $0 as? UIImageView }.first)
+        XCTAssertEqual(controller.view.effectiveUserInterfaceLayoutDirection, .rightToLeft)
+        XCTAssertEqual(option.effectiveUserInterfaceLayoutDirection, .rightToLeft)
+        XCTAssertGreaterThan(back.convert(back.bounds, to: controller.view).minX,
+                             skip.convert(skip.bounds, to: controller.view).maxX)
+        XCTAssertGreaterThan(indicator.convert(indicator.bounds, to: option).minX,
+                             title.convert(title.bounds, to: option).maxX)
+        XCTAssertTrue(option.bounds.contains(title.convert(title.bounds, to: option)))
+        XCTAssertEqual(controller.currentPageID, "choices")
+
+        try tap("welcome.back", in: controller)
+        XCTAssertEqual(controller.currentPageID, "first")
+    }
+
     // MARK: - Page Fixtures
 
     @MainActor
@@ -394,6 +492,22 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     // MARK: - View Interaction Helpers
+
+    /// Applies a host-selected text size without changing the simulator's global settings.
+    @MainActor
+    private func setContentSizeCategory(_ category: UIContentSizeCategory,
+                                        on controller: UIViewController, in host: ViewHost) {
+        if #available(iOS 17.0, *) {
+            controller.traitOverrides.preferredContentSizeCategory = category
+            controller.updateTraitsIfNeeded()
+            for view in descendants(controller.view) {
+                view.updateTraitsIfNeeded()
+            }
+        } else {
+            host.container.setOverrideTraitCollection(UITraitCollection(preferredContentSizeCategory: category),
+                                                      forChild: controller)
+        }
+    }
 
     @MainActor
     private func find<T: UIView>(_ identifier: String, in root: UIView,
@@ -437,6 +551,40 @@ final class WelcomeViewControllerTests: XCTestCase {
         // Width-dependent media heights are updated during the first layout pass.
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
+    }
+}
+
+// MARK: - Frame-Based Media Fixture
+
+/// Sizes its wrapped label before receiving a frame, as a host-provided media view would.
+@MainActor
+private final class FittingMediaView: UIView {
+
+    let label = UILabel()
+
+    init() {
+        super.init(frame: .zero)
+
+        label.text = "Custom media measures its own content."
+        label.font = .systemFont(ofSize: 17)
+        label.numberOfLines = 0
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let availableWidth = max(0, size.width - 32)
+        let labelSize = label.sizeThatFits(CGSize(width: availableWidth, height: .greatestFiniteMagnitude))
+        return CGSize(width: size.width, height: ceil(labelSize.height) + 32)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        label.frame = bounds.insetBy(dx: 16, dy: 16)
     }
 }
 

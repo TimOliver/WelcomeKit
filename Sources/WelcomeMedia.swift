@@ -45,10 +45,12 @@ public struct WelcomeMedia {
 
     /// Creates a media configuration with host-defined sizing and lifecycle callbacks.
     /// Text-bearing media should measure its layout at the supplied width instead of scaling down its text.
+    /// For a view that implements `sizeThatFits(_:)`, return that method's height for the supplied width.
+    /// WelcomeKit assigns the resulting frame; the media view lays out its own children in `layoutSubviews()`.
     /// - Parameters:
     ///   - makeView: Returns a new, configured view each time the page content is built.
     ///   - preferredHeight: Receives the created view and its available width, and returns its height in points.
-    ///     Called when the available width or Dynamic Type size changes.
+    ///     Called during page layout, including when the available width or Dynamic Type size changes.
     ///   - didBecomeActive: Called after the page settles while the controller is visible.
     ///     Use this to start playback or animations. Defaults to doing nothing.
     ///   - didResignActive: Called when the active page starts transitioning, the controller disappears,

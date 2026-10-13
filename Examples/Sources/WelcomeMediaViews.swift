@@ -138,41 +138,80 @@ private final class ComicIconView: UIView {
 @MainActor
 final class FormatGridView: UIView {
 
+    // MARK: - Private Properties
+
+    /// The cards in reading order, arranged in two equal-width columns.
+    private let cards = [
+        FormatCard(title: "CBZ", subtitle: "ZIP archive"),
+        FormatCard(title: "CBR", subtitle: "RAR archive"),
+        FormatCard(title: "PDF", subtitle: "Document"),
+        FormatCard(title: "ZIP", subtitle: "Image archive")
+    ]
+
     // MARK: - View Creation
 
-    /// Creates format cards whose labels determine their height through Auto Layout.
+    /// Creates format cards whose labels determine their height at the available width.
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        let rows = UIStackView()
-        rows.axis = .vertical
-        rows.spacing = 12
-
-        // Keep both cards in each row the same width as the available media width changes.
-        for formats in [[("CBZ", "ZIP archive"), ("CBR", "RAR archive")],
-                        [("PDF", "Document"), ("ZIP", "Image archive")]] {
-            let row = UIStackView()
-            row.spacing = 12
-            row.distribution = .fillEqually
-
-            for (title, subtitle) in formats {
-                row.addArrangedSubview(FormatCard(title: title, subtitle: subtitle))
-            }
-
-            rows.addArrangedSubview(row)
-        }
-
-        install(rows, insets: NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
+        cards.forEach(addSubview)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - View Sizing & Layout
+
+    /// Measures both rows using the taller card in each pair.
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let heights = rowHeights(for: size.width)
+        return CGSize(width: size.width, height: heights[0] + 12 + heights[1])
+    }
+
+    /// Keeps the columns equal and mirrors their reading order for right-to-left layouts.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        let width = max(0, (bounds.width - 36) / 2)
+        let heights = rowHeights(for: bounds.width)
+        let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        var y: CGFloat = 0
+
+        for row in 0..<2 {
+            for column in 0..<2 {
+                let displayedColumn = isRightToLeft ? 1 - column : column
+                let x = 12 + CGFloat(displayedColumn) * (width + 12)
+                cards[row * 2 + column].frame = CGRect(x: x, y: y, width: width, height: heights[row])
+            }
+            y += heights[row] + 12
+        }
+    }
+
+    /// Returns the natural height of each row after reserving the outer and column spacing.
+    private func rowHeights(for width: CGFloat) -> [CGFloat] {
+        let cardSize = CGSize(width: max(0, (width - 36) / 2), height: .greatestFiniteMagnitude)
+        return (0..<2).map { row in
+            max(cards[row * 2].sizeThatFits(cardSize).height,
+                cards[row * 2 + 1].sizeThatFits(cardSize).height)
+        }
     }
 }
 
 /// A single file format and its description, presented as one accessible element.
 @MainActor
 private final class FormatCard: UIView {
+
+    // MARK: - Private Properties
+
+    /// The decorative document symbol above the format's name.
+    private let symbol = UIImageView(image: UIImage(systemName: "doc.text"))
+
+    /// The abbreviation displayed prominently on the card.
+    private let titleLabel: UILabel
+
+    /// The explanation beneath the abbreviation.
+    private let subtitleLabel: UILabel
 
     // MARK: - View Creation
 
@@ -181,6 +220,8 @@ private final class FormatCard: UIView {
     ///   - title: The file format abbreviation shown prominently on the card.
     ///   - subtitle: The short description beneath the abbreviation.
     init(title: String, subtitle: String) {
+        titleLabel = .example(title, style: .headline, color: .white)
+        subtitleLabel = .example(subtitle, style: .caption1, color: IComicsTheme.secondary)
         super.init(frame: .zero)
 
         backgroundColor = IComicsTheme.card
@@ -188,24 +229,9 @@ private final class FormatCard: UIView {
         layer.borderWidth = 1
         layer.borderColor = UIColor(white: 0.18, alpha: 1).cgColor
 
-        // Give the decorative file symbol a fixed size above the labels.
-        let symbol = UIImageView(image: UIImage(systemName: "doc.text"))
         symbol.tintColor = UIColor(white: 0.37, alpha: 1)
         symbol.contentMode = .scaleAspectFit
-        symbol.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            symbol.heightAnchor.constraint(equalToConstant: 30),
-            symbol.widthAnchor.constraint(equalToConstant: 26)
-        ])
-
-        let titleLabel = UILabel.example(title, style: .headline, color: .white)
-        let subtitleLabel = UILabel.example(subtitle, style: .caption1, color: IComicsTheme.secondary)
-        let stack = UIStackView(arrangedSubviews: [symbol, titleLabel, subtitleLabel])
-        stack.axis = .vertical
-        stack.alignment = .leading
-        stack.spacing = 3
-        stack.setCustomSpacing(12, after: symbol)
-        install(stack, insets: NSDirectionalEdgeInsets(top: 16, leading: 14, bottom: 16, trailing: 14))
+        [symbol, titleLabel, subtitleLabel].forEach(addSubview)
 
         // Read the format and description together instead of focusing each label.
         isAccessibilityElement = true
@@ -215,11 +241,48 @@ private final class FormatCard: UIView {
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
+
+    // MARK: - View Sizing & Layout
+
+    /// Includes the symbol, wrapped text, and the card's vertical padding.
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let textSize = CGSize(width: max(0, size.width - 28), height: .greatestFiniteMagnitude)
+        let titleHeight = ceil(titleLabel.sizeThatFits(textSize).height)
+        let subtitleHeight = ceil(subtitleLabel.sizeThatFits(textSize).height)
+        return CGSize(width: size.width, height: 16 + 30 + 12 + titleHeight + 3 + subtitleHeight + 16)
+    }
+
+    /// Positions the symbol above the text, preserving the card's leading edge in either direction.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        let width = max(0, bounds.width - 28)
+        let textSize = CGSize(width: width, height: .greatestFiniteMagnitude)
+        let titleHeight = ceil(titleLabel.sizeThatFits(textSize).height)
+        let subtitleHeight = ceil(subtitleLabel.sizeThatFits(textSize).height)
+        let symbolX = effectiveUserInterfaceLayoutDirection == .rightToLeft ? bounds.width - 40 : 14
+
+        symbol.frame = CGRect(x: symbolX, y: 16, width: 26, height: 30)
+        titleLabel.frame = CGRect(x: 14, y: 58, width: width, height: titleHeight)
+        subtitleLabel.frame = CGRect(x: 14, y: titleLabel.frame.maxY + 3, width: width, height: subtitleHeight)
+    }
 }
 
 /// Lists the example app's three ways to import a comic collection.
 @MainActor
 final class ImportMethodsView: UIView {
+
+    // MARK: - Private Properties
+
+    /// The informational import rows in the order presented to the user.
+    private let rows = [
+        ImportMethodRow(title: "Files", subtitle: "iCloud Drive and your file providers",
+                        symbol: "folder.fill", color: .systemBlue),
+        ImportMethodRow(title: "USB", subtitle: "Copy comics from your computer",
+                        symbol: "cable.connector", color: .systemIndigo),
+        ImportMethodRow(title: "Wi-Fi Transfer", subtitle: "Add files from a browser",
+                        symbol: "wifi", color: .systemGreen)
+    ]
 
     // MARK: - View Creation
 
@@ -227,27 +290,51 @@ final class ImportMethodsView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        let stack = UIStackView(arrangedSubviews: [
-            ImportMethodRow(title: "Files", subtitle: "iCloud Drive and your file providers",
-                            symbol: "folder.fill", color: .systemBlue),
-            ImportMethodRow(title: "USB", subtitle: "Copy comics from your computer",
-                            symbol: "cable.connector", color: .systemIndigo),
-            ImportMethodRow(title: "Wi-Fi Transfer", subtitle: "Add files from a browser",
-                            symbol: "wifi", color: .systemGreen)
-        ])
-        stack.axis = .vertical
-        stack.spacing = 12
-        install(stack)
+        rows.forEach(addSubview)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - View Sizing & Layout
+
+    /// Measures each row independently so longer descriptions can wrap naturally.
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let rowSize = CGSize(width: size.width, height: .greatestFiniteMagnitude)
+        let height = rows.reduce(CGFloat(0)) { $0 + $1.sizeThatFits(rowSize).height }
+        return CGSize(width: size.width, height: height + CGFloat(rows.count - 1) * 12)
+    }
+
+    /// Places the rows at their measured heights with a consistent gap between cards.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        let rowSize = CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
+        var y: CGFloat = 0
+
+        for row in rows {
+            let height = row.sizeThatFits(rowSize).height
+            row.frame = CGRect(x: 0, y: y, width: bounds.width, height: height)
+            y += height + 12
+        }
     }
 }
 
 /// A descriptive import method with a colored symbol and Dynamic Type labels.
 @MainActor
 private final class ImportMethodRow: UIView {
+
+    // MARK: - Private Properties
+
+    /// The colored symbol tile at the leading edge of the row.
+    private let icon: UIImageView
+
+    /// The import method's name.
+    private let titleLabel: UILabel
+
+    /// The explanation beneath the method's name.
+    private let subtitleLabel: UILabel
 
     // MARK: - View Creation
 
@@ -258,37 +345,23 @@ private final class ImportMethodRow: UIView {
     ///   - symbol: The SF Symbol name used to illustrate the method.
     ///   - color: The background color of the symbol's tile.
     init(title: String, subtitle: String, symbol: String, color: UIColor) {
+        icon = UIImageView(image: UIImage(
+            systemName: symbol,
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
+        ))
+        titleLabel = .example(title, style: .headline, color: .white)
+        subtitleLabel = .example(subtitle, style: .subheadline, color: IComicsTheme.secondary)
         super.init(frame: .zero)
 
         backgroundColor = IComicsTheme.card
         layer.cornerRadius = 17
 
         // Keep the symbol tile fixed while allowing the descriptive text to wrap.
-        let icon = UIImageView(image: UIImage(
-            systemName: symbol,
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
-        ))
         icon.tintColor = .white
         icon.contentMode = .center
         icon.backgroundColor = color
         icon.layer.cornerRadius = 12
-        icon.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 44),
-            icon.heightAnchor.constraint(equalToConstant: 44)
-        ])
-
-        let labels = UIStackView(arrangedSubviews: [
-            UILabel.example(title, style: .headline, color: .white),
-            UILabel.example(subtitle, style: .subheadline, color: IComicsTheme.secondary)
-        ])
-        labels.axis = .vertical
-        labels.spacing = 3
-
-        let row = UIStackView(arrangedSubviews: [icon, labels])
-        row.alignment = .center
-        row.spacing = 14
-        install(row, insets: NSDirectionalEdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
+        [icon, titleLabel, subtitleLabel].forEach(addSubview)
 
         // Combine the method and its explanation into a single VoiceOver stop.
         isAccessibilityElement = true
@@ -297,6 +370,36 @@ private final class ImportMethodRow: UIView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - View Sizing & Layout
+
+    /// Fits the wrapped labels beside the fixed-size symbol tile.
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let textSize = CGSize(width: max(0, size.width - 86), height: .greatestFiniteMagnitude)
+        let titleHeight = ceil(titleLabel.sizeThatFits(textSize).height)
+        let subtitleHeight = ceil(subtitleLabel.sizeThatFits(textSize).height)
+        return CGSize(width: size.width, height: max(44, titleHeight + 3 + subtitleHeight) + 28)
+    }
+
+    /// Centers the symbol and text vertically, with the symbol at the reading direction's leading edge.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        let textWidth = max(0, bounds.width - 86)
+        let textSize = CGSize(width: textWidth, height: .greatestFiniteMagnitude)
+        let titleHeight = ceil(titleLabel.sizeThatFits(textSize).height)
+        let subtitleHeight = ceil(subtitleLabel.sizeThatFits(textSize).height)
+        let textHeight = titleHeight + 3 + subtitleHeight
+        let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let iconX = isRightToLeft ? bounds.width - 58 : 14
+        let textX: CGFloat = isRightToLeft ? 14 : 72
+        let textY = (bounds.height - textHeight) / 2
+
+        icon.frame = CGRect(x: iconX, y: (bounds.height - 44) / 2, width: 44, height: 44)
+        titleLabel.frame = CGRect(x: textX, y: textY, width: textWidth, height: titleHeight)
+        subtitleLabel.frame = CGRect(x: textX, y: titleLabel.frame.maxY + 3,
+                                     width: textWidth, height: subtitleHeight)
     }
 }
 
@@ -458,25 +561,5 @@ extension UILabel {
         label.textColor = color
         label.numberOfLines = 0
         return label
-    }
-}
-
-@MainActor
-extension UIView {
-
-    /// Adds a child view and pins its edges using directional insets.
-    /// - Parameters:
-    ///   - content: The child view to install.
-    ///   - insets: The spacing between the child and this view's edges.
-    func install(_ content: UIView, insets: NSDirectionalEdgeInsets = .zero) {
-        content.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(content)
-
-        NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: topAnchor, constant: insets.top),
-            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: insets.leading),
-            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -insets.trailing),
-            content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -insets.bottom)
-        ])
     }
 }

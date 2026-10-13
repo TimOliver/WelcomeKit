@@ -55,10 +55,10 @@ public final class WelcomeViewController: UIViewController {
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
 
     /// Returns to the preceding page. Hidden on the first page.
-    private let backButton = UIButton(type: .system)
+    private let backButton = WelcomeNavigationButton(type: .system)
 
     /// Ends the flow without returning pending answers. Hidden on the last page.
-    private let skipButton = UIButton(type: .system)
+    private let skipButton = WelcomeNavigationButton(type: .system)
 
     /// Advances to the next page, or completes the flow on the last page.
     private let primaryButton = UIButton(type: .system)
@@ -158,9 +158,11 @@ public final class WelcomeViewController: UIViewController {
 
     // MARK: - View Sizing & Layout
 
-    /// Resizes each page to the viewport while preserving the current or requested page's identity.
+    /// Positions the controls and resizes each page while preserving the current or requested page's identity.
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+
+        layoutControls()
 
         let size = collectionView.bounds.size
         guard size.width > 0, size.height > 0, size != previousViewportSize else { return }
@@ -191,6 +193,66 @@ public final class WelcomeViewController: UIViewController {
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             configureButtonFonts()
         }
+
+        view.setNeedsLayout()
+    }
+
+    /// Positions the fixed controls inside the safe area and gives the remaining height to paging.
+    private func layoutControls() {
+        let safeBounds = view.bounds.inset(by: view.safeAreaInsets)
+        let maximumWidth = max(200, appearance.maximumContentWidth)
+        let controlWidth = min(maximumWidth, max(0, safeBounds.width - 48))
+        let controlX = safeBounds.midX - controlWidth / 2
+        let isRightToLeft = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+
+        // Measure the navigation titles before assigning their shared row height.
+        // Give a short title its natural width so a longer translation can use the remaining space.
+        var backWidth = backButton.isHidden ? 0 : backButton.sizeThatFits(
+            CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).width
+        var skipWidth = skipButton.isHidden ? 0 : skipButton.sizeThatFits(
+            CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).width
+        if !backButton.isHidden, !skipButton.isHidden {
+            let availableWidth = max(0, controlWidth - 12)
+            if backWidth + skipWidth > availableWidth {
+                let halfWidth = availableWidth / 2
+                backWidth = min(backWidth, max(halfWidth, availableWidth - skipWidth))
+                skipWidth = min(skipWidth, availableWidth - backWidth)
+            }
+        }
+
+        let backSize = backButton.sizeThatFits(CGSize(width: backWidth, height: .greatestFiniteMagnitude))
+        let skipSize = skipButton.sizeThatFits(CGSize(width: skipWidth, height: .greatestFiniteMagnitude))
+        let navigationHeight = max(44, max(backButton.isHidden ? 0 : backSize.height,
+                                           skipButton.isHidden ? 0 : skipSize.height))
+        let navigationY = safeBounds.minY + 4
+        backButton.frame = CGRect(x: isRightToLeft ? controlX + controlWidth - backWidth : controlX,
+                                  y: navigationY, width: backWidth, height: navigationHeight)
+        skipButton.frame = CGRect(x: isRightToLeft ? controlX : controlX + controlWidth - skipWidth,
+                                  y: navigationY, width: skipWidth, height: navigationHeight)
+
+        // The primary button grows vertically with its title, keeping the full translation visible.
+        let primaryHeight = primaryButtonHeight(for: controlWidth)
+        primaryButton.frame = CGRect(x: controlX, y: safeBounds.maxY - 12 - primaryHeight,
+                                     width: controlWidth, height: primaryHeight)
+        let progressHeight = ceil(pageControl.sizeThatFits(
+            CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).height)
+        pageControl.frame = CGRect(x: controlX, y: primaryButton.frame.minY - 12 - progressHeight,
+                                   width: controlWidth, height: progressHeight)
+
+        let contentY = navigationY + navigationHeight + 8
+        collectionView.frame = CGRect(x: safeBounds.minX, y: contentY, width: max(0, safeBounds.width),
+                                      height: max(0, pageControl.frame.minY - 8 - contentY))
+    }
+
+    /// Measures the configured title at the button's available text width, including its content padding.
+    private func primaryButtonHeight(for width: CGFloat) -> CGFloat {
+        let title = state.isLastPage ? strings.getStarted : strings.continue
+        let font = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
+        let textBounds = (title as NSString).boundingRect(
+            with: CGSize(width: max(1, width - 48), height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font], context: nil)
+        return max(54, ceil(textBounds.height) + 34)
     }
 
     // MARK: - View Configuration
@@ -210,7 +272,6 @@ public final class WelcomeViewController: UIViewController {
         collectionView.delegate = self
         collectionView.register(WelcomeHostingCell.self, forCellWithReuseIdentifier: "page")
         collectionView.accessibilityIdentifier = "welcome.pages"
-        collectionView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(collectionView)
     }
 
@@ -229,21 +290,14 @@ public final class WelcomeViewController: UIViewController {
         skipButton.accessibilityIdentifier = "welcome.skip"
         skipButton.addTarget(self, action: #selector(skip), for: .touchUpInside)
 
-        let spacer = UIView()
-        let navigation = UIStackView(arrangedSubviews: [backButton, spacer, skipButton])
-        navigation.axis = .horizontal
-        navigation.spacing = 12
-        navigation.alignment = .fill
-        navigation.translatesAutoresizingMaskIntoConstraints = false
-        backButton.setContentHuggingPriority(.required, for: .horizontal)
-        skipButton.setContentHuggingPriority(.required, for: .horizontal)
-
         // Use a filled capsule for Continue and Get Started, with space for larger text.
         var configuration = UIButton.Configuration.filled()
         configuration.baseBackgroundColor = appearance.tintColor
         configuration.baseForegroundColor = appearance.buttonTextColor
         configuration.cornerStyle = .capsule
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 17, leading: 24, bottom: 17, trailing: 24)
+        configuration.titleAlignment = .center
+        configuration.titleLineBreakMode = .byWordWrapping
         primaryButton.configuration = configuration
         primaryButton.accessibilityIdentifier = "welcome.primary"
         primaryButton.addTarget(self, action: #selector(advance), for: .touchUpInside)
@@ -256,45 +310,10 @@ public final class WelcomeViewController: UIViewController {
         pageControl.accessibilityTraits = .staticText
         pageControl.accessibilityIdentifier = "welcome.progress"
 
-        let footer = UIStackView(arrangedSubviews: [pageControl, primaryButton])
-        footer.axis = .vertical
-        footer.spacing = 12
-        footer.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(navigation)
-        view.addSubview(footer)
-
-        // Constrain the controls to a readable width, while allowing the pages to span the safe area.
-        let safe = view.safeAreaLayoutGuide
-        let maximumWidth = max(200, appearance.maximumContentWidth)
-        let navigationWidth = navigation.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -48)
-        navigationWidth.priority = .defaultHigh
-        let footerWidth = footer.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -48)
-        footerWidth.priority = .defaultHigh
-        let backWidth = backButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44)
-        let skipWidth = skipButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44)
-
-        // A hidden arranged subview receives a zero-width constraint from UIStackView.
-        backWidth.priority = .defaultHigh
-        skipWidth.priority = .defaultHigh
-
-        NSLayoutConstraint.activate([
-            navigation.topAnchor.constraint(equalTo: safe.topAnchor, constant: 4),
-            navigation.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            navigation.widthAnchor.constraint(lessThanOrEqualToConstant: maximumWidth),
-            navigationWidth,
-            navigation.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            backWidth,
-            skipWidth,
-            footer.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            footer.widthAnchor.constraint(lessThanOrEqualToConstant: maximumWidth),
-            footerWidth,
-            footer.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -12),
-            primaryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 54),
-            collectionView.topAnchor.constraint(equalTo: navigation.bottomAnchor, constant: 8),
-            collectionView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
-            collectionView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
-            collectionView.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -8)
-        ])
+        view.addSubview(backButton)
+        view.addSubview(skipButton)
+        view.addSubview(pageControl)
+        view.addSubview(primaryButton)
 
         configureButtonFonts()
     }
@@ -304,18 +323,24 @@ public final class WelcomeViewController: UIViewController {
         let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
         backButton.titleLabel?.font = font
         backButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        backButton.titleLabel?.numberOfLines = 0
+        backButton.titleLabel?.lineBreakMode = .byWordWrapping
         skipButton.titleLabel?.font = font
         skipButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        skipButton.titleLabel?.numberOfLines = 0
+        skipButton.titleLabel?.lineBreakMode = .byWordWrapping
 
         // UIButton.Configuration owns the primary title's attributes across state changes.
+        let headlineFont = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
         primaryButton.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var result = attributes
-            result.font = UIFont.preferredFont(forTextStyle: .headline)
+            result.font = headlineFont
             return result
         }
         primaryButton.titleLabel?.adjustsFontForContentSizeCategory = true
         primaryButton.titleLabel?.numberOfLines = 0
         primaryButton.titleLabel?.textAlignment = .center
+        view.setNeedsLayout()
     }
 
     /// Keeps navigation titles, visibility, and enabled state in sync with the settled flow state.
@@ -330,6 +355,7 @@ public final class WelcomeViewController: UIViewController {
         backButton.isEnabled = enabled
         skipButton.isEnabled = enabled
         primaryButton.isEnabled = enabled
+        view.setNeedsLayout()
     }
 
     // MARK: - Navigation Actions
@@ -512,6 +538,48 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
     }
 }
 
+// MARK: - Navigation Button
+
+/// Measures wrapped navigation titles and positions the optional icon on the leading edge.
+private final class WelcomeNavigationButton: UIButton {
+
+    /// Returns the space needed for the title and icon while keeping a minimum 44-point tap target.
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        guard size.width > 0 else { return .zero }
+
+        let imageSize = currentImage?.size ?? .zero
+        let imageSpacing: CGFloat = imageSize.width > 0 ? 4 : 0
+        let titleWidth = max(1, size.width - imageSize.width - imageSpacing)
+        let titleSize = titleLabel?.sizeThatFits(
+            CGSize(width: titleWidth, height: .greatestFiniteMagnitude)) ?? .zero
+        return CGSize(width: min(size.width, max(44, ceil(imageSize.width + imageSpacing + titleSize.width))),
+                      height: max(44, ceil(max(imageSize.height, titleSize.height))))
+    }
+
+    /// Centers the measured content inside the tap target without relying on UIButton's single-line sizing.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        let imageSize = currentImage?.size ?? .zero
+        let imageSpacing: CGFloat = imageSize.width > 0 ? 4 : 0
+        let availableWidth = max(0, bounds.width - imageSize.width - imageSpacing)
+        let measuredTitle = titleLabel?.sizeThatFits(
+            CGSize(width: max(1, availableWidth), height: .greatestFiniteMagnitude)) ?? .zero
+        let titleSize = CGSize(width: min(availableWidth, ceil(measuredTitle.width)),
+                               height: ceil(measuredTitle.height))
+        let contentWidth = imageSize.width + imageSpacing + titleSize.width
+        let contentX = bounds.midX - contentWidth / 2
+        let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+
+        imageView?.frame = CGRect(x: isRightToLeft ? contentX + titleSize.width + imageSpacing : contentX,
+                                  y: bounds.midY - imageSize.height / 2,
+                                  width: imageSize.width, height: imageSize.height)
+        titleLabel?.frame = CGRect(x: isRightToLeft ? contentX : contentX + imageSize.width + imageSpacing,
+                                   y: bounds.midY - titleSize.height / 2,
+                                   width: titleSize.width, height: titleSize.height)
+    }
+}
+
 // MARK: - Paging Layout
 
 /// Preserves the configured page order while following the interface's reading direction.
@@ -531,7 +599,7 @@ private final class WelcomeHostingCell: UICollectionViewCell {
     /// The page content currently installed in this cell.
     private(set) var pageContent: WelcomePageContentView?
 
-    /// Replaces the previous page content and pins the new content to all four edges.
+    /// Replaces the previous page content and fills the cell with the new content.
     /// - Parameter content: A fresh content view configured with the flow's current answers.
     func host(_ content: WelcomePageContentView) {
         // Media must stop before its content view leaves the hierarchy.
@@ -539,14 +607,16 @@ private final class WelcomeHostingCell: UICollectionViewCell {
         pageContent?.removeFromSuperview()
         pageContent = content
 
-        content.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(content)
-        NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            content.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            content.topAnchor.constraint(equalTo: contentView.topAnchor),
-            content.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
-        ])
+        content.frame = contentView.bounds
+        setNeedsLayout()
+    }
+
+    /// Resizes the hosted page whenever the collection view changes the cell's viewport.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        pageContent?.frame = contentView.bounds
     }
 
     /// Removes the previous page so reused cells cannot retain active media or stale answers.

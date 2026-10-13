@@ -44,11 +44,8 @@ internal final class WelcomePageContentView: UIView {
     /// Fills at least the viewport height so shorter content can be vertically centered.
     private let contentContainer = UIView()
 
-    /// Arranges the media, text, and option rows in their display order.
-    private let composition = UIStackView()
-
-    /// Groups the heading, body, and caption with their own spacing.
-    private let textStack = UIStackView()
+    /// Groups the media, text, and option rows for positioning and the entrance animation.
+    private let composition = UIView()
 
     /// The page heading, also used as the destination for accessibility focus.
     private let titleLabel = UILabel()
@@ -67,8 +64,8 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Layout and Presentation State
 
-    /// Constrains the media container without imposing a height on the media view itself.
-    private var mediaHeightConstraint: NSLayoutConstraint?
+    /// The height returned by the host for the most recently measured media width.
+    private var mediaHeight: CGFloat = 240
 
     /// The width used for the last media measurement; a negative value requests a new measurement.
     private var lastMediaWidth: CGFloat = -1
@@ -113,33 +110,12 @@ internal final class WelcomePageContentView: UIView {
         // Create a fresh media view for this page presentation.
         if let media = page.content.media {
             let view = media.makeView()
-            view.translatesAutoresizingMaskIntoConstraints = false
             mediaView = view
-
-            // Keep the imposed height off the media view itself so the host can
-            // measure that view using systemLayoutSizeFitting at the supplied width.
-            let container = UIView()
-            container.addSubview(view)
-            NSLayoutConstraint.activate([
-                view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                view.topAnchor.constraint(equalTo: container.topAnchor),
-                view.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-            ])
-
-            composition.insertArrangedSubview(container, at: 0)
-            let height = container.heightAnchor.constraint(equalToConstant: 240)
-            height.isActive = true
-            mediaHeightConstraint = height
-            composition.setCustomSpacing(36, after: container)
+            composition.insertSubview(view, at: 0)
         }
 
         // The rows display answers owned by the controller and report changes back to it.
         if !page.options.isEmpty {
-            let choices = UIStackView()
-            choices.axis = .vertical
-            choices.spacing = 12
-
             for option in page.options {
                 let row = WelcomeOptionRow(
                     option: option,
@@ -150,10 +126,8 @@ internal final class WelcomePageContentView: UIView {
                 }
                 row.accessibilityIdentifier = "welcome.option.\(page.id).\(option.id)"
                 optionRows[option.id] = row
-                choices.addArrangedSubview(row)
+                composition.addSubview(row)
             }
-
-            composition.addArrangedSubview(choices)
         }
     }
 
@@ -165,25 +139,94 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Layout and Trait Changes
 
-    /// Remeasures the media when its available width changes.
+    /// Measures the page from top to bottom, centering content that fits in the viewport.
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        scrollView.frame = bounds
+
+        // Keep the same readable width on phones and tablets, with space on both sides.
+        let width = min(max(1, appearance.maximumContentWidth), max(0, bounds.width - 48))
+        var contentHeight: CGFloat = 0
+
+        if let mediaView {
+            updateMediaHeight(forWidth: width)
+            mediaView.frame = CGRect(x: 0, y: 0, width: width, height: mediaHeight)
+            contentHeight = mediaHeight + 36
+        }
+
+        // Hidden descriptions contribute neither height nor spacing.
+        let labels = [titleLabel, bodyLabel, captionLabel].filter { !$0.isHidden }
+        for (index, label) in labels.enumerated() {
+            if index > 0 {
+                contentHeight += 16
+            }
+
+            let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            let height = width > 0 ? ceil(size.height) : 0
+            label.frame = CGRect(x: 0, y: contentHeight, width: width, height: height)
+            contentHeight += height
+        }
+
+        // Read the configuration's order rather than the dictionary's iteration order.
+        for (index, option) in page.options.enumerated() {
+            guard let row = optionRows[option.id] else {
+                continue
+            }
+
+            contentHeight += index == 0 ? 24 : 12
+            let size = row.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            row.frame = CGRect(x: 0, y: contentHeight, width: width, height: size.height)
+            contentHeight += size.height
+        }
+
+        // A tall composition scrolls with 24 points of padding above and below it.
+        let containerHeight = max(bounds.height, contentHeight + 48)
+        contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)
+        let compositionFrame = CGRect(
+            x: (bounds.width - width) / 2,
+            y: (containerHeight - contentHeight) / 2,
+            width: width,
+            height: contentHeight
+        )
+
+        // A snapshot from before a resize no longer matches the text and media beneath it.
+        if composition.bounds.size != compositionFrame.size {
+            endEntranceAnimation()
+        }
+        composition.frame = compositionFrame
+        entranceOverlay?.frame = compositionFrame
+        scrollView.contentSize = contentContainer.bounds.size
+
+        // Keep a previous scroll position valid after rotation or a smaller text setting.
+        // Leave active gestures alone so the scroll view retains its normal rubber banding.
+        if !scrollView.isDragging && !scrollView.isDecelerating {
+            let maximumOffset = max(0, containerHeight - scrollView.bounds.height)
+            let offset = min(max(0, scrollView.contentOffset.y), maximumOffset)
+            scrollView.contentOffset = CGPoint(x: 0, y: offset)
+        }
+    }
+
+    /// Asks the host for a new media height only when its available width has changed.
+    /// - Parameter width: The width the media view will receive in the page composition.
+    private func updateMediaHeight(forWidth width: CGFloat) {
         guard let media = page.content.media, let mediaView else {
             return
         }
 
         // Ignore unlaid-out widths and minor changes that would repeat the same measurement.
-        let width = composition.bounds.width
         guard width > 0, abs(width - lastMediaWidth) > 0.5 else {
             return
         }
 
         lastMediaWidth = width
+
+        // Give custom media the same width that its measurement callback receives.
+        mediaView.frame = CGRect(x: 0, y: 0, width: width, height: mediaHeight)
         let preferredHeight = media.preferredHeight(mediaView, width)
 
-        // A bad host sizing result must not introduce an invalid Auto Layout constant.
-        mediaHeightConstraint?.constant = preferredHeight.isFinite ? max(0, preferredHeight) : 240
+        // A bad host sizing result must not introduce an invalid view frame.
+        mediaHeight = preferredHeight.isFinite ? max(0, preferredHeight) : 240
     }
 
     /// Refreshes text and media sizing when the user's preferred text size changes.
@@ -245,7 +288,6 @@ internal final class WelcomePageContentView: UIView {
     /// Creates a vertically centered composition that can grow into scrollable content.
     private func configureLayout() {
         // Keep the page's vertical scrolling independent of the outer horizontal pager.
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.alwaysBounceVertical = false
         scrollView.isDirectionalLockEnabled = true
         scrollView.showsHorizontalScrollIndicator = false
@@ -254,57 +296,14 @@ internal final class WelcomePageContentView: UIView {
         addSubview(scrollView)
 
         // Separate the scrollable area from the content's preferred width and height.
-        contentContainer.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(contentContainer)
 
-        composition.translatesAutoresizingMaskIntoConstraints = false
-        composition.axis = .vertical
-        composition.spacing = 24
+        // Only the page assigns these frames; custom media can still resize its own children.
+        composition.autoresizesSubviews = false
         contentContainer.addSubview(composition)
-
-        // Text uses tighter spacing than the surrounding media and options.
-        textStack.axis = .vertical
-        textStack.spacing = 16
-        composition.addArrangedSubview(textStack)
-        textStack.addArrangedSubview(titleLabel)
-        textStack.addArrangedSubview(bodyLabel)
-        textStack.addArrangedSubview(captionLabel)
-
-        // Center a natural-height composition on tall displays. Its required top and
-        // bottom padding grows the scrollable content on short displays and large text.
-        let preferredWidth = composition.widthAnchor.constraint(
-            equalTo: contentContainer.widthAnchor,
-            constant: -48
-        )
-        preferredWidth.priority = .defaultHigh
-
-        let preferredHeight = contentContainer.heightAnchor.constraint(
-            equalTo: scrollView.frameLayoutGuide.heightAnchor
-        )
-        preferredHeight.priority = .defaultLow
-
-        NSLayoutConstraint.activate([
-            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: topAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
-
-            contentContainer.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
-            contentContainer.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
-            contentContainer.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
-            contentContainer.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
-            contentContainer.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor),
-            contentContainer.heightAnchor.constraint(greaterThanOrEqualTo: scrollView.frameLayoutGuide.heightAnchor),
-            preferredHeight,
-
-            composition.centerXAnchor.constraint(equalTo: contentContainer.centerXAnchor),
-            composition.centerYAnchor.constraint(equalTo: contentContainer.centerYAnchor),
-            composition.topAnchor.constraint(greaterThanOrEqualTo: contentContainer.topAnchor, constant: 24),
-            composition.bottomAnchor.constraint(lessThanOrEqualTo: contentContainer.bottomAnchor, constant: -24),
-            composition.widthAnchor.constraint(lessThanOrEqualTo: contentContainer.widthAnchor, constant: -48),
-            composition.widthAnchor.constraint(lessThanOrEqualToConstant: max(1, appearance.maximumContentWidth)),
-            preferredWidth
-        ])
+        composition.addSubview(titleLabel)
+        composition.addSubview(bodyLabel)
+        composition.addSubview(captionLabel)
     }
 
     /// Applies the configured text using fonts scaled from the original appearance values.
@@ -314,8 +313,6 @@ internal final class WelcomePageContentView: UIView {
             label.numberOfLines = 0
             label.lineBreakMode = .byWordWrapping
             label.adjustsFontForContentSizeCategory = true
-            label.setContentCompressionResistancePriority(.required, for: .vertical)
-            label.setContentHuggingPriority(UILayoutPriority(751), for: .vertical)
         }
 
         // The heading always uses the large-title scale and is exposed as an accessibility header.
@@ -328,7 +325,7 @@ internal final class WelcomePageContentView: UIView {
         titleLabel.accessibilityTraits.insert(.header)
         titleLabel.accessibilityIdentifier = "welcome.title.\(page.id)"
 
-        // Optional descriptions disappear from the stack when no text was supplied.
+        // Optional descriptions disappear from the composition when no text was supplied.
         configure(
             bodyLabel,
             text: page.content.body,
@@ -411,19 +408,12 @@ internal final class WelcomePageContentView: UIView {
         // APIs and never applies private layer filters to the host's custom view.
         if let image = blurredSnapshot() {
             let overlay = UIImageView(image: image)
-            overlay.translatesAutoresizingMaskIntoConstraints = false
+            overlay.frame = composition.frame
             overlay.isUserInteractionEnabled = false
             overlay.isAccessibilityElement = false
             overlay.accessibilityElementsHidden = true
             overlay.alpha = 0.72
             contentContainer.addSubview(overlay)
-
-            NSLayoutConstraint.activate([
-                overlay.leadingAnchor.constraint(equalTo: composition.leadingAnchor),
-                overlay.trailingAnchor.constraint(equalTo: composition.trailingAnchor),
-                overlay.topAnchor.constraint(equalTo: composition.topAnchor),
-                overlay.bottomAnchor.constraint(equalTo: composition.bottomAnchor)
-            ])
 
             entranceOverlay = overlay
         }
@@ -576,13 +566,6 @@ private final class WelcomeOptionRow: UIControl {
         accessibilityLabel = [option.title, option.detail].compactMap { $0 }.joined(separator: ". ")
         accessibilityHint = "Double-tap to change this option."
 
-        // Let touches and accessibility focus belong to the control rather than its labels.
-        let labels = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
-        labels.axis = .vertical
-        labels.spacing = 5
-        labels.isUserInteractionEnabled = false
-        labels.accessibilityElementsHidden = true
-
         titleLabel.text = option.title
         titleLabel.textColor = appearance.titleColor
 
@@ -590,34 +573,20 @@ private final class WelcomeOptionRow: UIControl {
         detailLabel.textColor = appearance.bodyColor
         detailLabel.isHidden = option.detail == nil
 
+        // Let touches and accessibility focus belong to the control rather than its labels.
         for label in [titleLabel, detailLabel] {
             label.numberOfLines = 0
             label.adjustsFontForContentSizeCategory = true
-            label.setContentCompressionResistancePriority(.required, for: .vertical)
+            label.isUserInteractionEnabled = false
+            label.accessibilityElementsHidden = true
+            addSubview(label)
         }
 
         // Align the checkbox beside labels that can wrap to any number of lines.
         checkmark.isUserInteractionEnabled = false
         checkmark.isAccessibilityElement = false
         checkmark.contentMode = .scaleAspectFit
-
-        let row = UIStackView(arrangedSubviews: [checkmark, labels])
-        row.translatesAutoresizingMaskIntoConstraints = false
-        row.axis = .horizontal
-        row.spacing = 14
-        row.alignment = .center
-        row.isUserInteractionEnabled = false
-        addSubview(row)
-
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            row.topAnchor.constraint(equalTo: topAnchor, constant: 16),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
-            checkmark.widthAnchor.constraint(equalToConstant: 26),
-            checkmark.heightAnchor.constraint(equalToConstant: 26),
-            heightAnchor.constraint(greaterThanOrEqualToConstant: 64)
-        ])
+        addSubview(checkmark)
 
         // Apply the initial state after all of the row's views have been configured.
         addTarget(self, action: #selector(toggleSelection), for: .touchUpInside)
@@ -631,7 +600,59 @@ private final class WelcomeOptionRow: UIControl {
         fatalError("Use init(option:appearance:isSelected:onChange:)")
     }
 
-    // MARK: - Trait Changes
+    // MARK: - Layout and Trait Changes
+
+    /// Fits both descriptions at the proposed width while preserving a generous touch target.
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let width = max(0, size.width)
+        let heights = labelHeights(forWidth: labelWidth(forRowWidth: width))
+        let textHeight = heights.title + heights.detail + (detailLabel.isHidden ? 0 : 5)
+        return CGSize(width: width, height: max(64, textHeight + 32))
+    }
+
+    /// Places the checkbox at the leading edge and centers the text beside it.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let width = labelWidth(forRowWidth: bounds.width)
+        let heights = labelHeights(forWidth: width)
+        let textHeight = heights.title + heights.detail + (detailLabel.isHidden ? 0 : 5)
+        let textX: CGFloat = isRightToLeft ? 16 : 16 + 26 + 14
+        let textY = (bounds.height - textHeight) / 2
+
+        titleLabel.frame = CGRect(x: textX, y: textY, width: width, height: heights.title)
+        detailLabel.frame = CGRect(
+            x: textX,
+            y: titleLabel.frame.maxY + (detailLabel.isHidden ? 0 : 5),
+            width: width,
+            height: heights.detail
+        )
+
+        checkmark.frame = CGRect(
+            x: isRightToLeft ? bounds.width - 16 - 26 : 16,
+            y: (bounds.height - 26) / 2,
+            width: 26,
+            height: 26
+        )
+    }
+
+    /// Leaves room for two 16-point margins, a 26-point checkbox, and a 14-point gap.
+    private func labelWidth(forRowWidth width: CGFloat) -> CGFloat {
+        max(0, width - 16 - 26 - 14 - 16)
+    }
+
+    /// Measures wrapped text consistently for both the row's height and its label frames.
+    private func labelHeights(forWidth width: CGFloat) -> (title: CGFloat, detail: CGFloat) {
+        guard width > 0 else {
+            return (0, 0)
+        }
+
+        let fittingSize = CGSize(width: width, height: .greatestFiniteMagnitude)
+        let titleHeight = ceil(titleLabel.sizeThatFits(fittingSize).height)
+        let detailHeight = detailLabel.isHidden ? 0 : ceil(detailLabel.sizeThatFits(fittingSize).height)
+        return (titleHeight, detailHeight)
+    }
 
     /// Refreshes Dynamic Type fonts and resolves the selection border for the current traits.
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -639,6 +660,7 @@ private final class WelcomeOptionRow: UIControl {
 
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             updateFonts()
+            setNeedsLayout()
         }
 
         updateSelectionAppearance()
