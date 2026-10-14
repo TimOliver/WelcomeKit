@@ -245,9 +245,8 @@ public final class WelcomeViewController: UIViewController {
         pageControl.frame = CGRect(x: controlX, y: primaryButton.frame.minY - 12 - progressHeight,
                                    width: controlWidth, height: progressHeight)
 
-        let contentY = navigationBar.frame.maxY + 8
-        collectionView.frame = CGRect(x: safeBounds.minX, y: contentY, width: max(0, safeBounds.width),
-                                      height: max(0, pageControl.frame.minY - 8 - contentY))
+        // The collection view fills the whole region so content flows all the other content
+        collectionView.frame = view.bounds
     }
 
     /// Measures the configured title at the button's available text width, including its content padding.
