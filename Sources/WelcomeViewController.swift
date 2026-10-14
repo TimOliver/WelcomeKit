@@ -59,6 +59,9 @@ public final class WelcomeViewController: UIViewController {
     /// The host's localized navigation and completion button titles.
     private let strings: WelcomeStrings
 
+    /// The animation the first page plays once per presentation, or `nil` for none.
+    private let entrance: WelcomeEntrance?
+
     /// A horizontal layout that follows the interface's reading direction.
     private let layout = WelcomePagingLayout()
 
@@ -73,8 +76,13 @@ public final class WelcomeViewController: UIViewController {
 
     /// One content view per page for the life of the flow. Cells display these rather than
     /// rebuilding them, so media is created once and option rows keep their own state.
-    private lazy var contentViews = state.pages.map { page in
-        WelcomePageContentView(page: page, appearance: appearance) { [weak self] optionID, selected in
+    /// The first page is prepared for the entrance so it never appears before it animates in.
+    private lazy var contentViews = state.pages.enumerated().map { index, page in
+        WelcomePageContentView(
+            page: page,
+            appearance: appearance,
+            entrance: index == 0 ? entrance : nil
+        ) { [weak self] optionID, selected in
             self?.state.setSelection(selected, optionID: optionID)
         }
     }
@@ -115,22 +123,23 @@ public final class WelcomeViewController: UIViewController {
     ///     is a programmer error and stops execution with a description of the problem.
     ///   - appearance: The colors, base fonts, and content width. Uses the default appearance when `nil`.
     ///   - strings: The navigation button titles. Defaults to WelcomeKit's bundled localized copy.
-    ///   - animatesEntrance: Whether the first page fades in from a blurred snapshot the first time
-    ///     it settles. Defaults to `true`. Reduce Motion disables the animation regardless.
+    ///   - entrance: The animation the first page plays the first time it settles, or `nil` for
+    ///     none. Defaults to `.standard`. Reduce Motion replaces it with a short fade.
     ///
     /// Set `delegate` to receive the outcome. The host is responsible for dismissal,
     /// persistence, and any work requested by the answers.
     public init(pages: [WelcomePage],
                 appearance: WelcomeAppearance? = nil,
                 strings: WelcomeStrings = WelcomeStrings(),
-                animatesEntrance: Bool = true) {
+                entrance: WelcomeEntrance? = .standard) {
 
         // Validate page identity and capture each option's initial value before creating the UI.
-        state = WelcomeFlowState(pages: pages, animatesEntrance: animatesEntrance)
+        state = WelcomeFlowState(pages: pages, animatesEntrance: entrance != nil)
 
         // Set up the UI state
         self.appearance = appearance ?? WelcomeAppearance()
         self.strings = strings
+        self.entrance = entrance
 
         // Default override
         super.init(nibName: nil, bundle: nil)
@@ -141,7 +150,7 @@ public final class WelcomeViewController: UIViewController {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("Use init(pages:appearance:strings:animatesEntrance:).")
+        fatalError("Use init(pages:appearance:strings:entrance:).")
     }
 
     // MARK: - View Lifecycle

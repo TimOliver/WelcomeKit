@@ -80,7 +80,7 @@ Back, Continue, and horizontal swipes preserve selections. Only Get Started comp
 
 ## Content and appearance
 
-`WelcomePage` takes a title, optional body and caption, optional media, and any number of checkbox options, laid out top to bottom. Body and caption support plain string literals or `.attributed(NSAttributedString)` for selective emphasis. WelcomeKit and the example use manual frame layout throughout. Fonts scale with Dynamic Type; content scrolls vertically when necessary while shared controls stay anchored.
+`WelcomePage` takes a title, optional body and caption, optional media, and any number of checkbox options, laid out top to bottom. The title, body, and caption support plain string literals or `.attributed(NSAttributedString)` for selective emphasis, such as coloring your app's name in the title. Break the title with `\n` to choose where its lines fall; in localized titles, leave the breaks to your translators so the lines read naturally in each language. WelcomeKit and the example use manual frame layout throughout. Fonts scale with Dynamic Type; content scrolls vertically when necessary while shared controls stay anchored.
 
 Use `WelcomeMedia.image(image, accessibilityLabel: "Description")` for an aspect-fit image. For custom media, make a `UIView` subclass conform to `WelcomeMediaView` and pass a factory:
 
@@ -99,7 +99,14 @@ let media = WelcomeMedia { ContentSourcesView() }
 
 `WelcomeMediaView` has three requirements, all with default implementations. `preferredHeight(forWidth:)` returns the height of `sizeThatFits(_:)` at the supplied width; override it for a width-based formula instead. `didBecomeActive()` and `didResignActive()` do nothing by default. WelcomeKit assigns the media view's frame using the measured height. Custom media should provide its own accessible text and respond to Dynamic Type.
 
-The factory runs once per page for each presentation of the flow. The same view is shown whenever its page is on screen, so media and option rows keep their state as the user pages back and forth. Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. The entrance blur/fade runs once per flow on the first page, respects Reduce Motion, and leaves navigation usable; pass `animatesEntrance: false` to the controller to turn it off.
+The factory runs once per page for each presentation of the flow. The same view is shown whenever its page is on screen, so media and option rows keep their state as the user pages back and forth. Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. The entrance animation runs once per flow on the first page and leaves navigation usable. Each element of the page — the media, every line of the title, the body, caption, and options — fades in and rises into place one after another, while a blur over the page clears. The page stays hidden until then, so it doesn't appear during the controller's presentation. Reduce Motion replaces the movement and blur with a short fade, and the animation is skipped while VoiceOver is running. Tune it with `WelcomeEntrance`, or pass `entrance: nil` to turn it off:
+
+```swift
+let controller = WelcomeViewController(
+    pages: pages,
+    entrance: WelcomeEntrance(duration: 1.2, stagger: 0.15, travel: 24)
+)
+```
 
 `WelcomeAppearance` provides colors, base fonts, and maximum content width. Its `tintColor` defaults to `nil`, so the primary button, active progress dot, and options inherit the host view or window's tint and follow changes to it. Set `appearance.tintColor` to supply an explicit accent color. Back and Skip also use this tint on iOS 18 and earlier; on iOS 26 and later, they use the system label color. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
 

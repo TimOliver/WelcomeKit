@@ -20,7 +20,6 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-import CoreImage
 import UIKit
 
 /// Displays a single page's media, text, and selectable options.
@@ -44,11 +43,11 @@ internal final class WelcomePageContentView: UIView {
     /// Fills at least the viewport height so shorter content can be vertically centered.
     private let contentContainer = UIView()
 
-    /// Groups the media, text, and option rows for positioning and the entrance animation.
+    /// Groups the media, text, and option rows for positioning.
     private let composition = UIView()
 
-    /// The page heading, also used as the destination for accessibility focus.
-    private let titleLabel = UILabel()
+    /// The page heading, with one label per line, also used as the destination for accessibility focus.
+    private let titleView = WelcomeTitleView()
 
     /// The optional main description below the heading.
     private let bodyLabel = UILabel()
@@ -74,15 +73,21 @@ internal final class WelcomePageContentView: UIView {
     /// The controller reads this to reactivate a page whose cell was reloaded.
     private(set) var isActive = false
 
-    /// The current welcome entrance animation, retained so it can be interrupted.
-    private var entranceAnimator: UIViewPropertyAnimator?
+    /// The entrance this page will play when it activates, if it has been prepared for one.
+    private var pendingEntrance: WelcomeEntrance?
 
-    /// A temporary blurred snapshot that fades away during the welcome entrance.
-    private var entranceOverlay: UIImageView?
+    /// The running entrance animations, retained so they can be interrupted.
+    private var entranceAnimators: [UIViewPropertyAnimator] = []
+
+    /// The elements the entrance has hidden or moved, restored when it ends.
+    private var entranceElements: [UIView] = []
+
+    /// A live blur over the page that clears during the entrance.
+    private var entranceBlur: WelcomeEntranceBlurView?
 
     /// The element the controller should focus after settling on this page.
     var headingAccessibilityElement: Any? {
-        titleLabel
+        titleView
     }
 
     /// The edges of the page covered by the controller's navigation bar, footer, and safe area.
@@ -101,10 +106,13 @@ internal final class WelcomePageContentView: UIView {
     /// - Parameters:
     ///   - page: The page to display.
     ///   - appearance: The shared appearance for this welcome flow.
+    ///   - entrance: An entrance the page may play when it first activates. The page starts
+    ///     hidden so it doesn't appear fully drawn during the controller's presentation.
     ///   - onSelectionChanged: Reports an option identifier and its new selection to the controller.
     init(
         page: WelcomePage,
         appearance: WelcomeAppearance,
+        entrance: WelcomeEntrance? = nil,
         onSelectionChanged: @escaping (WelcomeOption.ID, Bool) -> Void
     ) {
         self.page = page
@@ -136,6 +144,10 @@ internal final class WelcomePageContentView: UIView {
             optionRows[option.id] = row
             composition.addSubview(row)
         }
+
+        if let entrance {
+            prepareEntrance(entrance)
+        }
     }
 
     /// Page views require their page and selection callback at initialization.
@@ -161,12 +173,12 @@ internal final class WelcomePageContentView: UIView {
 
         if let mediaView {
             updateMediaHeight(forWidth: width)
-            mediaView.frame = CGRect(x: 0, y: 0, width: width, height: mediaHeight)
+            mediaView.setLayoutFrame(CGRect(x: 0, y: 0, width: width, height: mediaHeight))
             contentHeight = mediaHeight + 36
         }
 
         // Hidden descriptions contribute neither height nor spacing.
-        let labels = [titleLabel, bodyLabel, captionLabel].filter { !$0.isHidden }
+        let labels: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
         for (index, label) in labels.enumerated() {
             if index > 0 {
                 contentHeight += 16
@@ -174,7 +186,7 @@ internal final class WelcomePageContentView: UIView {
 
             let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
             let height = width > 0 ? ceil(size.height) : 0
-            label.frame = CGRect(x: 0, y: contentHeight, width: width, height: height)
+            label.setLayoutFrame(CGRect(x: 0, y: contentHeight, width: width, height: height))
             contentHeight += height
         }
 
@@ -186,7 +198,7 @@ internal final class WelcomePageContentView: UIView {
 
             contentHeight += index == 0 ? 24 : 12
             let size = row.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-            row.frame = CGRect(x: 0, y: contentHeight, width: width, height: size.height)
+            row.setLayoutFrame(CGRect(x: 0, y: contentHeight, width: width, height: size.height))
             contentHeight += size.height
         }
 
@@ -202,12 +214,12 @@ internal final class WelcomePageContentView: UIView {
             height: contentHeight
         )
 
-        // A snapshot from before a resize no longer matches the text and media beneath it.
-        if composition.bounds.size != compositionFrame.size {
+        // A resize interrupts a running entrance, but leaves a prepared page hidden until it activates.
+        if composition.bounds.size != compositionFrame.size, !entranceAnimators.isEmpty {
             endEntranceAnimation()
         }
         composition.frame = compositionFrame
-        entranceOverlay?.frame = compositionFrame
+        entranceBlur?.frame = bounds
         scrollView.contentSize = contentContainer.bounds.size
 
         // Keep a previous scroll position valid after rotation or a smaller text setting.
@@ -234,7 +246,7 @@ internal final class WelcomePageContentView: UIView {
         lastMediaWidth = width
 
         // Give custom media the same width that its measurement receives.
-        mediaView.frame = CGRect(x: 0, y: 0, width: width, height: mediaHeight)
+        mediaView.setLayoutFrame(CGRect(x: 0, y: 0, width: width, height: mediaHeight))
         let preferredHeight = mediaView.preferredHeight(forWidth: width)
 
         // A bad host sizing result must not introduce an invalid view frame.
@@ -264,8 +276,11 @@ internal final class WelcomePageContentView: UIView {
         isActive = true
         mediaView?.didBecomeActive()
 
-        if animatingEntrance {
-            animateEntrance()
+        // A prepared page must always end up visible, even if it no longer animates.
+        if animatingEntrance, let entrance = pendingEntrance {
+            animateEntrance(entrance)
+        } else {
+            endEntranceAnimation()
         }
     }
 
@@ -299,7 +314,7 @@ internal final class WelcomePageContentView: UIView {
         // Only the page assigns these frames; custom media can still resize its own children.
         composition.autoresizesSubviews = false
         contentContainer.addSubview(composition)
-        composition.addSubview(titleLabel)
+        composition.addSubview(titleView)
         composition.addSubview(bodyLabel)
         composition.addSubview(captionLabel)
     }
@@ -307,21 +322,26 @@ internal final class WelcomePageContentView: UIView {
     /// Applies the configured text using fonts scaled from the original appearance values.
     private func configureText() {
         // Allow every label to grow vertically at larger accessibility text sizes.
-        for label in [titleLabel, bodyLabel, captionLabel] {
+        for label in [bodyLabel, captionLabel] {
             label.numberOfLines = 0
             label.lineBreakMode = .byWordWrapping
             label.adjustsFontForContentSizeCategory = true
         }
 
-        // The heading always uses the large-title scale and is exposed as an accessibility header.
-        titleLabel.text = page.title
-        titleLabel.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(
+        // The heading always uses the large-title scale, with one label for each of its lines.
+        let titleFont = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(
             for: appearance.titleFont,
             compatibleWith: traitCollection
         )
-        titleLabel.textColor = appearance.titleColor
-        titleLabel.accessibilityTraits.insert(.header)
-        titleLabel.accessibilityIdentifier = "welcome.title.\(page.id.rawValue)"
+        titleView.setText(
+            scaledText(page.title, font: appearance.titleFont, style: .largeTitle),
+            font: titleFont,
+            color: appearance.titleColor
+        )
+        titleView.accessibilityIdentifier = "welcome.title.\(page.id.rawValue)"
+        for (index, label) in titleView.lineLabels.enumerated() {
+            label.accessibilityIdentifier = "welcome.title.\(page.id.rawValue).\(index)"
+        }
 
         // Optional descriptions disappear from the composition when no text was supplied.
         configure(
@@ -366,9 +386,30 @@ internal final class WelcomePageContentView: UIView {
             label.attributedText = nil
             label.text = string
 
+        case .attributed:
+            label.attributedText = text.map { scaledText($0, font: font, style: style) }
+
+        case nil:
+            label.text = nil
+        }
+    }
+
+    /// Converts page text to attributed text with every font scaled for Dynamic Type.
+    /// - Parameters:
+    ///   - text: The original content.
+    ///   - font: The base font for ranges without a font of their own.
+    ///   - style: The Dynamic Type scaling curve to apply.
+    /// - Returns: Plain text without attributes, so the label's font and color apply, or
+    ///   attributed text whose fonts are scaled from their original sizes.
+    private func scaledText(_ text: WelcomeText, font: UIFont, style: UIFont.TextStyle) -> NSAttributedString {
+        switch text {
+        case .plain(let string):
+            return NSAttributedString(string: string)
+
         case .attributed(let attributed):
             // Preserve emphasis and paragraph attributes, scaling each supplied font
             // from the original configuration rather than repeatedly scaling a label.
+            let metrics = UIFontMetrics(forTextStyle: style)
             let result = NSMutableAttributedString(attributedString: attributed)
             attributed.enumerateAttribute(
                 .font,
@@ -380,100 +421,119 @@ internal final class WelcomePageContentView: UIView {
                     range: range
                 )
             }
-
-            label.attributedText = result
-
-        case nil:
-            label.text = nil
+            return result
         }
     }
 
     // MARK: - Welcome Entrance Animation
 
-    /// Crossfades a blurred snapshot into the stationary content unless Reduce Motion is enabled.
-    private func animateEntrance() {
-        endEntranceAnimation()
-
-        guard !UIAccessibility.isReduceMotionEnabled else {
+    /// Hides the page's elements beneath a blur, ready for the entrance to reveal them.
+    /// - Parameter entrance: The entrance to play when the page activates.
+    private func prepareEntrance(_ entrance: WelcomeEntrance) {
+        // VoiceOver focuses the heading as the page settles, which fails while it's transparent.
+        guard !UIAccessibility.isVoiceOverRunning else {
             return
         }
 
-        // Finish layout before rendering the snapshot and positioning its overlay.
+        pendingEntrance = entrance
+        let reducesMotion = UIAccessibility.isReduceMotionEnabled
+
+        // Each element starts transparent and, unless motion is reduced, below its resting place.
+        entranceElements = entranceElementViews()
+        for element in entranceElements {
+            element.alpha = 0
+            element.transform = reducesMotion ? .identity : CGAffineTransform(translationX: 0, y: entrance.travel)
+        }
+
+        // The blur sits above the scroll view, so it covers the page but not the controller's controls.
+        if entrance.blursContent && !reducesMotion {
+            let blur = WelcomeEntranceBlurView()
+            blur.frame = bounds
+            addSubview(blur)
+            entranceBlur = blur
+        }
+    }
+
+    /// Fades and raises each element in reading order while the blur clears.
+    /// Reduce Motion replaces this with a short fade of every element together.
+    /// - Parameter entrance: The timing and travel of the animation.
+    private func animateEntrance(_ entrance: WelcomeEntrance) {
+        pendingEntrance = nil
+
+        guard !UIAccessibility.isVoiceOverRunning else {
+            endEntranceAnimation()
+            return
+        }
+
+        // Finish layout so every element animates toward its final position.
         layoutIfNeeded()
-        contentContainer.layoutIfNeeded()
 
-        // The blur is a temporary, noninteractive snapshot. It uses public Core Image
-        // APIs and never applies private layer filters to the host's custom view.
-        if let image = blurredSnapshot() {
-            let overlay = UIImageView(image: image)
-            overlay.frame = composition.frame
-            overlay.isUserInteractionEnabled = false
-            overlay.isAccessibilityElement = false
-            overlay.accessibilityElementsHidden = true
-            overlay.alpha = 0.72
-            contentContainer.addSubview(overlay)
+        let reducesMotion = UIAccessibility.isReduceMotionEnabled
+        let duration = reducesMotion ? min(entrance.duration, 0.4) : max(0, entrance.duration)
+        let stagger = reducesMotion ? 0 : max(0, entrance.stagger)
 
-            entranceOverlay = overlay
+        for (index, element) in entranceElements.enumerated() {
+            let animator = UIViewPropertyAnimator(duration: duration, dampingRatio: 1) {
+                element.alpha = 1
+                element.transform = .identity
+            }
+            animator.startAnimation(afterDelay: Double(index) * stagger)
+            entranceAnimators.append(animator)
         }
 
-        // Keep the content in place while fading between its blurred and sharp appearances.
-        composition.alpha = 0.08
-        let animator = UIViewPropertyAnimator(duration: 1.2, curve: .easeOut) { [weak self] in
-            self?.composition.alpha = 1
-            self?.entranceOverlay?.alpha = 0
+        // Clear the blur over the same span, so it sharpens as the last element settles.
+        if let blur = entranceBlur {
+            let span = duration + stagger * Double(max(0, entranceElements.count - 1))
+            let animator = UIViewPropertyAnimator(duration: span, curve: .easeOut) {
+                blur.clear()
+            }
+            animator.startAnimation()
+            entranceAnimators.append(animator)
         }
 
-        animator.addCompletion { [weak self] _ in
-            self?.entranceOverlay?.removeFromSuperview()
-            self?.entranceOverlay = nil
-            self?.entranceAnimator = nil
+        // Tidy up once every animation has finished on its own.
+        var remaining = entranceAnimators.count
+        for animator in entranceAnimators {
+            animator.addCompletion { [weak self] _ in
+                remaining -= 1
+                if remaining == 0 {
+                    self?.endEntranceAnimation()
+                }
+            }
         }
-
-        entranceAnimator = animator
-        animator.startAnimation()
     }
 
-    /// Removes any transient entrance state and restores the content's full opacity.
+    /// Removes any transient entrance state and restores every element to its resting appearance.
     private func endEntranceAnimation() {
-        entranceAnimator?.stopAnimation(true)
-        entranceAnimator = nil
-        entranceOverlay?.removeFromSuperview()
-        entranceOverlay = nil
-        composition.alpha = 1
+        pendingEntrance = nil
+
+        // Stopped animators leave their views where they are, so restore them below.
+        for animator in entranceAnimators where animator.state == .active {
+            animator.stopAnimation(true)
+        }
+        entranceAnimators.removeAll()
+
+        entranceBlur?.removeFromSuperview()
+        entranceBlur = nil
+
+        for element in entranceElements {
+            element.alpha = 1
+            element.transform = .identity
+        }
+        entranceElements.removeAll()
     }
 
-    /// Renders and blurs the composition for the temporary entrance overlay.
-    /// - Returns: The blurred image, or `nil` when the content cannot be rendered or filtered.
-    private func blurredSnapshot() -> UIImage? {
-        let bounds = composition.bounds
-        guard bounds.width > 0, bounds.height > 0 else {
-            return nil
+    /// The page's visible elements in the order they arrive: media, each title line,
+    /// the body and caption, then each option.
+    /// - Returns: The views to animate.
+    private func entranceElementViews() -> [UIView] {
+        var views: [UIView] = []
+        if let mediaView {
+            views.append(mediaView)
         }
-
-        // The effect only needs a modest-resolution snapshot, including at huge text sizes.
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = min(2, 1200 / max(bounds.width, bounds.height))
-        format.opaque = false
-
-        let snapshot = UIGraphicsImageRenderer(bounds: bounds, format: format).image { context in
-            composition.layer.render(in: context.cgContext)
-        }
-
-        // Clamp the image before blurring so its edges do not fade to transparent.
-        guard let input = CIImage(image: snapshot),
-              let filter = CIFilter(name: "CIGaussianBlur") else {
-            return nil
-        }
-
-        filter.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
-        filter.setValue(10 * snapshot.scale, forKey: kCIInputRadiusKey)
-
-        // Crop the blur back to the original bounds before creating the overlay image.
-        guard let output = filter.outputImage?.cropped(to: input.extent),
-              let rendered = CIContext().createCGImage(output, from: input.extent) else {
-            return nil
-        }
-
-        return UIImage(cgImage: rendered, scale: snapshot.scale, orientation: .up)
+        views += titleView.lineLabels
+        views += [bodyLabel, captionLabel].filter { !$0.isHidden }
+        views += page.options.compactMap { optionRows[$0.id] }
+        return views
     }
 }

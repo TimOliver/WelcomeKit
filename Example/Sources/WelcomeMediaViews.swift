@@ -8,11 +8,14 @@
 import UIKit
 import WelcomeKit
 
-/// Centers the example's illustrated app icon in the welcome page's media region.
+/// Aligns the example's illustrated app icon with the leading edge of the welcome page's text.
 @MainActor
 final class AppIconMediaView: UIView, WelcomeMediaView {
 
     // MARK: - Private Properties
+
+    /// The icon's side length, in points.
+    private static let side: CGFloat = 124
 
     /// The neutral app tile, assembled entirely within the example target.
     private let icon = AppTileView()
@@ -41,19 +44,20 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
 
     // MARK: - View Sizing & Layout
 
-    /// Sizes the icon to fit the media region while leaving room for its shadow.
+    /// Places the icon at the leading edge, matching the text below it in either reading direction.
+    /// The glow is drawn outside the view's bounds, so the region needs no extra room for it.
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        let side = min(158, bounds.width * 0.52, bounds.height * 0.78)
-        icon.frame = CGRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2,
-                            width: side, height: side)
+        let side = min(Self.side, bounds.width, bounds.height)
+        let x = effectiveUserInterfaceLayoutDirection == .rightToLeft ? bounds.width - side : 0
+        icon.frame = CGRect(x: x, y: 0, width: side, height: side)
         icon.layer.shadowPath = UIBezierPath(roundedRect: icon.bounds, cornerRadius: side * 0.24).cgPath
     }
 
-    /// Reserves a region proportional to the page width, capped on wide layouts.
+    /// Reserves exactly the icon's height, so the title sits the page's standard gap below it.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-        min(width * 0.8, 290)
+        min(Self.side, width)
     }
 }
 

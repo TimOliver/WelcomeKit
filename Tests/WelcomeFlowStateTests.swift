@@ -267,12 +267,12 @@ final class WelcomeFlowStateTests: XCTestCase {
 
     @MainActor
     private func page(_ id: WelcomePage.ID) -> WelcomePage {
-        WelcomePage(id: id, title: id.rawValue)
+        WelcomePage(id: id, title: .plain(id.rawValue))
     }
 
     @MainActor
     private func optionsPage(_ id: WelcomePage.ID, choices: [WelcomeOption]) -> WelcomePage {
-        WelcomePage(id: id, title: id.rawValue, options: choices)
+        WelcomePage(id: id, title: .plain(id.rawValue), options: choices)
     }
 
     private func option(_ id: WelcomeOption.ID, selected: Bool) -> WelcomeOption {

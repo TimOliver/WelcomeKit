@@ -507,6 +507,82 @@ final class WelcomeViewControllerTests: XCTestCase {
         }
     }
 
+    // MARK: - Multiline Titles & Entrance Animation
+
+    @MainActor
+    func testMultilineTitleIsOneHeadingWithALabelPerLine() throws {
+        let title = NSMutableAttributedString(string: "Welcome to\nWelcomeKit")
+        title.addAttribute(.foregroundColor, value: UIColor.systemOrange,
+                           range: (title.string as NSString).range(of: "WelcomeKit"))
+        let controller = WelcomeViewController(pages: [
+            WelcomePage(id: "welcome", title: .attributed(title))
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        // VoiceOver reads the lines together as one heading.
+        let heading: UIView = try find("welcome.title.welcome", in: controller.view)
+        XCTAssertTrue(heading.isAccessibilityElement)
+        XCTAssertTrue(heading.accessibilityTraits.contains(.header))
+        XCTAssertEqual(heading.accessibilityLabel, "Welcome to WelcomeKit")
+
+        // Each line keeps its own attributes and sits directly below the previous one.
+        let first: UILabel = try find("welcome.title.welcome.0", in: controller.view)
+        let second: UILabel = try find("welcome.title.welcome.1", in: controller.view)
+        XCTAssertEqual(first.text, "Welcome to")
+        XCTAssertEqual(second.text, "WelcomeKit")
+        XCTAssertEqual(second.attributedText?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor,
+                       .systemOrange)
+        XCTAssertGreaterThan(first.bounds.height, 0)
+        XCTAssertEqual(second.frame.minY, first.frame.maxY, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testEntranceHidesTheFirstPageUntilItSettlesThenRestoresIt() async throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("The entrance animation is skipped while VoiceOver is running.")
+        }
+        let controller = WelcomeViewController(
+            pages: [informationPage("first"), informationPage("second")],
+            entrance: WelcomeEntrance(duration: 0.05, stagger: 0.01)
+        )
+        let host = ViewHost(controller, attachesToWindow: true)
+        defer { host.close() }
+        layout(controller)
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        let page = try XCTUnwrap(scroll.superview)
+        let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        let blurs = { self.descendants(page).filter { $0 is UIVisualEffectView } }
+
+        // Before the page settles, its elements are hidden beneath the blur.
+        XCTAssertEqual(line.alpha, 0)
+        XCTAssertEqual(blurs().count, UIAccessibility.isReduceMotionEnabled ? 0 : 1)
+
+        // Once it settles, every element returns to rest and the blur is removed.
+        appear(controller)
+        for _ in 0..<40 where !blurs().isEmpty || line.alpha < 1 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(line.alpha, 1)
+        XCTAssertEqual(line.transform, .identity)
+        XCTAssertTrue(blurs().isEmpty)
+    }
+
+    @MainActor
+    func testFirstPageIsVisibleWithoutAnEntrance() throws {
+        let controller = WelcomeViewController(pages: [informationPage("first")], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        let page = try XCTUnwrap(scroll.superview)
+        let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        XCTAssertEqual(line.alpha, 1)
+        XCTAssertFalse(descendants(page).contains { $0 is UIVisualEffectView })
+    }
+
     // MARK: - Media Sizing & Dynamic Type
 
     @MainActor
@@ -595,7 +671,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         layout(contentController)
 
         let scroll: UIScrollView = try find("welcome.content.large-text", in: content)
-        let heading: UILabel = try find("welcome.title.large-text", in: content)
+        let heading: UILabel = try find("welcome.title.large-text.0", in: content)
         let lastOption: UIControl = try find("welcome.option.large-text.analytics", in: content)
         XCTAssertEqual(content.traitCollection.preferredContentSizeCategory, .accessibilityExtraExtraExtraLarge)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
@@ -805,7 +881,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let scroll: UIScrollView = try find("welcome.content.choices", in: controller.view)
-        let heading: UILabel = try find("welcome.title.choices", in: controller.view)
+        let heading: UIView = try find("welcome.title.choices", in: controller.view)
         let lastOption: UIControl = try find("welcome.option.choices.analytics", in: controller.view)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
 
@@ -831,12 +907,12 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     @MainActor
     private func informationPage(_ id: WelcomePage.ID, media: WelcomeMedia? = nil) -> WelcomePage {
-        WelcomePage(id: id, title: id.rawValue, media: media)
+        WelcomePage(id: id, title: .plain(id.rawValue), media: media)
     }
 
     @MainActor
     private func optionsPage(_ id: WelcomePage.ID, choices: [WelcomeOption]) -> WelcomePage {
-        WelcomePage(id: id, title: id.rawValue, options: choices)
+        WelcomePage(id: id, title: .plain(id.rawValue), options: choices)
     }
 
     // MARK: - View Interaction Helpers
@@ -875,7 +951,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view,
                                                       file: file, line: line)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view, file: file, line: line)
-        let heading: UILabel = try find("welcome.title.\(pageID.rawValue)", in: controller.view,
+        let heading: UIView = try find("welcome.title.\(pageID.rawValue)", in: controller.view,
                                         file: file, line: line)
         let safeBounds = controller.view.bounds.inset(by: controller.view.safeAreaInsets)
         let headingFrame = heading.convert(heading.bounds, to: controller.view)

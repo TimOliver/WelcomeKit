@@ -68,11 +68,12 @@ enum ExampleWelcome {
     /// Option identifiers also serve as the host's keys when reading the final answers.
     static func pages() -> [WelcomePage] {
         [
-            // The first page receives the flow's one-time entrance animation.
+            // The first page receives the flow's one-time entrance animation, and uses
+            // larger type than the rest of the flow to make a stronger first impression.
             WelcomePage(
                 id: "welcome",
-                title: "Welcome to WelcomeKit",
-                body: "A thoughtful first hello for your app. Explore a few features, then make yourself at home.",
+                title: heroTitle("Welcome to\nWelcomeKit", accenting: "WelcomeKit"),
+                body: heroBody("A thoughtful first hello for your app. Explore a few features, then make yourself at home."),
                 media: WelcomeMedia { AppIconMediaView() }
             ),
 
@@ -113,6 +114,37 @@ enum ExampleWelcome {
     }
 
     // MARK: - Content Helpers
+
+    /// Sets the first page's heading in large, tightly spaced type, with a phrase such as
+    /// the app's name in the accent color.
+    /// - Parameters:
+    ///   - text: The complete heading, using `\n` to separate its lines.
+    ///   - phrase: The portion of the heading to draw in the accent color.
+    private static func heroTitle(_ text: String, accenting phrase: String) -> WelcomeText {
+        // A line-height multiple, unlike a fixed line height, keeps scaling with Dynamic Type.
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineHeightMultiple = 0.9
+
+        let attributed = NSMutableAttributedString(string: text, attributes: [
+            .font: UIFont.systemFont(ofSize: 45, weight: .bold),
+            .paragraphStyle: paragraph
+        ])
+        attributed.addAttribute(.foregroundColor, value: ExampleTheme.accent,
+                                range: (text as NSString).range(of: phrase))
+        return .attributed(attributed)
+    }
+
+    /// Sets the first page's body in larger, more openly spaced type than the rest of the flow.
+    /// - Parameter text: The body text to display.
+    private static func heroBody(_ text: String) -> WelcomeText {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineHeightMultiple = 1.13
+
+        return .attributed(NSAttributedString(string: text, attributes: [
+            .font: UIFont.systemFont(ofSize: 20),
+            .paragraphStyle: paragraph
+        ]))
+    }
 
     /// Highlights a phrase while leaving the remaining text styled by the welcome appearance.
     /// - Parameters:

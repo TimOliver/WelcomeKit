@@ -26,6 +26,8 @@ import UIKit
 /// A page in a welcome flow, with an identity independent of its position.
 /// Every page shares one layout: optional media, a heading, optional body and caption
 /// text, and any number of independently selectable checkbox options beneath the text.
+/// Break the heading with `\n` to place its lines yourself; on the first page, each line
+/// of the heading also arrives separately in the entrance animation.
 @MainActor
 public struct WelcomePage {
 
@@ -35,7 +37,8 @@ public struct WelcomePage {
     public let id: ID
 
     /// The page heading, also exposed as an accessibility header.
-    public var title: String
+    /// Attributed text can color part of the heading, such as the app's name.
+    public var title: WelcomeText
 
     /// Optional body text displayed below the heading.
     public var body: WelcomeText?
@@ -55,14 +58,15 @@ public struct WelcomePage {
     /// Page and option IDs are validated when the controller is created.
     /// - Parameters:
     ///   - id: A nonempty ID that is unique within the flow.
-    ///   - title: The page heading.
+    ///   - title: The page heading. Use `\n` to separate its lines; in localized text, the
+    ///     translator chooses the breaks so the lines read naturally in each language.
     ///   - body: Supporting body text. Defaults to `nil`, omitting the body label.
     ///   - caption: Additional caption text. Defaults to `nil`, omitting the caption label.
     ///   - media: Custom media displayed above the text. Defaults to `nil`.
     ///   - options: Checkbox options displayed below the text, in order. Option IDs must be
     ///     unique across every page in the flow. Defaults to none.
     public init(id: ID,
-                title: String,
+                title: WelcomeText,
                 body: WelcomeText? = nil,
                 caption: WelcomeText? = nil,
                 media: WelcomeMedia? = nil,
