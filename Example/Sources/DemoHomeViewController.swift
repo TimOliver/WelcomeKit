@@ -38,7 +38,7 @@ final class DemoHomeViewController: UIViewController {
 
         switch outcome {
         case .completed(let answers):
-            let selected = answers["samples", "addSamples"] == true
+            let selected = answers[.addSamples] == true
             resultLabel.text = "Add starter projects: \(selected ? "Yes" : "No")"
         case .skipped:
             resultLabel.text = "Skipped"

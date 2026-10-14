@@ -32,7 +32,7 @@ public struct WelcomePage {
     // MARK: - Public Properties
 
     /// The page's stable identity. Must be nonempty and unique within the flow.
-    public let id: String
+    public let id: ID
 
     /// The page heading, also exposed as an accessibility header.
     public var title: String
@@ -46,7 +46,7 @@ public struct WelcomePage {
     /// Optional custom media displayed above the page's text.
     public var media: WelcomeMedia?
 
-    /// Checkbox options displayed below the text, in order. Option IDs must be unique within the page.
+    /// Checkbox options displayed below the text, in order. Option IDs must be unique within the flow.
     public var options: [WelcomeOption]
 
     // MARK: - Creation
@@ -59,8 +59,9 @@ public struct WelcomePage {
     ///   - body: Supporting body text. Defaults to `nil`, omitting the body label.
     ///   - caption: Additional caption text. Defaults to `nil`, omitting the caption label.
     ///   - media: Custom media displayed above the text. Defaults to `nil`.
-    ///   - options: Checkbox options displayed below the text, in order. Defaults to none.
-    public init(id: String,
+    ///   - options: Checkbox options displayed below the text, in order. Option IDs must be
+    ///     unique across every page in the flow. Defaults to none.
+    public init(id: ID,
                 title: String,
                 body: WelcomeText? = nil,
                 caption: WelcomeText? = nil,
@@ -72,6 +73,38 @@ public struct WelcomePage {
         self.caption = caption
         self.media = media
         self.options = options
+    }
+}
+
+extension WelcomePage {
+
+    /// A page's stable identity. Declare static constants in an extension so the host
+    /// refers to pages by name rather than by string:
+    ///
+    /// ```swift
+    /// extension WelcomePage.ID {
+    ///     static let privacy: Self = "privacy"
+    /// }
+    /// ```
+    public struct ID: RawRepresentable, Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
+
+        /// The underlying string value.
+        public let rawValue: String
+
+        /// Creates an ID from its string value.
+        /// - Parameter rawValue: A nonempty value that is unique within the flow.
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+
+        /// Creates an ID from a string literal.
+        /// - Parameter value: A nonempty value that is unique within the flow.
+        public init(stringLiteral value: String) {
+            rawValue = value
+        }
+
+        /// The underlying string value, so IDs read naturally in logs and failure messages.
+        public var description: String { rawValue }
     }
 }
 
@@ -99,8 +132,8 @@ public struct WelcomeOption {
 
     // MARK: - Public Properties
 
-    /// The option's stable identity. Must be nonempty and unique within its page.
-    public let id: String
+    /// The option's stable identity. Must be nonempty and unique within the flow.
+    public let id: ID
 
     /// The main label displayed beside the checkbox.
     public let title: String
@@ -116,14 +149,46 @@ public struct WelcomeOption {
 
     /// Creates an independently selectable option for a page.
     /// - Parameters:
-    ///   - id: A nonempty ID that is unique within the containing page.
+    ///   - id: A nonempty ID that is unique within the flow. Also the key for its completed answer.
     ///   - title: The option's main label.
     ///   - detail: Supporting text below the label. Defaults to `nil`.
     ///   - initiallySelected: Whether the option starts checked in a new flow. Defaults to `false`.
-    public init(id: String, title: String, detail: String? = nil, initiallySelected: Bool = false) {
+    public init(id: ID, title: String, detail: String? = nil, initiallySelected: Bool = false) {
         self.id = id
         self.title = title
         self.detail = detail
         self.initiallySelected = initiallySelected
+    }
+}
+
+extension WelcomeOption {
+
+    /// An option's stable identity, and the key for reading its completed answer. Declare static
+    /// constants in an extension so the host refers to options by name rather than by string:
+    ///
+    /// ```swift
+    /// extension WelcomeOption.ID {
+    ///     static let addSamples: Self = "addSamples"
+    /// }
+    /// ```
+    public struct ID: RawRepresentable, Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
+
+        /// The underlying string value.
+        public let rawValue: String
+
+        /// Creates an ID from its string value.
+        /// - Parameter rawValue: A nonempty value that is unique within the flow.
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+
+        /// Creates an ID from a string literal.
+        /// - Parameter value: A nonempty value that is unique within the flow.
+        public init(stringLiteral value: String) {
+            rawValue = value
+        }
+
+        /// The underlying string value, so IDs read naturally in logs and failure messages.
+        public var description: String { rawValue }
     }
 }

@@ -37,10 +37,14 @@ Create page definitions and a fresh controller on the main actor for each presen
 ```swift
 import WelcomeKit
 
+extension WelcomeOption.ID {
+    static let addSamples: Self = "addSamples"
+}
+
 let pages = [
     WelcomePage(id: "welcome", title: "Welcome", body: "Make yourself at home."),
     WelcomePage(id: "preferences", title: "Start with sample content", options: [
-        WelcomeOption(id: "samples", title: "Add sample content",
+        WelcomeOption(id: .addSamples, title: "Add sample content",
                       detail: "It will be added after you tap Get Started.")
     ])
 ]
@@ -57,7 +61,7 @@ extension HomeViewController: WelcomeViewControllerDelegate {
     func welcomeViewController(_ controller: WelcomeViewController, didFinishWith outcome: WelcomeOutcome) {
         switch outcome {
         case .completed(let answers):
-            if answers["preferences", "samples"] == true {
+            if answers[.addSamples] == true {
                 queueSampleContent() // Your app's work.
             }
         case .skipped:
@@ -68,7 +72,9 @@ extension HomeViewController: WelcomeViewControllerDelegate {
 }
 ```
 
-Page IDs must be unique; option IDs must be unique within their page. An invalid configuration is a programmer error: the controller stops execution with a message naming the problem rather than throwing. Options may appear on any page, may start checked or unchecked, and never require a choice to continue. Returned answers include every configured option, including `false` values.
+Page and option IDs are typed (`WelcomePage.ID` and `WelcomeOption.ID`) and accept string literals. Declare the option IDs as static constants, as above, so the same name is used both to build the pages and to read the answers, and a typo fails to compile.
+
+Page IDs must be unique, and option IDs must be unique across the whole flow. An invalid configuration is a programmer error: the controller stops execution with a message naming the problem rather than throwing. Options may appear on any page, may start checked or unchecked, and never require a choice to continue. Returned answers include every configured option, including `false` values. `answers[id]` returns an option's value, or `nil` if the flow didn't include it. `answers.selectedOptions` is the set of options that were checked.
 
 Back, Continue, and horizontal swipes preserve selections. Only Get Started completes; scrolling past the final page does nothing. Skip immediately reports `.skipped` without returning pending choices. Each flow reports at most one outcome. The host owns dismissal, persistence, first-run policy, downloads, and imports.
 

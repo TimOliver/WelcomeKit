@@ -24,29 +24,31 @@
 import Foundation
 
 /// A snapshot of every option in the flow, including explicit false values.
-public struct WelcomeAnswers: Equatable {
+public struct WelcomeAnswers: Equatable, Sendable {
 
     // MARK: - Public Properties
 
-    /// Option values indexed first by page ID and then by option ID.
-    /// Pages without any options do not have an entry.
-    public let values: [String: [String: Bool]]
+    /// Every option's final selection, indexed by option ID. Unchecked options are `false`.
+    public let values: [WelcomeOption.ID: Bool]
+
+    /// The IDs of every option that was checked when the flow completed.
+    public var selectedOptions: Set<WelcomeOption.ID> {
+        Set(values.lazy.filter(\.value).map(\.key))
+    }
 
     // MARK: - Answer Lookup
 
-    /// Looks up the completed selection for an option on a specific page.
-    /// - Parameters:
-    ///   - pageID: The ID of the page containing the option.
-    ///   - optionID: The ID of the option within that page.
-    /// - Returns: The selection state, or `nil` if the page or option has no recorded value.
-    public subscript(pageID: String, optionID: String) -> Bool? {
-        values[pageID]?[optionID]
+    /// Looks up the completed selection for an option.
+    /// - Parameter optionID: The ID of an option in the flow.
+    /// - Returns: The selection state, or `nil` if the flow did not include the option.
+    public subscript(optionID: WelcomeOption.ID) -> Bool? {
+        values[optionID]
     }
 }
 
 /// The result delivered when the user completes or skips a welcome flow.
 /// The host handles dismissal, persistence, and any actions based on the result.
-public enum WelcomeOutcome: Equatable {
+public enum WelcomeOutcome: Equatable, Sendable {
 
     /// The user activated the primary button on the final page, returning every option's current value.
     case completed(WelcomeAnswers)

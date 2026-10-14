@@ -30,6 +30,13 @@ enum ExampleTheme {
     static let quiet = UIColor(white: 0.52, alpha: 1)
 }
 
+/// The example's option identifiers, shared by the page definitions and the result screen.
+extension WelcomeOption.ID {
+
+    /// Whether to add the starter projects once the user taps Get Started.
+    static let addSamples: Self = "addSamples"
+}
+
 /// Defines the example's four-page welcome flow and its visual appearance.
 @MainActor
 enum ExampleWelcome {
@@ -58,7 +65,7 @@ enum ExampleWelcome {
     // MARK: - Page Definitions
 
     /// Creates a fresh set of pages with an initially unchecked sample choice.
-    /// Page and option identifiers also serve as the host's keys when reading the final answers.
+    /// Option identifiers also serve as the host's keys when reading the final answers.
     static func pages() -> [WelcomePage] {
         [
             // The first page receives the flow's one-time entrance animation.
@@ -97,7 +104,7 @@ enum ExampleWelcome {
                 caption: "These are local demo projects. No files are downloaded in this example.",
                 media: WelcomeMedia { SampleCardsView() },
                 options: [WelcomeOption(
-                    id: "addSamples",
+                    id: .addSamples,
                     title: "Add starter projects",
                     initiallySelected: false
                 )]

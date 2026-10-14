@@ -57,7 +57,7 @@ internal final class WelcomePageContentView: UIView {
     private let captionLabel = UILabel()
 
     /// Option controls indexed by identifier so the controller can restore their selections.
-    private var optionRows: [String: WelcomeOptionRow] = [:]
+    private var optionRows: [WelcomeOption.ID: WelcomeOptionRow] = [:]
 
     /// The custom media view created for this page, if one was supplied.
     private var mediaView: (any WelcomeMediaView)?
@@ -95,7 +95,7 @@ internal final class WelcomePageContentView: UIView {
     init(
         page: WelcomePage,
         appearance: WelcomeAppearance,
-        onSelectionChanged: @escaping (String, Bool) -> Void
+        onSelectionChanged: @escaping (WelcomeOption.ID, Bool) -> Void
     ) {
         self.page = page
         self.appearance = appearance
@@ -122,7 +122,7 @@ internal final class WelcomePageContentView: UIView {
             ) { isSelected in
                 onSelectionChanged(option.id, isSelected)
             }
-            row.accessibilityIdentifier = "welcome.option.\(page.id).\(option.id)"
+            row.accessibilityIdentifier = "welcome.option.\(page.id.rawValue).\(option.id.rawValue)"
             optionRows[option.id] = row
             composition.addSubview(row)
         }
@@ -275,7 +275,7 @@ internal final class WelcomePageContentView: UIView {
         scrollView.isDirectionalLockEnabled = true
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
-        scrollView.accessibilityIdentifier = "welcome.content.\(page.id)"
+        scrollView.accessibilityIdentifier = "welcome.content.\(page.id.rawValue)"
         addSubview(scrollView)
 
         // Separate the scrollable area from the content's preferred width and height.
@@ -306,7 +306,7 @@ internal final class WelcomePageContentView: UIView {
         )
         titleLabel.textColor = appearance.titleColor
         titleLabel.accessibilityTraits.insert(.header)
-        titleLabel.accessibilityIdentifier = "welcome.title.\(page.id)"
+        titleLabel.accessibilityIdentifier = "welcome.title.\(page.id.rawValue)"
 
         // Optional descriptions disappear from the composition when no text was supplied.
         configure(

@@ -84,8 +84,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         try tap("welcome.primary", in: controller)
 
         XCTAssertEqual(recorder.outcomes, [.completed(WelcomeAnswers(values: [
-            "preferences": ["sync": false, "samples": false],
-            "privacy": ["analytics": true]
+            "sync": false, "samples": false, "analytics": true
         ]))])
         XCTAssertTrue(controller.parent === host.container)
         XCTAssertTrue(controller.view.superview === host.container.view)
@@ -485,7 +484,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         appear(controller)
         let width = collection.bounds.width
 
-        for (partialOffset, expectedIndex, expectedID) in [(0.65, 1, "second"), (0.35, 0, "first")] {
+        let expectations: [(Double, Int, WelcomePage.ID)] = [(0.65, 1, "second"), (0.35, 0, "first")]
+        for (partialOffset, expectedIndex, expectedID) in expectations {
             controller.scrollViewWillBeginDragging(collection)
             collection.setContentOffset(CGPoint(x: width * CGFloat(partialOffset), y: 0), animated: false)
             layout(controller)
@@ -790,13 +790,13 @@ final class WelcomeViewControllerTests: XCTestCase {
     // MARK: - Page Fixtures
 
     @MainActor
-    private func informationPage(_ id: String, media: WelcomeMedia? = nil) -> WelcomePage {
-        WelcomePage(id: id, title: id, media: media)
+    private func informationPage(_ id: WelcomePage.ID, media: WelcomeMedia? = nil) -> WelcomePage {
+        WelcomePage(id: id, title: id.rawValue, media: media)
     }
 
     @MainActor
-    private func optionsPage(_ id: String, choices: [WelcomeOption]) -> WelcomePage {
-        WelcomePage(id: id, title: id, options: choices)
+    private func optionsPage(_ id: WelcomePage.ID, choices: [WelcomeOption]) -> WelcomePage {
+        WelcomePage(id: id, title: id.rawValue, options: choices)
     }
 
     // MARK: - View Interaction Helpers

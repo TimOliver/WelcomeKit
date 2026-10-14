@@ -41,7 +41,7 @@ public final class WelcomeViewController: UIViewController {
     // MARK: - Public Properties
 
     /// The stable identifier of the current page. Updated when a page transition settles.
-    public var currentPageID: String {
+    public var currentPageID: WelcomePage.ID {
         state.pages[state.index].id
     }
 
@@ -75,7 +75,7 @@ public final class WelcomeViewController: UIViewController {
     /// rebuilding them, so media is created once and option rows keep their own state.
     private lazy var contentViews = state.pages.map { page in
         WelcomePageContentView(page: page, appearance: appearance) { [weak self] optionID, selected in
-            self?.state.setSelection(selected, pageID: page.id, optionID: optionID)
+            self?.state.setSelection(selected, optionID: optionID)
         }
     }
 
@@ -110,8 +110,8 @@ public final class WelcomeViewController: UIViewController {
 
     /// Creates a new onboarding flow with independent navigation and pending answers.
     /// - Parameters:
-    ///   - pages: The pages to display, in order. Page IDs must be nonempty and unique, and
-    ///     option IDs must be nonempty and unique within their page. An invalid configuration
+    ///   - pages: The pages to display, in order. Page IDs and option IDs must each be nonempty
+    ///     and unique across the flow. An invalid configuration
     ///     is a programmer error and stops execution with a description of the problem.
     ///   - appearance: The colors, base fonts, and content width. Uses the default appearance when `nil`.
     ///   - strings: The navigation button titles. Defaults to WelcomeKit's bundled localized copy.

@@ -39,9 +39,9 @@ final class WelcomeFlowState {
     /// Whether a completion or skip outcome has already been produced.
     private(set) var isFinished = false
 
-    /// Every option's current value, indexed by page ID and then option ID.
+    /// Every option's current value, indexed by option ID.
     /// Explicit false values are retained so completion includes unchecked options.
-    private(set) var selections: [String: [String: Bool]] = [:]
+    private(set) var selections: [WelcomeOption.ID: Bool] = [:]
 
     // MARK: - Private Properties
 
@@ -64,8 +64,8 @@ final class WelcomeFlowState {
         isEntranceAnimationPending = animatesEntrance
 
         // Start every option from its configured value so completion reports unchecked options too.
-        for page in pages where !page.options.isEmpty {
-            selections[page.id] = Dictionary(uniqueKeysWithValues: page.options.map { ($0.id, $0.initiallySelected) })
+        for option in pages.flatMap(\.options) {
+            selections[option.id] = option.initiallySelected
         }
     }
 
@@ -77,19 +77,19 @@ final class WelcomeFlowState {
     static func validate(_ pages: [WelcomePage]) -> WelcomeConfigurationError? {
         guard !pages.isEmpty else { return .emptyPages }
 
-        // Page IDs identify content and answers independently of the page's position.
-        var pageIDs: Set<String> = []
+        // Page IDs identify content independently of the page's position.
+        var pageIDs: Set<WelcomePage.ID> = []
+
+        // Option IDs key the completed answers, so they must be unique across the whole flow.
+        var optionIDs: Set<WelcomeOption.ID> = []
+
         for page in pages {
-            guard !page.id.isEmpty else { return .emptyPageID }
+            guard !page.id.rawValue.isEmpty else { return .emptyPageID }
             guard pageIDs.insert(page.id).inserted else { return .duplicatePageID(page.id) }
 
-            // Option IDs need only be unique within their containing page.
-            var optionIDs: Set<String> = []
             for option in page.options {
-                guard !option.id.isEmpty else { return .emptyOptionID(pageID: page.id) }
-                guard optionIDs.insert(option.id).inserted else {
-                    return .duplicateOptionID(pageID: page.id, optionID: option.id)
-                }
+                guard !option.id.rawValue.isEmpty else { return .emptyOptionID(pageID: page.id) }
+                guard optionIDs.insert(option.id).inserted else { return .duplicateOptionID(option.id) }
             }
         }
 
@@ -116,14 +116,13 @@ final class WelcomeFlowState {
     // MARK: - Option Selections
 
     /// Updates an existing option while the flow is unfinished.
-    /// Unknown page or option IDs are ignored rather than creating new answers.
+    /// Unknown option IDs are ignored rather than creating new answers.
     /// - Parameters:
     ///   - value: The option's new selection state.
-    ///   - pageID: The ID of the page containing the option.
-    ///   - optionID: The ID of the option within that page.
-    func setSelection(_ value: Bool, pageID: String, optionID: String) {
-        guard !isFinished, selections[pageID]?[optionID] != nil else { return }
-        selections[pageID]?[optionID] = value
+    ///   - optionID: The ID of the option.
+    func setSelection(_ value: Bool, optionID: WelcomeOption.ID) {
+        guard !isFinished, selections[optionID] != nil else { return }
+        selections[optionID] = value
     }
 
     // MARK: - Entrance Animation
@@ -156,7 +155,7 @@ final class WelcomeFlowState {
 }
 
 /// An invalid page configuration, detected when a welcome controller is created.
-/// Page IDs must be unique across the flow; option IDs must be unique within their own page.
+/// Page IDs and option IDs must each be unique across the flow.
 enum WelcomeConfigurationError: Equatable, CustomStringConvertible {
 
     // MARK: - Configuration Errors
@@ -168,13 +167,13 @@ enum WelcomeConfigurationError: Equatable, CustomStringConvertible {
     case emptyPageID
 
     /// More than one page uses the supplied ID.
-    case duplicatePageID(String)
+    case duplicatePageID(WelcomePage.ID)
 
     /// An option on the identified page has an empty ID.
-    case emptyOptionID(pageID: String)
+    case emptyOptionID(pageID: WelcomePage.ID)
 
-    /// More than one option on the identified page uses the supplied option ID.
-    case duplicateOptionID(pageID: String, optionID: String)
+    /// More than one option in the flow uses the supplied ID.
+    case duplicateOptionID(WelcomeOption.ID)
 
     // MARK: - Error Description
 
@@ -189,8 +188,8 @@ enum WelcomeConfigurationError: Equatable, CustomStringConvertible {
             return "Page IDs must be unique: \(id)."
         case .emptyOptionID(let pageID):
             return "Each option on page \(pageID) needs a nonempty ID."
-        case .duplicateOptionID(let pageID, let optionID):
-            return "Option IDs must be unique within page \(pageID): \(optionID)."
+        case .duplicateOptionID(let id):
+            return "Option IDs must be unique across the flow: \(id)."
         }
     }
 }
