@@ -11,7 +11,7 @@ cd Example
 xcodegen generate
 ```
 
-The four page definitions are in `Sources/ExampleWelcome.swift`. Welcome, features, content sources, and optional starter projects demonstrate the available page templates. Feature cards, content-source rows, the icon, and sample cards are native UIKit views created afresh by each page's media factory. Text-bearing media supports Dynamic Type, and all views use manual frame layout. The host window uses `ExampleTheme.accent` as its tint, which WelcomeKit inherits through its default appearance.
+The four page definitions are in `Sources/ExampleWelcome.swift`. Welcome, features, content sources, and optional starter projects demonstrate media, rich body text, captions, and a checkbox option. Feature cards, content-source rows, the icon, and sample cards are native UIKit views that conform to `WelcomeMediaView`; each is created once per flow. Text-bearing media supports Dynamic Type, and all views use manual frame layout. The host window uses `ExampleTheme.accent` as its tint, which WelcomeKit inherits through its default appearance.
 
 The example uses the UIKit scene lifecycle. `SceneDelegate` creates a `UIWindow` attached to its `UIWindowScene` and retains the window's `ExampleCoordinator`. The scene manifest configures one application scene; the app supports a single window.
 

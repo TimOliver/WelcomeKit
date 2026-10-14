@@ -1,6 +1,6 @@
 # WelcomeKit
 
-A reusable UIKit onboarding library for iOS 15 and later. Supply an ordered array of welcome, information, and options pages. WelcomeKit presents them and collects temporary choices; your app applies the result.
+A reusable UIKit onboarding library for iOS 15 and later. Supply an ordered array of pages, each with a heading, optional text and media, and any checkbox options. WelcomeKit presents them and collects temporary choices; your app applies the result.
 
 The library includes a four-page example, Swift Package Manager and CocoaPods integration, and tests for flow state and UIKit behavior. It requires a Swift 5.7 or newer compiler and uses Swift 5 language mode. There are no third-party runtime dependencies.
 
@@ -37,22 +37,15 @@ Create page definitions and a fresh controller on the main actor for each presen
 ```swift
 import WelcomeKit
 
-let pages: [WelcomePage] = [
-    WelcomePage(id: "welcome", template: .welcome(WelcomeContent(
-        title: "Welcome",
-        body: "Make yourself at home."
-    ))),
-    WelcomePage(id: "preferences", template: .options(WelcomeOptions(
-        content: WelcomeContent(title: "Start with sample content"),
-        choices: [WelcomeOption(
-            id: "samples",
-            title: "Add sample content",
-            detail: "It will be added after you tap Get Started."
-        )]
-    )))
+let pages = [
+    WelcomePage(id: "welcome", title: "Welcome", body: "Make yourself at home."),
+    WelcomePage(id: "preferences", title: "Start with sample content", options: [
+        WelcomeOption(id: "samples", title: "Add sample content",
+                      detail: "It will be added after you tap Get Started.")
+    ])
 ]
 
-let controller = try WelcomeViewController(pages: pages) { [weak self] outcome in
+let controller = WelcomeViewController(pages: pages) { [weak self] outcome in
     switch outcome {
     case .completed(let answers):
         if answers["preferences", "samples"] == true {
@@ -66,30 +59,32 @@ let controller = try WelcomeViewController(pages: pages) { [weak self] outcome i
 present(controller, animated: true)
 ```
 
-Page IDs must be unique; option IDs must be unique within their page. Invalid definitions throw `WelcomeConfigurationError`. Options may appear anywhere, may start checked or unchecked, and never require a choice to continue. Returned answers include every configured option, including `false` values.
+Page IDs must be unique; option IDs must be unique within their page. An invalid configuration is a programmer error: the controller stops execution with a message naming the problem rather than throwing. Options may appear on any page, may start checked or unchecked, and never require a choice to continue. Returned answers include every configured option, including `false` values.
 
 Back, Continue, and horizontal swipes preserve selections. Only Get Started completes; scrolling past the final page does nothing. Skip immediately reports `.skipped` without returning pending choices. Each flow reports at most one outcome. The host owns dismissal, persistence, first-run policy, downloads, and imports.
 
 ## Content and appearance
 
-`WelcomeContent` accepts a title, optional body and caption, and optional media. Body and caption support plain string literals or `.attributed(NSAttributedString)` for selective emphasis. WelcomeKit and the example use manual frame layout throughout. Fonts scale with Dynamic Type; content scrolls vertically when necessary while shared controls stay anchored.
+`WelcomePage` takes a title, optional body and caption, optional media, and any number of checkbox options, laid out top to bottom. Body and caption support plain string literals or `.attributed(NSAttributedString)` for selective emphasis. WelcomeKit and the example use manual frame layout throughout. Fonts scale with Dynamic Type; content scrolls vertically when necessary while shared controls stay anchored.
 
-Use `WelcomeMedia.image(image, accessibilityLabel: "Description")` for an aspect-fit image. For native custom media, supply a factory and height measurement:
+Use `WelcomeMedia.image(image, accessibilityLabel: "Description")` for an aspect-fit image. For custom media, make a `UIView` subclass conform to `WelcomeMediaView` and pass a factory:
 
 ```swift
-let media = WelcomeMedia(
-    makeView: { ContentSourcesView() },
-    preferredHeight: { view, width in
-        view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-    },
-    didBecomeActive: { view in /* Start visible-page work. */ },
-    didResignActive: { view in /* Stop visible-page work. */ }
-)
+final class ContentSourcesView: UIView, WelcomeMediaView {
+    // WelcomeKit's default preferredHeight(forWidth:) measures this at the available width.
+    override func sizeThatFits(_ size: CGSize) -> CGSize { /* ... */ }
+    override func layoutSubviews() { /* ... */ }
+
+    func didBecomeActive() { /* Start visible-page work. */ }
+    func didResignActive() { /* Stop visible-page work. */ }
+}
+
+let media = WelcomeMedia { ContentSourcesView() }
 ```
 
-Factories must create a new view each time. In this example, `ContentSourcesView` implements `sizeThatFits(_:)` to measure its contents at the supplied width and `layoutSubviews()` to position them. WelcomeKit assigns the media view's frame using the measured height. Custom media should provide its own accessible text and respond to Dynamic Type.
+`WelcomeMediaView` has three requirements, all with default implementations. `preferredHeight(forWidth:)` returns the height of `sizeThatFits(_:)` at the supplied width; override it for a width-based formula instead. `didBecomeActive()` and `didResignActive()` do nothing by default. WelcomeKit assigns the media view's frame using the measured height. Custom media should provide its own accessible text and respond to Dynamic Type.
 
-Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. The welcome blur/fade runs once per welcome page in each flow, respects Reduce Motion, and leaves navigation usable.
+The factory runs once per page for each presentation of the flow. The same view is shown whenever its page is on screen, so media and option rows keep their state as the user pages back and forth. Activation means the page has settled while the controller is visible, not merely that its cell was configured or partly revealed. The entrance blur/fade runs once per flow on the first page, respects Reduce Motion, and leaves navigation usable; pass `animatesEntrance: false` to the controller to turn it off.
 
 `WelcomeAppearance` provides colors, base fonts, and maximum content width. Its `tintColor` defaults to `nil`, so the primary button, active progress dot, and options inherit the host view or window's tint and follow changes to it. Set `appearance.tintColor` to supply an explicit accent color. Back and Skip also use this tint on iOS 18 and earlier; on iOS 26 and later, they use the system label color. Progress dots are display-only. The library does not contain a logging policy, consent subsystem, or download UI.
 
@@ -145,7 +140,7 @@ pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization --use
 
 Use an available simulator name on your machine. The package scheme runs flow-state and localization tests. The CocoaPods `Localization` test spec uses the same localization tests to check its built resource bundle. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Example/Tests` rather than the package's hostless test target.
 
-Validated with Xcode 27.1 and iOS 18.6 simulators: 16 flow-state tests, 7 localization tests, and 15 hosted UIKit tests pass. UIKit coverage includes safe-area resizing, long button titles at accessibility text sizes, right-to-left navigation and options, inherited and explicit tints, and dynamic-color updates. The renamed generic example passes all 15 hosted UIKit tests and 4 end-to-end UI tests. CocoaPods local lint/build validation passes with dynamic frameworks and static libraries; both integrations also passed the same 7 localization tests when localization was added. The four generic example screens and the largest accessibility text size in landscape were visually reviewed.
+Validated with Xcode 26.3 and iOS 26.2 simulators: 20 flow-state tests, 7 localization tests, 20 hosted UIKit tests, and 4 end-to-end UI tests pass, and `pod lib lint` passes with the `Localization` test spec. UIKit coverage includes safe-area resizing, long button titles at accessibility text sizes, right-to-left navigation and options, inherited and explicit tints, dynamic-color updates, media lifecycle and sizing, and content views that persist across cell reuse. Earlier validation also covered the CocoaPods static-library integration and a visual review of the four example screens at the largest accessibility text size in landscape.
 
 Separate consumer apps on iOS 27.1 also verified French and Japanese defaults and partial overrides through SPM, CocoaPods dynamic frameworks, and CocoaPods static libraries. An unsupported Dutch preference fell back to English.
 
