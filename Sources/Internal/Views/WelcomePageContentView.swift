@@ -24,13 +24,13 @@ import CoreImage
 import UIKit
 
 /// Displays a single page's media, text, and selectable options.
-/// The controller owns the answers and decides when the page becomes active.
+/// The controller keeps one content view per page for the life of the flow and decides when it is active.
 @MainActor
 internal final class WelcomePageContentView: UIView {
 
     // MARK: - Page Configuration
 
-    /// The content and template displayed by this view.
+    /// The page displayed by this view.
     private let page: WelcomePage
 
     /// The colors, fonts, and maximum width supplied by the host.
@@ -60,7 +60,7 @@ internal final class WelcomePageContentView: UIView {
     private var optionRows: [String: WelcomeOptionRow] = [:]
 
     /// The custom media view created for this page, if one was supplied.
-    private var mediaView: UIView?
+    private var mediaView: (any WelcomeMediaView)?
 
     // MARK: - Layout and Presentation State
 
@@ -71,7 +71,8 @@ internal final class WelcomePageContentView: UIView {
     private var lastMediaWidth: CGFloat = -1
 
     /// Whether the controller has activated this page's media lifecycle.
-    private var isActive = false
+    /// The controller reads this to reactivate a page whose cell was reloaded.
+    private(set) var isActive = false
 
     /// The current welcome entrance animation, retained so it can be interrupted.
     private var entranceAnimator: UIViewPropertyAnimator?
@@ -86,55 +87,51 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Initialization
 
-    /// Creates the page's view hierarchy and restores its current option selections.
+    /// Creates the page's view hierarchy with each option at its configured initial selection.
     /// - Parameters:
-    ///   - page: The page configuration to display.
+    ///   - page: The page to display.
     ///   - appearance: The shared appearance for this welcome flow.
-    ///   - selections: The controller's current answers, indexed by option identifier.
     ///   - onSelectionChanged: Reports an option identifier and its new selection to the controller.
     init(
         page: WelcomePage,
         appearance: WelcomeAppearance,
-        selections: [String: Bool],
         onSelectionChanged: @escaping (String, Bool) -> Void
     ) {
         self.page = page
         self.appearance = appearance
         super.init(frame: .zero)
 
-        // Build the shared text and scrolling layout before adding template-specific content.
+        // Build the shared text and scrolling layout before adding the page's media and options.
         backgroundColor = appearance.backgroundColor
         configureLayout()
         configureText()
 
-        // Create a fresh media view for this page presentation.
-        if let media = page.content.media {
+        // The media view lives as long as this content view, which lives as long as the flow.
+        if let media = page.media {
             let view = media.makeView()
             mediaView = view
             composition.insertSubview(view, at: 0)
         }
 
-        // The rows display answers owned by the controller and report changes back to it.
-        if !page.options.isEmpty {
-            for option in page.options {
-                let row = WelcomeOptionRow(
-                    option: option,
-                    appearance: appearance,
-                    isSelected: selections[option.id] ?? option.initiallySelected
-                ) { isSelected in
-                    onSelectionChanged(option.id, isSelected)
-                }
-                row.accessibilityIdentifier = "welcome.option.\(page.id).\(option.id)"
-                optionRows[option.id] = row
-                composition.addSubview(row)
+        // The rows hold the user's current answers and report every change to the controller.
+        for option in page.options {
+            let row = WelcomeOptionRow(
+                option: option,
+                appearance: appearance,
+                isSelected: option.initiallySelected
+            ) { isSelected in
+                onSelectionChanged(option.id, isSelected)
             }
+            row.accessibilityIdentifier = "welcome.option.\(page.id).\(option.id)"
+            optionRows[option.id] = row
+            composition.addSubview(row)
         }
     }
 
-    /// Page views require their content and selection callback at initialization.
+    /// Page views require their page and selection callback at initialization.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("Use init(page:appearance:selections:onSelectionChanged:)")
+        fatalError("Use init(page:appearance:onSelectionChanged:)")
     }
 
     // MARK: - Layout and Trait Changes
@@ -207,10 +204,10 @@ internal final class WelcomePageContentView: UIView {
         }
     }
 
-    /// Asks the host for a new media height only when its available width has changed.
+    /// Asks the media view for a new height only when its available width has changed.
     /// - Parameter width: The width the media view will receive in the page composition.
     private func updateMediaHeight(forWidth width: CGFloat) {
-        guard let media = page.content.media, let mediaView else {
+        guard let mediaView else {
             return
         }
 
@@ -221,9 +218,9 @@ internal final class WelcomePageContentView: UIView {
 
         lastMediaWidth = width
 
-        // Give custom media the same width that its measurement callback receives.
+        // Give custom media the same width that its measurement receives.
         mediaView.frame = CGRect(x: 0, y: 0, width: width, height: mediaHeight)
-        let preferredHeight = media.preferredHeight(mediaView, width)
+        let preferredHeight = mediaView.preferredHeight(forWidth: width)
 
         // A bad host sizing result must not introduce an invalid view frame.
         mediaHeight = preferredHeight.isFinite ? max(0, preferredHeight) : 240
@@ -240,30 +237,19 @@ internal final class WelcomePageContentView: UIView {
         }
     }
 
-    // MARK: - Page State and Lifecycle
-
-    /// Applies the controller's answers without reporting them as user interactions.
-    /// - Parameter selections: The current answers indexed by option identifier.
-    func updateSelections(_ selections: [String: Bool]) {
-        for option in page.options {
-            optionRows[option.id]?.isSelected = selections[option.id] ?? option.initiallySelected
-        }
-    }
+    // MARK: - Page Lifecycle
 
     /// Activates the media once the controller has settled on this visible page.
-    /// - Parameter animateWelcome: Whether the flow permits this page's welcome entrance animation.
-    func activate(animateWelcome: Bool) {
+    /// - Parameter animatingEntrance: Whether the flow has granted this page its one-time entrance animation.
+    func activate(animatingEntrance: Bool) {
         guard !isActive else {
             return
         }
 
         isActive = true
+        mediaView?.didBecomeActive()
 
-        if let mediaView {
-            page.content.media?.didBecomeActive(mediaView)
-        }
-
-        if animateWelcome && page.isWelcome {
+        if animatingEntrance {
             animateEntrance()
         }
     }
@@ -277,10 +263,7 @@ internal final class WelcomePageContentView: UIView {
         }
 
         isActive = false
-
-        if let mediaView {
-            page.content.media?.didResignActive(mediaView)
-        }
+        mediaView?.didResignActive()
     }
 
     // MARK: - View Configuration
@@ -316,7 +299,7 @@ internal final class WelcomePageContentView: UIView {
         }
 
         // The heading always uses the large-title scale and is exposed as an accessibility header.
-        titleLabel.text = page.content.title
+        titleLabel.text = page.title
         titleLabel.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(
             for: appearance.titleFont,
             compatibleWith: traitCollection
@@ -328,7 +311,7 @@ internal final class WelcomePageContentView: UIView {
         // Optional descriptions disappear from the composition when no text was supplied.
         configure(
             bodyLabel,
-            text: page.content.body,
+            text: page.body,
             font: appearance.bodyFont,
             color: appearance.bodyColor,
             style: .body
@@ -336,7 +319,7 @@ internal final class WelcomePageContentView: UIView {
 
         configure(
             captionLabel,
-            text: page.content.caption,
+            text: page.caption,
             font: appearance.captionFont,
             color: appearance.captionColor,
             style: .footnote
