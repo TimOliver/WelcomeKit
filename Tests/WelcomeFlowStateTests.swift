@@ -7,53 +7,51 @@ final class WelcomeFlowStateTests: XCTestCase {
 
     @MainActor
     func testRejectsAnEmptyFlow() {
-        XCTAssertThrowsError(try WelcomeFlowState(pages: [])) { error in
-            XCTAssertEqual(error as? WelcomeConfigurationError, .emptyPages)
-        }
+        XCTAssertEqual(WelcomeFlowState.validate([]), .emptyPages)
     }
 
     @MainActor
     func testRejectsAnEmptyPageID() {
-        XCTAssertThrowsError(try WelcomeFlowState(pages: [informationPage("")])) { error in
-            XCTAssertEqual(error as? WelcomeConfigurationError, .emptyPageID)
-        }
+        XCTAssertEqual(WelcomeFlowState.validate([page("")]), .emptyPageID)
     }
 
     @MainActor
-    func testRejectsDuplicatePageIDsAcrossTemplates() {
-        let pages = [informationPage("same"), welcomePage("same")]
-
-        XCTAssertThrowsError(try WelcomeFlowState(pages: pages)) { error in
-            XCTAssertEqual(error as? WelcomeConfigurationError, .duplicatePageID("same"))
-        }
+    func testRejectsDuplicatePageIDs() {
+        XCTAssertEqual(WelcomeFlowState.validate([page("same"), page("same")]), .duplicatePageID("same"))
     }
 
     @MainActor
     func testRejectsAnEmptyOptionID() {
-        let page = optionsPage("settings", choices: [option("", selected: false)])
+        let pages = [optionsPage("settings", choices: [option("", selected: false)])]
 
-        XCTAssertThrowsError(try WelcomeFlowState(pages: [page])) { error in
-            XCTAssertEqual(error as? WelcomeConfigurationError, .emptyOptionID(pageID: "settings"))
-        }
+        XCTAssertEqual(WelcomeFlowState.validate(pages), .emptyOptionID(pageID: "settings"))
     }
 
     @MainActor
     func testRejectsDuplicateOptionIDsWhenTheFirstValueIsFalse() {
-        let page = optionsPage("settings", choices: [
+        let pages = [optionsPage("settings", choices: [
             option("sync", selected: false), option("sync", selected: true)
-        ])
+        ])]
 
-        XCTAssertThrowsError(try WelcomeFlowState(pages: [page])) { error in
-            XCTAssertEqual(error as? WelcomeConfigurationError,
-                           .duplicateOptionID(pageID: "settings", optionID: "sync"))
-        }
+        XCTAssertEqual(WelcomeFlowState.validate(pages), .duplicateOptionID(pageID: "settings", optionID: "sync"))
+    }
+
+    @MainActor
+    func testAcceptsUniquePageIDsAndOptionIDsScopedToTheirPage() {
+        let pages = [
+            page("intro"),
+            optionsPage("first", choices: [option("enabled", selected: true)]),
+            optionsPage("second", choices: [option("enabled", selected: false)])
+        ]
+
+        XCTAssertNil(WelcomeFlowState.validate(pages))
     }
 
     // MARK: - Pending Answers
 
     @MainActor
-    func testOptionIDsAreScopedToTheirPage() throws {
-        let state = try WelcomeFlowState(pages: [
+    func testOptionIDsAreScopedToTheirPage() {
+        let state = WelcomeFlowState(pages: [
             optionsPage("first", choices: [option("enabled", selected: true)]),
             optionsPage("second", choices: [option("enabled", selected: false)])
         ])
@@ -70,9 +68,9 @@ final class WelcomeFlowStateTests: XCTestCase {
     }
 
     @MainActor
-    func testInitialAnswersIncludeBothCheckedAndUncheckedOptions() throws {
-        let state = try WelcomeFlowState(pages: [
-            welcomePage("intro"),
+    func testInitialAnswersIncludeBothCheckedAndUncheckedOptions() {
+        let state = WelcomeFlowState(pages: [
+            page("intro"),
             optionsPage("settings", choices: [
                 option("sync", selected: true), option("analytics", selected: false)
             ]),
@@ -87,12 +85,12 @@ final class WelcomeFlowStateTests: XCTestCase {
 
     @MainActor
     func testAnswersSurviveBackwardNavigationAndCompletionIncludesUncheckedValues() throws {
-        let state = try WelcomeFlowState(pages: [
+        let state = WelcomeFlowState(pages: [
             optionsPage("library", choices: [
                 option("sync", selected: true), option("samples", selected: false)
             ]),
             optionsPage("privacy", choices: [option("analytics", selected: false)]),
-            informationPage("finish")
+            page("finish")
         ])
 
         state.setSelection(false, pageID: "library", optionID: "sync")
@@ -121,8 +119,8 @@ final class WelcomeFlowStateTests: XCTestCase {
     // MARK: - Invalid State Changes
 
     @MainActor
-    func testOutOfRangeNavigationLeavesTheCurrentPageUnchanged() throws {
-        let state = try WelcomeFlowState(pages: [informationPage("first"), informationPage("last")])
+    func testOutOfRangeNavigationLeavesTheCurrentPageUnchanged() {
+        let state = WelcomeFlowState(pages: [page("first"), page("last")])
 
         XCTAssertFalse(state.move(to: -1))
         XCTAssertEqual(state.index, 0)
@@ -135,9 +133,9 @@ final class WelcomeFlowStateTests: XCTestCase {
     }
 
     @MainActor
-    func testUnknownSelectionIDsCannotCreateAnswers() throws {
-        let state = try WelcomeFlowState(pages: [
-            informationPage("intro"),
+    func testUnknownSelectionIDsCannotCreateAnswers() {
+        let state = WelcomeFlowState(pages: [
+            page("intro"),
             optionsPage("settings", choices: [option("sync", selected: false)])
         ])
 
@@ -151,9 +149,9 @@ final class WelcomeFlowStateTests: XCTestCase {
     // MARK: - Flow Completion
 
     @MainActor
-    func testCompletionIsAvailableOnlyOnTheLastPageAndCanHappenOnlyOnce() throws {
-        let state = try WelcomeFlowState(pages: [
-            informationPage("intro"),
+    func testCompletionIsAvailableOnlyOnTheLastPageAndCanHappenOnlyOnce() {
+        let state = WelcomeFlowState(pages: [
+            page("intro"),
             optionsPage("settings", choices: [option("sync", selected: true)])
         ])
 
@@ -170,10 +168,10 @@ final class WelcomeFlowStateTests: XCTestCase {
     }
 
     @MainActor
-    func testSkipProducesNoAnswersAndPreventsLaterCompletionOrMutation() throws {
-        let state = try WelcomeFlowState(pages: [
+    func testSkipProducesNoAnswersAndPreventsLaterCompletionOrMutation() {
+        let state = WelcomeFlowState(pages: [
             optionsPage("settings", choices: [option("sync", selected: false)]),
-            welcomePage("last")
+            page("last")
         ])
         state.setSelection(true, pageID: "settings", optionID: "sync")
 
@@ -188,8 +186,8 @@ final class WelcomeFlowStateTests: XCTestCase {
     }
 
     @MainActor
-    func testSkipIsUnavailableOnTheLastPageWithoutFinishingTheFlow() throws {
-        let state = try WelcomeFlowState(pages: [informationPage("first"), informationPage("last")])
+    func testSkipIsUnavailableOnTheLastPageWithoutFinishingTheFlow() {
+        let state = WelcomeFlowState(pages: [page("first"), page("last")])
         XCTAssertTrue(state.move(to: 1))
 
         XCTAssertNil(state.skip())
@@ -199,81 +197,95 @@ final class WelcomeFlowStateTests: XCTestCase {
     }
 
     @MainActor
-    func testSinglePageFlowCanCompleteButCannotSkip() throws {
-        let state = try WelcomeFlowState(pages: [welcomePage("only")])
+    func testSinglePageFlowCanCompleteButCannotSkip() {
+        let state = WelcomeFlowState(pages: [page("only")])
 
         XCTAssertTrue(state.isLastPage)
         XCTAssertNil(state.skip())
         XCTAssertFalse(state.isFinished)
         XCTAssertEqual(state.complete(), .completed(WelcomeAnswers(values: [:])))
-        XCTAssertFalse(state.consumeWelcomeAnimation())
+        XCTAssertFalse(state.consumeEntranceAnimation())
     }
 
     // MARK: - Presentation State
 
     @MainActor
-    func testNewPresentationUsesSuppliedInitialValuesAgain() throws {
+    func testNewPresentationUsesSuppliedInitialValuesAgain() {
         let pages = [
             optionsPage("settings", choices: [
                 option("sync", selected: true), option("analytics", selected: false)
             ]),
-            informationPage("finish")
+            page("finish")
         ]
-        let firstPresentation = try WelcomeFlowState(pages: pages)
+        let firstPresentation = WelcomeFlowState(pages: pages)
         firstPresentation.setSelection(false, pageID: "settings", optionID: "sync")
         firstPresentation.setSelection(true, pageID: "settings", optionID: "analytics")
         XCTAssertTrue(firstPresentation.move(to: 1))
         XCTAssertNotNil(firstPresentation.complete())
 
-        let nextPresentation = try WelcomeFlowState(pages: pages)
+        let nextPresentation = WelcomeFlowState(pages: pages)
 
         XCTAssertEqual(nextPresentation.index, 0)
         XCTAssertFalse(nextPresentation.isFinished)
         XCTAssertEqual(nextPresentation.selections, ["settings": ["sync": true, "analytics": false]])
     }
 
+    // MARK: - Entrance Animation
+
     @MainActor
-    func testWelcomeAnimationRunsOncePerWelcomePageAtItsActualIndex() throws {
-        let pages = [
-            informationPage("information"), welcomePage("welcome"),
-            optionsPage("settings", choices: []), welcomePage("another-welcome")
-        ]
-        let state = try WelcomeFlowState(pages: pages)
+    func testEntranceAnimationRunsOncePerPresentationOnTheFirstPage() {
+        let pages = [page("first"), page("second"), page("third")]
+        let state = WelcomeFlowState(pages: pages)
 
-        XCTAssertFalse(state.consumeWelcomeAnimation())
+        XCTAssertTrue(state.consumeEntranceAnimation())
+        XCTAssertFalse(state.consumeEntranceAnimation())
         XCTAssertTrue(state.move(to: 1))
-        XCTAssertTrue(state.consumeWelcomeAnimation())
-        XCTAssertFalse(state.consumeWelcomeAnimation())
-        XCTAssertTrue(state.move(to: 2))
-        XCTAssertFalse(state.consumeWelcomeAnimation())
-        XCTAssertTrue(state.move(to: 3))
-        XCTAssertTrue(state.consumeWelcomeAnimation())
-        XCTAssertTrue(state.move(to: 1))
-        XCTAssertFalse(state.consumeWelcomeAnimation())
-        XCTAssertTrue(state.move(to: 3))
-        XCTAssertFalse(state.consumeWelcomeAnimation())
+        XCTAssertFalse(state.consumeEntranceAnimation())
+        XCTAssertTrue(state.move(to: 0))
+        XCTAssertFalse(state.consumeEntranceAnimation())
 
-        let nextPresentation = try WelcomeFlowState(pages: pages)
-        XCTAssertTrue(nextPresentation.move(to: 1))
-        XCTAssertTrue(nextPresentation.consumeWelcomeAnimation())
+        let nextPresentation = WelcomeFlowState(pages: pages)
+        XCTAssertTrue(nextPresentation.consumeEntranceAnimation())
+    }
+
+    @MainActor
+    func testEntranceAnimationWaitsForTheFirstPageWhenTheFlowStartsElsewhere() {
+        let state = WelcomeFlowState(pages: [page("first"), page("second")])
+
+        XCTAssertTrue(state.move(to: 1))
+        XCTAssertFalse(state.consumeEntranceAnimation())
+        XCTAssertTrue(state.move(to: 0))
+        XCTAssertTrue(state.consumeEntranceAnimation())
+    }
+
+    @MainActor
+    func testEntranceAnimationCanBeDisabledForTheFlow() {
+        let state = WelcomeFlowState(pages: [page("first"), page("second")], animatesEntrance: false)
+
+        XCTAssertFalse(state.consumeEntranceAnimation())
+        XCTAssertTrue(state.move(to: 1))
+        XCTAssertTrue(state.move(to: 0))
+        XCTAssertFalse(state.consumeEntranceAnimation())
+    }
+
+    @MainActor
+    func testEntranceAnimationIsUnavailableAfterTheFlowFinishes() {
+        let state = WelcomeFlowState(pages: [page("only")])
+
+        XCTAssertNotNil(state.complete())
+        XCTAssertFalse(state.consumeEntranceAnimation())
     }
 
     // MARK: - Page Fixtures
 
     @MainActor
-    private func informationPage(_ id: String) -> WelcomePage {
-        WelcomePage(id: id, template: .information(WelcomeContent(title: id)))
-    }
-
-    @MainActor
-    private func welcomePage(_ id: String) -> WelcomePage {
-        WelcomePage(id: id, template: .welcome(WelcomeContent(title: id)))
+    private func page(_ id: String) -> WelcomePage {
+        WelcomePage(id: id, title: id)
     }
 
     @MainActor
     private func optionsPage(_ id: String, choices: [WelcomeOption]) -> WelcomePage {
-        WelcomePage(id: id, template: .options(WelcomeOptions(content: WelcomeContent(title: id),
-                                                             choices: choices)))
+        WelcomePage(id: id, title: id, options: choices)
     }
 
     private func option(_ id: String, selected: Bool) -> WelcomeOption {
