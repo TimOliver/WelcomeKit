@@ -47,14 +47,12 @@ internal final class WelcomeHostingCell: UICollectionViewCell {
     /// Resizes the hosted page whenever the collection view changes the cell's viewport.
     override func layoutSubviews() {
         super.layoutSubviews()
-
         pageContent?.frame = contentView.bounds
     }
 
     /// Detaches the content view so the controller can host it in another cell later.
     override func prepareForReuse() {
         super.prepareForReuse()
-
         pageContent?.removeFromSuperview()
     }
 }
