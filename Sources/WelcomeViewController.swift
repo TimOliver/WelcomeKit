@@ -60,6 +60,14 @@ public final class WelcomeViewController: UIViewController {
     /// Mirrors the visited pages so UIKit can supply its standard back button.
     private lazy var pageNavigationItems = state.pages.map { _ in UINavigationItem() }
 
+    /// One content view per page for the life of the flow. Cells display these rather than
+    /// rebuilding them, so media is created once and option rows keep their own state.
+    private lazy var contentViews = state.pages.map { page in
+        WelcomePageContentView(page: page, appearance: appearance) { [weak self] optionID, selected in
+            self?.state.setSelection(selected, pageID: page.id, optionID: optionID)
+        }
+    }
+
     /// Advances to the next page, or completes the flow on the last page.
     private let primaryButton = UIButton(type: .system)
 
@@ -91,20 +99,23 @@ public final class WelcomeViewController: UIViewController {
 
     /// Creates a new onboarding flow with independent navigation and pending answers.
     /// - Parameters:
-    ///   - pages: The pages to display, in order. Page IDs must be nonempty and unique;
-    ///     option IDs must be nonempty and unique within their page.
+    ///   - pages: The pages to display, in order. Page IDs must be nonempty and unique, and
+    ///     option IDs must be nonempty and unique within their page. An invalid configuration
+    ///     is a programmer error and stops execution with a description of the problem.
     ///   - appearance: The colors, base fonts, and content width. Uses the default appearance when `nil`.
     ///   - strings: The navigation button titles. Defaults to WelcomeKit's bundled localized copy.
+    ///   - animatesEntrance: Whether the first page fades in from a blurred snapshot the first time
+    ///     it settles. Defaults to `true`. Reduce Motion disables the animation regardless.
     ///   - onFinish: Called on the main actor once the user completes or skips the flow.
     ///     The host is responsible for dismissal, persistence, and any work requested by the answers.
-    /// - Throws: A `WelcomeConfigurationError` if the page list or its identifiers are invalid.
     public init(pages: [WelcomePage],
                 appearance: WelcomeAppearance? = nil,
                 strings: WelcomeStrings = WelcomeStrings(),
-                onFinish: @escaping (WelcomeOutcome) -> Void) throws {
-        
+                animatesEntrance: Bool = true,
+                onFinish: @escaping (WelcomeOutcome) -> Void) {
+
         // Validate page identity and capture each option's initial value before creating the UI.
-        state = try WelcomeFlowState(pages: pages)
+        state = WelcomeFlowState(pages: pages, animatesEntrance: animatesEntrance)
 
         // Set up the UI state
         self.appearance = appearance ?? WelcomeAppearance()
@@ -120,7 +131,7 @@ public final class WelcomeViewController: UIViewController {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("Use init(pages:appearance:strings:onFinish:).")
+        fatalError("Use init(pages:appearance:strings:animatesEntrance:onFinish:).")
     }
 
     // MARK: - View Lifecycle
@@ -458,18 +469,21 @@ public final class WelcomeViewController: UIViewController {
 
     // MARK: - Page Content Lifecycle
 
-    /// Activates only the settled, visible page and consumes its one-time welcome animation.
+    /// Activates only the settled, visible page and grants the first page its one-time entrance animation.
     private func activateCurrentContent() {
         guard isVisible, !isTransitioning, !isNavigationBarTransitioning, !state.isFinished,
               let cell = collectionView.cellForItem(at: IndexPath(item: state.index, section: 0)) as? WelcomeHostingCell,
               let content = cell.pageContent else { return }
-        guard activeContent !== content else { return }
 
-        // Cell reuse must never reset selections or activate two media views at once.
-        deactivateContent()
-        activeContent = content
-        content.updateSelections(state.selections[currentPageID] ?? [:])
-        content.activate(animateWelcome: state.consumeWelcomeAnimation())
+        // Only one page may be active at a time. A reloaded cell hosts the same content view
+        // again, which a cell leaving the viewport may already have deactivated.
+        if activeContent !== content {
+            deactivateContent()
+            activeContent = content
+        }
+        guard !content.isActive else { return }
+
+        content.activate(animatingEntrance: state.consumeEntranceAnimation())
     }
 
     /// Stops the active page's media and any unfinished entrance animation.
@@ -535,16 +549,10 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
         state.pages.count
     }
 
-    /// Creates page content using the flow's pending answers, rather than resetting to its initial choices.
+    /// Displays the page's long-lived content view, so cell reuse never rebuilds media or option rows.
     public func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "page", for: indexPath) as! WelcomeHostingCell
-        let page = state.pages[indexPath.item]
-
-        // Keep answers in the flow state so they survive cell reuse and backward navigation.
-        cell.host(WelcomePageContentView(page: page, appearance: appearance,
-                                        selections: state.selections[page.id] ?? [:]) { [weak self] optionID, selected in
-            self?.state.setSelection(selected, pageID: page.id, optionID: optionID)
-        })
+        cell.host(contentViews[indexPath.item])
         return cell
     }
 
@@ -561,7 +569,14 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
     /// Stops media in a cell that has left the viewport, including during a swipe.
     public func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell,
                                forItemAt indexPath: IndexPath) {
-        (cell as? WelcomeHostingCell)?.pageContent?.deactivate()
+        guard let content = (cell as? WelcomeHostingCell)?.pageContent else { return }
+
+        // Clear the active reference too, so a reloaded cell can reactivate the same content view.
+        if content === activeContent {
+            deactivateContent()
+        } else {
+            content.deactivate()
+        }
     }
 
     // MARK: - Scroll View Delegate
