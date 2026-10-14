@@ -22,9 +22,15 @@
 
 import UIKit
 
+/// Receives the outcome of a welcome flow. The host handles dismissal and persistence.
 @MainActor
 public protocol WelcomeViewControllerDelegate: AnyObject {
-    
+
+    /// Called once when the user completes or skips the flow.
+    /// - Parameters:
+    ///   - controller: The controller whose flow has finished.
+    ///   - outcome: The user's answers when completed, or `.skipped`.
+    func welcomeViewController(_ controller: WelcomeViewController, didFinishWith outcome: WelcomeOutcome)
 }
 
 /// Presents configured pages and returns a single outcome. The host owns dismissal
@@ -39,6 +45,9 @@ public final class WelcomeViewController: UIViewController {
         state.pages[state.index].id
     }
 
+    /// Notified once when the user completes or skips the flow. The host handles dismissal.
+    public weak var delegate: WelcomeViewControllerDelegate?
+
     // MARK: - Private Properties
 
     /// The page definitions, current position, and pending answers for this flow.
@@ -49,9 +58,6 @@ public final class WelcomeViewController: UIViewController {
 
     /// The host's localized navigation and completion button titles.
     private let strings: WelcomeStrings
-
-    /// Called once when the user completes or skips the flow. The host handles dismissal.
-    private let onFinish: (WelcomeOutcome) -> Void
 
     /// A horizontal layout that follows the interface's reading direction.
     private let layout = WelcomePagingLayout()
@@ -111,13 +117,13 @@ public final class WelcomeViewController: UIViewController {
     ///   - strings: The navigation button titles. Defaults to WelcomeKit's bundled localized copy.
     ///   - animatesEntrance: Whether the first page fades in from a blurred snapshot the first time
     ///     it settles. Defaults to `true`. Reduce Motion disables the animation regardless.
-    ///   - onFinish: Called on the main actor once the user completes or skips the flow.
-    ///     The host is responsible for dismissal, persistence, and any work requested by the answers.
+    ///
+    /// Set `delegate` to receive the outcome. The host is responsible for dismissal,
+    /// persistence, and any work requested by the answers.
     public init(pages: [WelcomePage],
                 appearance: WelcomeAppearance? = nil,
                 strings: WelcomeStrings = WelcomeStrings(),
-                animatesEntrance: Bool = true,
-                onFinish: @escaping (WelcomeOutcome) -> Void) {
+                animatesEntrance: Bool = true) {
 
         // Validate page identity and capture each option's initial value before creating the UI.
         state = WelcomeFlowState(pages: pages, animatesEntrance: animatesEntrance)
@@ -125,7 +131,6 @@ public final class WelcomeViewController: UIViewController {
         // Set up the UI state
         self.appearance = appearance ?? WelcomeAppearance()
         self.strings = strings
-        self.onFinish = onFinish
 
         // Default override
         super.init(nibName: nil, bundle: nil)
@@ -136,7 +141,7 @@ public final class WelcomeViewController: UIViewController {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("Use init(pages:appearance:strings:animatesEntrance:onFinish:).")
+        fatalError("Use init(pages:appearance:strings:animatesEntrance:).")
     }
 
     // MARK: - View Lifecycle
@@ -507,7 +512,7 @@ public final class WelcomeViewController: UIViewController {
 
         // Freeze pending content even if the host keeps this controller visible.
         collectionView.isUserInteractionEnabled = false
-        onFinish(outcome)
+        delegate?.welcomeViewController(self, didFinishWith: outcome)
     }
 }
 

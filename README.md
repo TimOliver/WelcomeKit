@@ -45,18 +45,27 @@ let pages = [
     ])
 ]
 
-let controller = WelcomeViewController(pages: pages) { [weak self] outcome in
-    switch outcome {
-    case .completed(let answers):
-        if answers["preferences", "samples"] == true {
-            self?.queueSampleContent() // Your app's work.
-        }
-    case .skipped:
-        break // Preserve existing app settings.
-    }
-    self?.dismiss(animated: true) // Or replace your root/embedded controller.
-}
+let controller = WelcomeViewController(pages: pages)
+controller.delegate = self
 present(controller, animated: true)
+```
+
+Conform to `WelcomeViewControllerDelegate` to receive the outcome. The `delegate` property is weak, so keep the delegate alive for the life of the flow:
+
+```swift
+extension HomeViewController: WelcomeViewControllerDelegate {
+    func welcomeViewController(_ controller: WelcomeViewController, didFinishWith outcome: WelcomeOutcome) {
+        switch outcome {
+        case .completed(let answers):
+            if answers["preferences", "samples"] == true {
+                queueSampleContent() // Your app's work.
+            }
+        case .skipped:
+            break // Preserve existing app settings.
+        }
+        dismiss(animated: true) // Or replace your root/embedded controller.
+    }
+}
 ```
 
 Page IDs must be unique; option IDs must be unique within their page. An invalid configuration is a programmer error: the controller stops execution with a message naming the problem rather than throwing. Options may appear on any page, may start checked or unchecked, and never require a choice to continue. Returned answers include every configured option, including `false` values.
@@ -101,9 +110,8 @@ let strings = WelcomeStrings(
     getStarted: NSLocalizedString("Start Exploring", comment: "Finish onboarding and begin using the app")
 )
 
-let controller = try WelcomeViewController(pages: pages, strings: strings) { outcome in
-    // Handle the outcome in your app.
-}
+let controller = WelcomeViewController(pages: pages, strings: strings)
+controller.delegate = self
 ```
 
 The translations live in `Sources/Resources/<language>.lproj/WelcomeKit.strings`. Swift Package Manager loads them through `Bundle.module`; CocoaPods embeds `WelcomeKitResources.bundle` for static and framework integrations. Both use the same files and require no additional resource setup in the consuming target.

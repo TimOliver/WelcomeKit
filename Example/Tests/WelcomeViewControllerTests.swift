@@ -8,7 +8,7 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     @MainActor
     func testRenderedAnswersSurviveNavigationAndCellReloadingAcrossOptionPages() throws {
-        var outcomes: [WelcomeOutcome] = []
+        let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(pages: [
             optionsPage("preferences", choices: [
                 WelcomeOption(id: "sync", title: "Sync", initiallySelected: true),
@@ -17,7 +17,8 @@ final class WelcomeViewControllerTests: XCTestCase {
             informationPage("information"),
             optionsPage("privacy", choices: [WelcomeOption(id: "analytics", title: "Analytics")]),
             informationPage("finish")
-        ]) { outcomes.append($0) }
+        ])
+        controller.delegate = recorder
         let host = ViewHost(controller)
         defer { host.close() }
         let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
@@ -35,7 +36,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertTrue(samples.accessibilityActivate())
         XCTAssertTrue(samples.isSelected)
         XCTAssertTrue(samples.accessibilityTraits.contains(.selected))
-        XCTAssertTrue(outcomes.isEmpty)
+        XCTAssertTrue(recorder.outcomes.isEmpty)
 
         try tap("welcome.primary", in: controller)
         XCTAssertEqual(controller.currentPageID, "information")
@@ -79,10 +80,10 @@ final class WelcomeViewControllerTests: XCTestCase {
         try tap("welcome.primary", in: controller)
         try tap("welcome.primary", in: controller)
         try tap("welcome.primary", in: controller)
-        XCTAssertTrue(outcomes.isEmpty)
+        XCTAssertTrue(recorder.outcomes.isEmpty)
         try tap("welcome.primary", in: controller)
 
-        XCTAssertEqual(outcomes, [.completed(WelcomeAnswers(values: [
+        XCTAssertEqual(recorder.outcomes, [.completed(WelcomeAnswers(values: [
             "preferences": ["sync": false, "samples": false],
             "privacy": ["analytics": true]
         ]))])
@@ -97,16 +98,17 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertFalse(try requestNativeBack(in: controller))
         XCTAssertEqual(controller.currentPageID, "finish")
         XCTAssertEqual(navigationBar.items?.count, 4)
-        XCTAssertEqual(outcomes.count, 1)
+        XCTAssertEqual(recorder.outcomes.count, 1)
     }
 
     @MainActor
     func testSkipDiscardsPendingEditsAndReportsOneOutcome() throws {
-        var outcomes: [WelcomeOutcome] = []
+        let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(pages: [
             optionsPage("privacy", choices: [WelcomeOption(id: "analytics", title: "Analytics")]),
             informationPage("finish")
-        ]) { outcomes.append($0) }
+        ])
+        controller.delegate = recorder
         let host = ViewHost(controller)
         defer { host.close() }
         let option: UIControl = try find("welcome.option.privacy.analytics", in: controller.view)
@@ -115,25 +117,26 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         option.sendActions(for: .touchUpInside)
         XCTAssertTrue(option.isSelected)
-        XCTAssertTrue(outcomes.isEmpty)
+        XCTAssertTrue(recorder.outcomes.isEmpty)
         try tap("welcome.skip", in: controller)
-        XCTAssertEqual(outcomes, [.skipped])
+        XCTAssertEqual(recorder.outcomes, [.skipped])
         XCTAssertTrue(controller.parent === host.container)
         XCTAssertFalse(skip.isEnabled)
 
         try tap("welcome.primary", in: controller)
         try tap("welcome.skip", in: controller)
         XCTAssertEqual(controller.currentPageID, "privacy")
-        XCTAssertEqual(outcomes, [.skipped])
+        XCTAssertEqual(recorder.outcomes, [.skipped])
     }
 
     @MainActor
     func testSinglePageUsesHostStringsAndLeavesModalDismissalToTheHost() async throws {
-        var outcomes: [WelcomeOutcome] = []
+        let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(
             pages: [informationPage("only")],
             strings: WelcomeStrings(back: "Previous", skip: "Later", continue: "Next", getStarted: "Start Exploring")
-        ) { outcomes.append($0) }
+        )
+        controller.delegate = recorder
         let host = try ModalHost()
         defer { host.close() }
         await host.present(controller)
@@ -154,7 +157,7 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         primary.sendActions(for: .touchUpInside)
 
-        XCTAssertEqual(outcomes, [.completed(WelcomeAnswers(values: [:]))])
+        XCTAssertEqual(recorder.outcomes, [.completed(WelcomeAnswers(values: [:]))])
         XCTAssertTrue(host.presenter.presentedViewController === controller)
         XCTAssertFalse(controller.isBeingDismissed)
         XCTAssertFalse(primary.isEnabled)
@@ -170,7 +173,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let controller = WelcomeViewController(pages: [
             optionsPage("first", choices: [WelcomeOption(id: "samples", title: "Samples", initiallySelected: true)]),
             optionsPage("second", choices: [WelcomeOption(id: "sync", title: "Sync", initiallySelected: true)])
-        ]) { _ in }
+        ])
 
         // Loading before presentation must not turn UIKit's fallback tint into a permanent override.
         XCTAssertNil(WelcomeAppearance().tintColor)
@@ -209,7 +212,7 @@ final class WelcomeViewControllerTests: XCTestCase {
                 WelcomeOption(id: "samples", title: "Samples", initiallySelected: true)
             ])],
             appearance: appearance
-        ) { _ in }
+        )
         controller.loadViewIfNeeded()
         let host = ViewHost(controller, tintColor: .purple)
         defer { host.close() }
@@ -234,7 +237,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         }
         let controller = WelcomeViewController(pages: [
             optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Samples", initiallySelected: true)])
-        ]) { _ in }
+        ])
         let host = ViewHost(controller, tintColor: tint)
         defer { host.close() }
 
@@ -268,7 +271,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let controller = WelcomeViewController(pages: [
             informationPage("first", media: media("first")),
             informationPage("second", media: media("second"))
-        ]) { _ in }
+        ])
         XCTAssertEqual(createdMedia, 0)
         let host = ViewHost(controller)
         defer { host.close() }
@@ -315,7 +318,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         }
         let controller = WelcomeViewController(pages: [
             informationPage("first", media: media), informationPage("second", media: media)
-        ]) { _ in }
+        ])
         XCTAssertEqual(createdMedia, 0)
         let host = ViewHost(controller)
         defer { host.close() }
@@ -341,7 +344,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         }
         let controller = WelcomeViewController(pages: [
             informationPage("first", media: media), informationPage("second")
-        ]) { _ in }
+        ])
         let host = ViewHost(controller)
         defer { host.close() }
         let collection: UICollectionView = try find("welcome.pages", in: controller.view)
@@ -369,7 +372,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         }
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
-        ]) { _ in }
+        ])
         let host = try ModalHost()
         defer { host.close() }
         await host.present(controller)
@@ -427,7 +430,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         }
         let controller = WelcomeViewController(pages: [
             informationPage("first", media: media), informationPage("second"), informationPage("third")
-        ]) { _ in }
+        ])
         let host = ViewHost(controller)
         defer {
             disappear(controller)
@@ -473,7 +476,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     func testInterruptedUserDragSnapsToTheNearestPageBeforeReappearing() throws {
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second")
-        ]) { _ in }
+        ])
         let host = ViewHost(controller)
         defer { host.close() }
         let collection: UICollectionView = try find("welcome.pages", in: controller.view)
@@ -610,7 +613,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     func testViewportResizeKeepsTheSelectedPageAndControlsInsideTheSafeArea() throws {
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
-        ]) { _ in }
+        ])
         let host = ViewHost(controller)
         defer { host.close() }
         try tap("welcome.primary", in: controller)
@@ -655,7 +658,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let controller = WelcomeViewController(
             pages: [informationPage("first"), informationPage("second"), informationPage("third")],
             strings: strings
-        ) { _ in }
+        )
         let host = ViewHost(controller, size: CGSize(width: 320, height: 568))
         defer { host.close() }
         try tap("welcome.primary", in: controller)
@@ -733,7 +736,7 @@ final class WelcomeViewControllerTests: XCTestCase {
             informationPage("first"),
             optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Sample content")]),
             informationPage("third")
-        ]) { _ in }
+        ])
         // Page content views outlive their cells, so trait changes reach later pages through the
         // window hierarchy, as in the app, rather than through views created inside the override.
         let host = ViewHost(controller, attachesToWindow: true)
@@ -934,6 +937,19 @@ final class WelcomeViewControllerTests: XCTestCase {
         // Width-dependent media heights are updated during the first layout pass.
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
+    }
+}
+
+// MARK: - Delegate Fixtures
+
+/// Records every outcome reported to the delegate, standing in for a host.
+@MainActor
+private final class OutcomeRecorder: WelcomeViewControllerDelegate {
+
+    private(set) var outcomes: [WelcomeOutcome] = []
+
+    func welcomeViewController(_ controller: WelcomeViewController, didFinishWith outcome: WelcomeOutcome) {
+        outcomes.append(outcome)
     }
 }
 

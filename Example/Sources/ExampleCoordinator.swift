@@ -28,12 +28,12 @@ final class ExampleCoordinator {
 
     /// Creates fresh pages and unchecked choices on launch or when the user starts over.
     func start() {
-        window.rootViewController = WelcomeViewController(
+        let welcomeViewController = WelcomeViewController(
             pages: ExampleWelcome.pages(),
             appearance: ExampleWelcome.appearance()
-        ) { [weak self] outcome in
-            self?.showResult(outcome)
-        }
+        )
+        welcomeViewController.delegate = self
+        window.rootViewController = welcomeViewController
     }
 
     /// Shows exactly what the latest flow returned beneath a standard large navigation title.
@@ -44,5 +44,15 @@ final class ExampleCoordinator {
         let navigationController = UINavigationController(rootViewController: result)
         navigationController.navigationBar.prefersLargeTitles = true
         window.rootViewController = navigationController
+    }
+}
+
+// MARK: - Welcome View Controller Delegate
+
+extension ExampleCoordinator: WelcomeViewControllerDelegate {
+
+    /// Replaces the finished welcome flow with its result.
+    func welcomeViewController(_ controller: WelcomeViewController, didFinishWith outcome: WelcomeOutcome) {
+        showResult(outcome)
     }
 }
