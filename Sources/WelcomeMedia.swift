@@ -20,71 +20,100 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+
 import UIKit
 
-/// Creates and sizes a custom media view displayed above a page's text.
-/// Each content view receives a fresh media view. All callbacks run on the main actor.
+/// A view displayed above a page's text. Conforming views measure themselves for the
+/// available width and can respond when their page becomes active or inactive.
+/// WelcomeKit assigns the view's frame; the view lays out its own children in `layoutSubviews()`.
+@MainActor
+public protocol WelcomeMediaView: UIView {
+
+    /// Returns the view's height for the supplied width, in points.
+    /// Called during page layout, including when the available width or Dynamic Type size changes.
+    /// Text-bearing media should measure its layout at the supplied width instead of scaling down its text.
+    /// The default implementation returns the height of `sizeThatFits(_:)` for the supplied width.
+    func preferredHeight(forWidth width: CGFloat) -> CGFloat
+
+    /// Called after the view's page settles while the controller is visible.
+    /// Use this to start playback or animations. The default implementation does nothing.
+    func didBecomeActive()
+
+    /// Called when the active page starts transitioning, the controller disappears, or the flow finishes.
+    /// Use this to stop playback or animations. The default implementation does nothing.
+    func didResignActive()
+}
+
+public extension WelcomeMediaView {
+
+    /// Measures the view with an unbounded height at the supplied width.
+    func preferredHeight(forWidth width: CGFloat) -> CGFloat {
+        sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    }
+
+    func didBecomeActive() {}
+
+    func didResignActive() {}
+}
+
+/// Creates the media view displayed above a page's text.
+/// The factory runs once per page for each presentation of the flow.
 @MainActor
 public struct WelcomeMedia {
 
     // MARK: - Internal Properties
 
-    /// Creates the media view when its containing page content view is built.
-    let makeView: () -> UIView
-
-    /// Measures the media view's height for the available width, in points.
-    let preferredHeight: (UIView, CGFloat) -> CGFloat
-
-    /// Starts media activity when the containing page has settled and the controller is visible.
-    let didBecomeActive: (UIView) -> Void
-
-    /// Stops media activity when the page becomes inactive or the flow finishes.
-    let didResignActive: (UIView) -> Void
+    /// Creates the page's media view.
+    let makeView: () -> any WelcomeMediaView
 
     // MARK: - Creation
 
-    /// Creates a media configuration with host-defined sizing and lifecycle callbacks.
-    /// Text-bearing media should measure its layout at the supplied width instead of scaling down its text.
-    /// For a view that implements `sizeThatFits(_:)`, return that method's height for the supplied width.
-    /// WelcomeKit assigns the resulting frame; the media view lays out its own children in `layoutSubviews()`.
-    /// - Parameters:
-    ///   - makeView: Returns a new, configured view each time the page content is built.
-    ///   - preferredHeight: Receives the created view and its available width, and returns its height in points.
-    ///     Called during page layout, including when the available width or Dynamic Type size changes.
-    ///   - didBecomeActive: Called after the page settles while the controller is visible.
-    ///     Use this to start playback or animations. Defaults to doing nothing.
-    ///   - didResignActive: Called when the active page starts transitioning, the controller disappears,
-    ///     or the flow finishes. Use this to stop playback or animations. Defaults to doing nothing.
-    public init(
-        makeView: @escaping () -> UIView,
-        preferredHeight: @escaping (UIView, CGFloat) -> CGFloat,
-        didBecomeActive: @escaping (UIView) -> Void = { _ in },
-        didResignActive: @escaping (UIView) -> Void = { _ in }
-    ) {
+    /// Creates a media configuration from a view factory.
+    /// - Parameter makeView: Returns the configured media view. Called once for each presentation of the page.
+    public init(_ makeView: @escaping () -> any WelcomeMediaView) {
         self.makeView = makeView
-        self.preferredHeight = preferredHeight
-        self.didBecomeActive = didBecomeActive
-        self.didResignActive = didResignActive
     }
 
     // MARK: - Image Media
 
-    /// Creates an aspect-fit image view sized to the image's natural aspect ratio.
+    /// Creates an aspect-fit image view whose height follows the image's natural aspect ratio.
     /// - Parameters:
     ///   - image: The image to display above the page's text.
     ///   - accessibilityLabel: The image's spoken description. Defaults to `nil`, treating the image as decorative.
-    /// - Returns: A media configuration that creates and sizes a new image view for each content view.
+    /// - Returns: A media configuration that creates and sizes an image view for the page.
     public static func image(_ image: UIImage, accessibilityLabel: String? = nil) -> WelcomeMedia {
-        WelcomeMedia(makeView: {
-            let view = UIImageView(image: image)
-            view.contentMode = .scaleAspectFit
-            view.isAccessibilityElement = accessibilityLabel != nil
-            view.accessibilityLabel = accessibilityLabel
-            return view
-        }, preferredHeight: { _, width in
-            // Preserve the original aspect ratio without dividing by an invalid image width.
-            guard image.size.width > 0 else { return 0 }
-            return width * image.size.height / image.size.width
-        })
+        WelcomeMedia { WelcomeImageView(image: image, accessibilityLabel: accessibilityLabel) }
+    }
+}
+
+/// An aspect-fit image view sized to its image's aspect ratio at the available width.
+@MainActor
+internal final class WelcomeImageView: UIImageView, WelcomeMediaView {
+
+    // MARK: - View Creation
+
+    /// Creates an image view that is accessible only when it has a description.
+    /// - Parameters:
+    ///   - image: The image to display.
+    ///   - accessibilityLabel: The spoken description, or `nil` for a decorative image.
+    init(image: UIImage, accessibilityLabel: String?) {
+        super.init(image: image)
+
+        contentMode = .scaleAspectFit
+        isAccessibilityElement = accessibilityLabel != nil
+        self.accessibilityLabel = accessibilityLabel
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("Use init(image:accessibilityLabel:).")
+    }
+
+    // MARK: - Media Sizing
+
+    /// Preserves the image's aspect ratio without dividing by an invalid image width.
+    func preferredHeight(forWidth width: CGFloat) -> CGFloat {
+        guard let image = image, image.size.width > 0 else { return 0 }
+        return width * image.size.height / image.size.width
     }
 }
