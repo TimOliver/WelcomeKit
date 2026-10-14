@@ -20,6 +20,7 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+
 import Foundation
 
 /// A snapshot of every option in the flow, including explicit false values.
@@ -52,44 +53,4 @@ public enum WelcomeOutcome: Equatable {
 
     /// The user skipped the flow before its final page. Uncommitted option values are not returned.
     case skipped
-}
-
-/// An invalid page configuration detected when a welcome controller is created.
-/// Page IDs must be unique across the flow; option IDs must be unique within their own page.
-public enum WelcomeConfigurationError: Error, Equatable, LocalizedError {
-
-    // MARK: - Configuration Errors
-
-    /// The flow contains no pages.
-    case emptyPages
-
-    /// A page has an empty ID.
-    case emptyPageID
-
-    /// More than one page uses the supplied ID.
-    case duplicatePageID(String)
-
-    /// An option on the identified page has an empty ID.
-    case emptyOptionID(pageID: String)
-
-    /// More than one option on the identified page uses the supplied option ID.
-    case duplicateOptionID(pageID: String, optionID: String)
-
-    // MARK: - Error Description
-
-    /// A human-readable explanation of the invalid configuration.
-    public var errorDescription: String? {
-        switch self {
-        case .emptyPages:
-            return "Onboarding needs at least one page."
-        case .emptyPageID:
-            return "Each page needs a nonempty ID."
-        case .duplicatePageID(let id):
-            return "Page IDs must be unique: \(id)."
-        case .emptyOptionID(let pageID):
-            return "Each option on page \(pageID) needs a nonempty ID."
-        case .duplicateOptionID(let pageID, let optionID):
-            return "Option IDs must be unique within page \(pageID): \(optionID)."
-        }
-    }
 }
