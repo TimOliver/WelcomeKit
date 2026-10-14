@@ -116,6 +116,8 @@ internal final class WelcomeOptionRow: UIControl {
 
         // Align the checkbox to the right side of the text
         checkmark.isAccessibilityElement = false
+        checkmark.isOn = isSelected
+        checkmark.onTintColor = tintColor
         checkmark.addTarget(self, action: #selector(toggleSelection(_:)), for: .valueChanged)
         addSubview(checkmark)
 
@@ -170,9 +172,9 @@ internal final class WelcomeOptionRow: UIControl {
         )
     }
 
-    /// Leaves room for two 16-point margins, a 26-point checkbox, and a 14-point gap.
+    /// Leaves room for two 16-point margins, the switch, and a 14-point gap.
     private func labelWidth(forRowWidth width: CGFloat) -> CGFloat {
-        max(0, width - 16 - 26 - 14 - 16)
+        max(0, width - 16 - checkmark.intrinsicContentSize.width - 14 - 16)
     }
 
     /// Measures wrapped text consistently for both the row's height and its label frames.
@@ -187,7 +189,13 @@ internal final class WelcomeOptionRow: UIControl {
         return (titleHeight, detailHeight)
     }
 
-    /// Refreshes Dynamic Type fonts and resolves the selection border for the current traits.
+    /// Colors the switch with the inherited or explicit tint, as UISwitch otherwise uses system green.
+    override func tintColorDidChange() {
+        super.tintColorDidChange()
+        checkmark.onTintColor = tintColor
+    }
+
+    /// Refreshes Dynamic Type fonts for the current traits.
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         guard previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory else {

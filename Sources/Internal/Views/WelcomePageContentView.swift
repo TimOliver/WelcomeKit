@@ -38,7 +38,7 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Content Views
 
-    /// Allows tall content to scroll without moving the controller's navigation controls.
+    /// Allows tall content to scroll beneath the controller's navigation controls without moving them.
     private let scrollView = WelcomePageScrollView()
 
     /// Fills at least the viewport height so shorter content can be vertically centered.
@@ -83,6 +83,16 @@ internal final class WelcomePageContentView: UIView {
     /// The element the controller should focus after settling on this page.
     var headingAccessibilityElement: Any? {
         titleLabel
+    }
+
+    /// The edges of the page covered by the controller's navigation bar, footer, and safe area.
+    /// The page fills its whole cell, but positions and scrolls its content clear of these regions.
+    var contentInsets: UIEdgeInsets = .zero {
+        didSet {
+            guard contentInsets != oldValue else { return }
+            scrollView.verticalScrollIndicatorInsets = contentInsets
+            setNeedsLayout()
+        }
     }
 
     // MARK: - Initialization
@@ -136,14 +146,17 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Layout and Trait Changes
 
-    /// Measures the page from top to bottom, centering content that fits in the viewport.
+    /// Measures the page from top to bottom, centering content that fits between the controller's controls.
     override func layoutSubviews() {
         super.layoutSubviews()
 
         scrollView.frame = bounds
 
+        // Lay out within the region left uncovered by the controller's bar, footer, and safe area.
+        let visibleBounds = bounds.inset(by: contentInsets)
+
         // Keep the same readable width on phones and tablets, with space on both sides.
-        let width = min(max(1, appearance.maximumContentWidth), max(0, bounds.width - 48))
+        let width = min(max(1, appearance.maximumContentWidth), max(0, visibleBounds.width - 48))
         var contentHeight: CGFloat = 0
 
         if let mediaView {
@@ -177,12 +190,14 @@ internal final class WelcomePageContentView: UIView {
             contentHeight += size.height
         }
 
-        // A tall composition scrolls with 24 points of padding above and below it.
-        let containerHeight = max(bounds.height, contentHeight + 48)
+        // A tall composition scrolls with 24 points of padding above and below it, and can always
+        // be scrolled fully clear of the controls that overlap the top and bottom of the page.
+        let verticalInsets = contentInsets.top + contentInsets.bottom
+        let containerHeight = max(bounds.height, contentHeight + 48 + verticalInsets)
         contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)
         let compositionFrame = CGRect(
-            x: (bounds.width - width) / 2,
-            y: (containerHeight - contentHeight) / 2,
+            x: visibleBounds.minX + (visibleBounds.width - width) / 2,
+            y: contentInsets.top + (containerHeight - verticalInsets - contentHeight) / 2,
             width: width,
             height: contentHeight
         )

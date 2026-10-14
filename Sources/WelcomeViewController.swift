@@ -233,7 +233,7 @@ public final class WelcomeViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    /// Positions the fixed controls inside the safe area and gives the remaining height to paging.
+    /// Positions the fixed controls inside the safe area and insets each page's content clear of them.
     private func layoutControls() {
         let safeBounds = view.bounds.inset(by: view.safeAreaInsets)
         let maximumWidth = max(200, appearance.maximumContentWidth)
@@ -257,6 +257,15 @@ public final class WelcomeViewController: UIViewController {
 
         // The collection view fills the whole region so content flows all the other content
         collectionView.frame = view.bounds
+
+        // Each page scrolls beneath the bar and footer, but keeps its content clear of them.
+        let insets = UIEdgeInsets(top: navigationBar.frame.maxY + 8,
+                                  left: safeBounds.minX,
+                                  bottom: max(0, view.bounds.maxY - pageControl.frame.minY + 8),
+                                  right: max(0, view.bounds.maxX - safeBounds.maxX))
+        for content in contentViews {
+            content.contentInsets = insets
+        }
     }
 
     /// Measures the configured title at the button's available text width, including its content padding.
