@@ -22,6 +22,11 @@
 
 import UIKit
 
+@MainActor
+public protocol WelcomeViewControllerDelegate: AnyObject {
+    
+}
+
 /// Presents configured pages and returns a single outcome. The host owns dismissal
 /// and persistence. Create a new controller for each new onboarding flow.
 @MainActor
