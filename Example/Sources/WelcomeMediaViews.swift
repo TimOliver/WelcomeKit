@@ -6,10 +6,11 @@
 //
 
 import UIKit
+import WelcomeKit
 
 /// Centers the example's illustrated app icon in the welcome page's media region.
 @MainActor
-final class AppIconMediaView: UIView {
+final class AppIconMediaView: UIView, WelcomeMediaView {
 
     // MARK: - Private Properties
 
@@ -48,6 +49,11 @@ final class AppIconMediaView: UIView {
         icon.frame = CGRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2,
                             width: side, height: side)
         icon.layer.shadowPath = UIBezierPath(roundedRect: icon.bounds, cornerRadius: side * 0.24).cgPath
+    }
+
+    /// Reserves a region proportional to the page width, capped on wide layouts.
+    func preferredHeight(forWidth width: CGFloat) -> CGFloat {
+        min(width * 0.8, 290)
     }
 }
 
@@ -98,8 +104,9 @@ private final class AppTileView: UIView {
 }
 
 /// Displays a two-by-two grid of illustrative features described by the welcome flow.
+/// Its height comes from `sizeThatFits(_:)`, which WelcomeKit measures by default.
 @MainActor
-final class FeatureGridView: UIView {
+final class FeatureGridView: UIView, WelcomeMediaView {
 
     // MARK: - Private Properties
 
@@ -234,8 +241,9 @@ private final class FeatureCard: UIView {
 }
 
 /// Lists three illustrative sources of content for a project.
+/// Its height comes from `sizeThatFits(_:)`, which WelcomeKit measures by default.
 @MainActor
-final class ContentSourcesView: UIView {
+final class ContentSourcesView: UIView, WelcomeMediaView {
 
     // MARK: - Private Properties
 
@@ -370,7 +378,7 @@ private final class ContentSourceRow: UIView {
 
 /// Arranges three original project cards in a fan for the optional samples page.
 @MainActor
-final class SampleCardsView: UIView {
+final class SampleCardsView: UIView, WelcomeMediaView {
 
     // MARK: - Private Properties
 
@@ -421,6 +429,11 @@ final class SampleCardsView: UIView {
         frontCard.center = CGPoint(x: bounds.midX, y: bounds.midY - height * 0.06)
         left.transform = CGAffineTransform(rotationAngle: -.pi / 15)
         right.transform = CGAffineTransform(rotationAngle: .pi / 15)
+    }
+
+    /// Reserves a region proportional to the page width, capped on wide layouts.
+    func preferredHeight(forWidth width: CGFloat) -> CGFloat {
+        min(width * 0.74, 280)
     }
 }
 

@@ -61,79 +61,51 @@ enum ExampleWelcome {
     /// Page and option identifiers also serve as the host's keys when reading the final answers.
     static func pages() -> [WelcomePage] {
         [
-            // Introduce the app with the welcome template's one-time content reveal.
+            // The first page receives the flow's one-time entrance animation.
             WelcomePage(
                 id: "welcome",
-                template: .welcome(WelcomeContent(
-                    title: "Welcome to WelcomeKit",
-                    body: "A thoughtful first hello for your app. Explore a few features, then make yourself at home.",
-                    media: WelcomeMedia(
-                        makeView: { AppIconMediaView() },
-                        preferredHeight: { _, width in
-                            min(width * 0.8, 290)
-                        }
-                    )
-                ))
+                title: "Welcome to WelcomeKit",
+                body: "A thoughtful first hello for your app. Explore a few features, then make yourself at home.",
+                media: WelcomeMedia { AppIconMediaView() }
             ),
 
             // Introduce features using a media view that measures its own content.
             WelcomePage(
                 id: "features",
-                template: .information(WelcomeContent(
-                    title: "Make room for\nyour ideas",
-                    body: emphasized(
-                        "Gather your thoughts, explore something new, and turn inspiration into your next project. Make it your own, one idea at a time.",
-                        phrase: "Make it your own"
-                    ),
-                    media: fittingMedia { FeatureGridView() }
-                ))
+                title: "Make room for\nyour ideas",
+                body: emphasized(
+                    "Gather your thoughts, explore something new, and turn inspiration into your next project. Make it your own, one idea at a time.",
+                    phrase: "Make it your own"
+                ),
+                media: WelcomeMedia { FeatureGridView() }
             ),
 
             // Show illustrative content sources and lead into the optional starter projects.
             WelcomePage(
                 id: "content",
-                template: .information(WelcomeContent(
-                    title: "Bring everything\ntogether",
-                    body: "Your ideas can start anywhere. Keep useful files, favorite photos, and interesting links close at hand.",
-                    caption: "These sources illustrate an onboarding page. This example doesn’t import your content.",
-                    media: fittingMedia { ContentSourcesView() }
-                ))
+                title: "Bring everything\ntogether",
+                body: "Your ideas can start anywhere. Keep useful files, favorite photos, and interesting links close at hand.",
+                caption: "These sources illustrate an onboarding page. This example doesn’t import your content.",
+                media: WelcomeMedia { ContentSourcesView() }
             ),
 
             // Keep the sample choice pending until the user taps Get Started.
             WelcomePage(
                 id: "samples",
-                template: .options(WelcomeOptions(
-                    content: WelcomeContent(
-                        title: "Start with a\nlittle inspiration",
-                        body: "Explore three starter projects, or begin with a blank slate. The choice is yours.",
-                        caption: "These are local demo projects. No files are downloaded in this example.",
-                        media: WelcomeMedia(
-                            makeView: { SampleCardsView() },
-                            preferredHeight: { _, width in
-                                min(width * 0.74, 280)
-                            }
-                        )
-                    ),
-                    choices: [WelcomeOption(
-                        id: "addSamples",
-                        title: "Add starter projects",
-                        initiallySelected: false
-                    )]
-                ))
+                title: "Start with a\nlittle inspiration",
+                body: "Explore three starter projects, or begin with a blank slate. The choice is yours.",
+                caption: "These are local demo projects. No files are downloaded in this example.",
+                media: WelcomeMedia { SampleCardsView() },
+                options: [WelcomeOption(
+                    id: "addSamples",
+                    title: "Add starter projects",
+                    initiallySelected: false
+                )]
             )
         ]
     }
 
     // MARK: - Content Helpers
-
-    /// Wraps a native view that reports its preferred height for the available width.
-    /// - Parameter makeView: Creates the native view to measure and display.
-    private static func fittingMedia(makeView: @escaping () -> UIView) -> WelcomeMedia {
-        WelcomeMedia(makeView: makeView, preferredHeight: { view, width in
-            view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        })
-    }
 
     /// Highlights a phrase while leaving the remaining text styled by the welcome appearance.
     /// - Parameters:

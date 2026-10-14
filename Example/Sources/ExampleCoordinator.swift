@@ -28,15 +28,11 @@ final class ExampleCoordinator {
 
     /// Creates fresh pages and unchecked choices on launch or when the user starts over.
     func start() {
-        do {
-            window.rootViewController = try WelcomeViewController(
-                pages: ExampleWelcome.pages(),
-                appearance: ExampleWelcome.appearance()
-            ) { [weak self] outcome in
-                self?.showResult(outcome)
-            }
-        } catch {
-            fatalError("The example's static page definitions must be valid: \(error)")
+        window.rootViewController = WelcomeViewController(
+            pages: ExampleWelcome.pages(),
+            appearance: ExampleWelcome.appearance()
+        ) { [weak self] outcome in
+            self?.showResult(outcome)
         }
     }
 

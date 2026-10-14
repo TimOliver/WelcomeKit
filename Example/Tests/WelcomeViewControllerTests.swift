@@ -9,7 +9,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     @MainActor
     func testRenderedAnswersSurviveNavigationAndCellReloadingAcrossOptionPages() throws {
         var outcomes: [WelcomeOutcome] = []
-        let controller = try WelcomeViewController(pages: [
+        let controller = WelcomeViewController(pages: [
             optionsPage("preferences", choices: [
                 WelcomeOption(id: "sync", title: "Sync", initiallySelected: true),
                 WelcomeOption(id: "samples", title: "Samples")
@@ -103,7 +103,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     @MainActor
     func testSkipDiscardsPendingEditsAndReportsOneOutcome() throws {
         var outcomes: [WelcomeOutcome] = []
-        let controller = try WelcomeViewController(pages: [
+        let controller = WelcomeViewController(pages: [
             optionsPage("privacy", choices: [WelcomeOption(id: "analytics", title: "Analytics")]),
             informationPage("finish")
         ]) { outcomes.append($0) }
@@ -130,7 +130,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     @MainActor
     func testSinglePageUsesHostStringsAndLeavesModalDismissalToTheHost() async throws {
         var outcomes: [WelcomeOutcome] = []
-        let controller = try WelcomeViewController(
+        let controller = WelcomeViewController(
             pages: [informationPage("only")],
             strings: WelcomeStrings(back: "Previous", skip: "Later", continue: "Next", getStarted: "Start Exploring")
         ) { outcomes.append($0) }
@@ -167,7 +167,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     func testDefaultTintFollowsTheHostAfterPreloadingAndAcrossPageChanges() throws {
         let firstTint = UIColor(red: 0.55, green: 0.18, blue: 0.75, alpha: 1)
         let nextTint = UIColor(red: 0.16, green: 0.62, blue: 0.35, alpha: 1)
-        let controller = try WelcomeViewController(pages: [
+        let controller = WelcomeViewController(pages: [
             optionsPage("first", choices: [WelcomeOption(id: "samples", title: "Samples", initiallySelected: true)]),
             optionsPage("second", choices: [WelcomeOption(id: "sync", title: "Sync", initiallySelected: true)])
         ]) { _ in }
@@ -204,7 +204,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let hostTint = UIColor(red: 0.2, green: 0.65, blue: 0.55, alpha: 1)
         var appearance = WelcomeAppearance()
         appearance.tintColor = overrideTint
-        let controller = try WelcomeViewController(
+        let controller = WelcomeViewController(
             pages: [optionsPage("choices", choices: [
                 WelcomeOption(id: "samples", title: "Samples", initiallySelected: true)
             ])],
@@ -232,7 +232,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let tint = UIColor { traits in
             traits.userInterfaceStyle == .dark ? darkTint : lightTint
         }
-        let controller = try WelcomeViewController(pages: [
+        let controller = WelcomeViewController(pages: [
             optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Samples", initiallySelected: true)])
         ]) { _ in }
         let host = ViewHost(controller, tintColor: tint)
@@ -257,16 +257,15 @@ final class WelcomeViewControllerTests: XCTestCase {
         var events: [String] = []
         var createdMedia = 0
         @MainActor func media(_ id: String) -> WelcomeMedia {
-            WelcomeMedia(makeView: {
+            WelcomeMedia {
                 createdMedia += 1
-                return UIView()
-            }, preferredHeight: { _, _ in 120 }, didBecomeActive: { _ in
-                events.append("active:\(id)")
-            }, didResignActive: { _ in
-                events.append("inactive:\(id)")
-            })
+                let view = LifecycleMediaView()
+                view.onActive = { events.append("active:\(id)") }
+                view.onInactive = { events.append("inactive:\(id)") }
+                return view
+            }
         }
-        let controller = try WelcomeViewController(pages: [
+        let controller = WelcomeViewController(pages: [
             informationPage("first", media: media("first")),
             informationPage("second", media: media("second"))
         ]) { _ in }
@@ -308,11 +307,67 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testMediaIsCreatedOncePerPageForTheLifeOfTheFlow() throws {
+        var createdMedia = 0
+        let media = WelcomeMedia {
+            createdMedia += 1
+            return LifecycleMediaView()
+        }
+        let controller = WelcomeViewController(pages: [
+            informationPage("first", media: media), informationPage("second", media: media)
+        ]) { _ in }
+        XCTAssertEqual(createdMedia, 0)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        XCTAssertEqual(createdMedia, 2)
+
+        // Reloading cells, paging away, and paging back must all reuse the same views.
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        collection.reloadData()
+        layout(controller)
+        try tap("welcome.primary", in: controller)
+        try tap("welcome.back", in: controller)
+        XCTAssertEqual(controller.currentPageID, "first")
+        XCTAssertEqual(createdMedia, 2)
+    }
+
+    @MainActor
+    func testMediaReactivatesWhenAReloadedCellHostsTheSameContentAgain() throws {
+        var mediaViews: [LifecycleMediaView] = []
+        let media = WelcomeMedia {
+            let view = LifecycleMediaView()
+            mediaViews.append(view)
+            return view
+        }
+        let controller = WelcomeViewController(pages: [
+            informationPage("first", media: media), informationPage("second")
+        ]) { _ in }
+        let host = ViewHost(controller)
+        defer { host.close() }
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        appear(controller)
+        let mediaView = try XCTUnwrap(mediaViews.first)
+        XCTAssertTrue(mediaView.isActive)
+
+        // UIKit reports the outgoing cell before a reload rebuilds the visible cells.
+        let indexPath = IndexPath(item: 0, section: 0)
+        let cell = try XCTUnwrap(collection.cellForItem(at: indexPath))
+        controller.collectionView(collection, didEndDisplaying: cell, forItemAt: indexPath)
+        XCTAssertFalse(mediaView.isActive)
+        collection.reloadData()
+        layout(controller)
+        controller.scrollViewDidEndDecelerating(collection)
+
+        XCTAssertTrue(mediaView.isActive)
+        XCTAssertEqual(mediaViews.count, 1)
+    }
+
+    @MainActor
     func testInterruptedAnimatedNavigationKeepsItsTargetOnSameSizeReappearance() async throws {
         guard !UIAccessibility.isReduceMotionEnabled else {
             throw XCTSkip("Animated navigation is disabled by the system Reduce Motion setting.")
         }
-        let controller = try WelcomeViewController(pages: [
+        let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
         ]) { _ in }
         let host = try ModalHost()
@@ -364,9 +419,13 @@ final class WelcomeViewControllerTests: XCTestCase {
     @MainActor
     func testNativeBackCompletesAfterAViewportResizeResolvesItsTarget() throws {
         var firstPageActivations = 0
-        let media = WelcomeMedia(makeView: { UIView() }, preferredHeight: { _, _ in 80 },
-                                 didBecomeActive: { _ in firstPageActivations += 1 })
-        let controller = try WelcomeViewController(pages: [
+        let media = WelcomeMedia {
+            let view = LifecycleMediaView()
+            view.height = { _ in 80 }
+            view.onActive = { firstPageActivations += 1 }
+            return view
+        }
+        let controller = WelcomeViewController(pages: [
             informationPage("first", media: media), informationPage("second"), informationPage("third")
         ]) { _ in }
         let host = ViewHost(controller)
@@ -412,7 +471,7 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     @MainActor
     func testInterruptedUserDragSnapsToTheNearestPageBeforeReappearing() throws {
-        let controller = try WelcomeViewController(pages: [
+        let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second")
         ]) { _ in }
         let host = ViewHost(controller)
@@ -448,74 +507,82 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     @MainActor
     func testMediaSizingUsesAvailableWidthAndUpdatesWhenTheViewportChanges() throws {
-        var measuredWidths: [CGFloat] = []
-        let mediaView = UIView()
-        let media = WelcomeMedia(makeView: { mediaView }, preferredHeight: { _, width in
-            measuredWidths.append(width)
-            return width / 2
-        })
-        let content = WelcomePageContentView(page: informationPage("media", media: media),
-                                             appearance: WelcomeAppearance(), selections: [:]) { _, _ in }
+        let mediaView = LifecycleMediaView()
+        mediaView.height = { $0 / 2 }
+        let content = WelcomePageContentView(page: informationPage("media", media: WelcomeMedia { mediaView }),
+                                             appearance: WelcomeAppearance()) { _, _ in }
         let contentController = UIViewController()
         contentController.view = content
         let host = ViewHost(contentController, size: CGSize(width: 320, height: 240))
         defer { host.close() }
         layout(contentController)
-        let firstWidth = try XCTUnwrap(measuredWidths.last)
+        let firstWidth = try XCTUnwrap(mediaView.measuredWidths.last)
         XCTAssertEqual(firstWidth, 272, accuracy: 0.5)
         XCTAssertEqual(mediaView.bounds.height, firstWidth / 2, accuracy: 0.5)
 
         content.frame.size.width = 500
         layout(contentController)
 
-        let nextWidth = try XCTUnwrap(measuredWidths.last)
+        let nextWidth = try XCTUnwrap(mediaView.measuredWidths.last)
         XCTAssertEqual(nextWidth, 452, accuracy: 0.5)
         XCTAssertEqual(mediaView.bounds.height, nextWidth / 2, accuracy: 0.5)
 
         content.frame.size.width = 1024
         layout(contentController)
-        XCTAssertEqual(try XCTUnwrap(measuredWidths.last), 560, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(mediaView.measuredWidths.last), 560, accuracy: 0.5)
         XCTAssertEqual(mediaView.bounds.height, 280, accuracy: 0.5)
     }
 
     @MainActor
-    func testCustomMediaCanMeasureItsOwnSubviewsWithoutInheritingThePlaceholderHeight() throws {
+    func testMediaWithoutAHeightOverrideIsMeasuredBySizeThatFits() throws {
         let mediaView = FittingMediaView()
         let expectedHeight = mediaView.sizeThatFits(CGSize(width: 272, height: CGFloat.greatestFiniteMagnitude)).height
         XCTAssertGreaterThan(expectedHeight, 32)
         XCTAssertLessThan(expectedHeight, 200)
-        var measuredHeights: [CGFloat] = []
-        let media = WelcomeMedia(makeView: { mediaView }, preferredHeight: { view, width in
-            let height = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-            measuredHeights.append(height)
-            return height
-        })
-        let content = WelcomePageContentView(page: informationPage("fitting-media", media: media),
-                                             appearance: WelcomeAppearance(), selections: [:]) { _, _ in }
+        let content = WelcomePageContentView(page: informationPage("fitting-media", media: WelcomeMedia { mediaView }),
+                                             appearance: WelcomeAppearance()) { _, _ in }
         let contentController = UIViewController()
         contentController.view = content
         let host = ViewHost(contentController, size: CGSize(width: 320, height: 400))
         defer { host.close() }
         layout(contentController)
 
-        XCTAssertEqual(try XCTUnwrap(measuredHeights.last), expectedHeight, accuracy: 0.5)
         XCTAssertEqual(mediaView.bounds.height, expectedHeight, accuracy: 0.5)
         XCTAssertTrue(mediaView.bounds.contains(mediaView.label.frame))
     }
 
     @MainActor
+    func testImageMediaIsSizedToTheImageAspectRatio() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 50)).image { _ in }
+        let mediaView = WelcomeMedia.image(image, accessibilityLabel: "Banner").makeView()
+
+        XCTAssertEqual(mediaView.preferredHeight(forWidth: 300), 75, accuracy: 0.5)
+        XCTAssertTrue(mediaView.isAccessibilityElement)
+        XCTAssertEqual(mediaView.accessibilityLabel, "Banner")
+    }
+
+    @MainActor
+    func testImageMediaWithoutADescriptionIsDecorative() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { _ in }
+        let mediaView = WelcomeMedia.image(image).makeView()
+
+        XCTAssertFalse(mediaView.isAccessibilityElement)
+    }
+
+    @MainActor
     func testLargeDynamicTypeContentScrollsInAShortViewportWithoutShrinkingText() throws {
-        let page = WelcomePage(id: "large-text", template: .options(WelcomeOptions(
-            content: WelcomeContent(title: "Choose how to personalize your experience",
-                                    body: "These options can be changed later. Your preferences stay under your control."),
-            choices: [
+        let page = WelcomePage(
+            id: "large-text",
+            title: "Choose how to personalize your experience",
+            body: "These options can be changed later. Your preferences stay under your control.",
+            options: [
                 WelcomeOption(id: "sync", title: "Keep my preferences synchronized",
                               detail: "Make my preferences available on all of my devices."),
                 WelcomeOption(id: "analytics", title: "Share anonymous usage information",
                               detail: "Help improve the app with optional reports.")
             ]
-        )))
-        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance(), selections: [:]) { _, _ in }
+        )
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
         let contentController = UIViewController()
         contentController.view = content
         let host = ViewHost(contentController, size: CGSize(width: 320, height: 240))
@@ -541,7 +608,7 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     @MainActor
     func testViewportResizeKeepsTheSelectedPageAndControlsInsideTheSafeArea() throws {
-        let controller = try WelcomeViewController(pages: [
+        let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
         ]) { _ in }
         let host = ViewHost(controller)
@@ -585,7 +652,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     func testLongNavigationTitlesRemainAccessibleAndPrimaryWrapsAtAccessibilitySizes() throws {
         let strings = WelcomeStrings(back: "Previous page", skip: "Maybe later",
                                      continue: "Continue to the next page", getStarted: "Start exploring the example")
-        let controller = try WelcomeViewController(
+        let controller = WelcomeViewController(
             pages: [informationPage("first"), informationPage("second"), informationPage("third")],
             strings: strings
         ) { _ in }
@@ -662,12 +729,14 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     @MainActor
     func testRightToLeftLayoutPlacesNavigationAndOptionIndicatorsAtTheirLeadingEdges() throws {
-        let controller = try WelcomeViewController(pages: [
+        let controller = WelcomeViewController(pages: [
             informationPage("first"),
             optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Sample content")]),
             informationPage("third")
         ]) { _ in }
-        let host = ViewHost(controller)
+        // Page content views outlive their cells, so trait changes reach later pages through the
+        // window hierarchy, as in the app, rather than through views created inside the override.
+        let host = ViewHost(controller, attachesToWindow: true)
         defer { host.close() }
 
         // Model an RTL interface throughout the hierarchy. A semantic override
@@ -719,12 +788,12 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     @MainActor
     private func informationPage(_ id: String, media: WelcomeMedia? = nil) -> WelcomePage {
-        WelcomePage(id: id, template: .information(WelcomeContent(title: id, media: media)))
+        WelcomePage(id: id, title: id, media: media)
     }
 
     @MainActor
     private func optionsPage(_ id: String, choices: [WelcomeOption]) -> WelcomePage {
-        WelcomePage(id: id, template: .options(WelcomeOptions(content: WelcomeContent(title: id), choices: choices)))
+        WelcomePage(id: id, title: id, options: choices)
     }
 
     // MARK: - View Interaction Helpers
@@ -868,11 +937,37 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 }
 
-// MARK: - Frame-Based Media Fixture
+// MARK: - Media Fixtures
 
-/// Sizes its wrapped label before receiving a frame, as a host-provided media view would.
+/// Records lifecycle calls and measured widths, standing in for a host's custom media view.
 @MainActor
-private final class FittingMediaView: UIView {
+private final class LifecycleMediaView: UIView, WelcomeMediaView {
+
+    var onActive: () -> Void = {}
+    var onInactive: () -> Void = {}
+    var height: (CGFloat) -> CGFloat = { _ in 120 }
+    private(set) var isActive = false
+    private(set) var measuredWidths: [CGFloat] = []
+
+    func preferredHeight(forWidth width: CGFloat) -> CGFloat {
+        measuredWidths.append(width)
+        return height(width)
+    }
+
+    func didBecomeActive() {
+        isActive = true
+        onActive()
+    }
+
+    func didResignActive() {
+        isActive = false
+        onInactive()
+    }
+}
+
+/// Sizes its wrapped label before receiving a frame, relying on WelcomeKit's default measurement.
+@MainActor
+private final class FittingMediaView: UIView, WelcomeMediaView {
 
     let label = UILabel()
 
@@ -980,7 +1075,8 @@ private final class ViewHost {
     let container = UIViewController()
     let controller: UIViewController
 
-    init(_ controller: UIViewController, size: CGSize = CGSize(width: 390, height: 844), tintColor: UIColor? = nil) {
+    init(_ controller: UIViewController, size: CGSize = CGSize(width: 390, height: 844),
+         tintColor: UIColor? = nil, attachesToWindow: Bool = false) {
         self.controller = controller
         window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.tintColor = tintColor
@@ -989,9 +1085,9 @@ private final class ViewHost {
         // Complete containment without showing the window or starting automatic appearance transitions.
         container.loadViewIfNeeded()
         container.view.frame = window.bounds
-        if tintColor != nil && container.view.superview == nil {
-            // A hidden root controller is not always installed automatically. Tint tests
-            // require a real window hierarchy while preserving synchronous page navigation.
+        if (tintColor != nil || attachesToWindow) && container.view.superview == nil {
+            // A hidden root controller is not always installed automatically. Tint and trait
+            // propagation require a real window hierarchy while preserving synchronous page navigation.
             window.addSubview(container.view)
         }
         container.addChild(controller)
