@@ -8,6 +8,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         app.launch()
         waitForPage("welcome")
@@ -82,7 +83,9 @@ final class WelcomeKitExampleUITests: XCTestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
+        // A failure stops the test without running Swift defers, so restore the orientation in a
+        // teardown block. Otherwise every later test would start in landscape.
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
         for page in ["features", "content", "samples"] {
             tapPrimary()
             XCTAssertTrue(app.scrollViews["welcome.content.\(page)"].waitForExistence(timeout: 5))
@@ -169,11 +172,23 @@ final class WelcomeKitExampleUITests: XCTestCase {
     /// Scrolls within the page so the option is reachable at large text sizes and in landscape.
     private func revealSamplesOption() -> XCUIElement {
         let option = app.buttons["welcome.option.samples.addSamples"]
-        let scroll = app.scrollViews["welcome.content.samples"]
-        for _ in 0..<5 where !option.isHittable {
-            scroll.swipeUp()
+        for _ in 0..<8 where !option.isHittable {
+            dragPageContentUp()
         }
         XCTAssertTrue(option.isHittable)
         return option
+    }
+
+    /// Drags within the visible band between the navigation bar and the page dots.
+    /// Pages run edge to edge beneath the footer, so a swipe that begins on the
+    /// primary button would press the button rather than scroll the page.
+    private func dragPageContentUp() {
+        let navigationFrame = app.navigationBars["welcome.navigation"].frame
+        let progressFrame = app.descendants(matching: .any)["welcome.progress"].firstMatch.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let x = progressFrame.midX
+        let start = origin.withOffset(CGVector(dx: x, dy: progressFrame.minY - 12))
+        let end = origin.withOffset(CGVector(dx: x, dy: navigationFrame.maxY + 12))
+        start.press(forDuration: 0.05, thenDragTo: end)
     }
 }

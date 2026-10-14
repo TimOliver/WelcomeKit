@@ -228,7 +228,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func testDynamicHostTintResolvesTheSelectionBorderWhenTheColorAppearanceChanges() throws {
+    func testDynamicHostTintResolvesTheOptionSwitchWhenTheColorAppearanceChanges() throws {
         let lightTint = UIColor(red: 0.65, green: 0.15, blue: 0.35, alpha: 1)
         let darkTint = UIColor(red: 0.95, green: 0.45, blue: 0.65, alpha: 1)
         let tint = UIColor { traits in
@@ -244,12 +244,13 @@ final class WelcomeViewControllerTests: XCTestCase {
         layout(controller)
         try assertAccent(tint, for: "welcome.option.choices.samples", in: controller)
         let option: UIControl = try find("welcome.option.choices.samples", in: controller.view)
-        let lightBorder = option.layer.borderColor
+        let optionSwitch = try XCTUnwrap(descendants(option).compactMap { $0 as? UISwitch }.first)
+        XCTAssertEqual(optionSwitch.onTintColor?.resolvedColor(with: optionSwitch.traitCollection), lightTint)
 
         controller.overrideUserInterfaceStyle = .dark
         layout(controller)
         try assertAccent(tint, for: "welcome.option.choices.samples", in: controller)
-        XCTAssertNotEqual(option.layer.borderColor, lightBorder)
+        XCTAssertEqual(optionSwitch.onTintColor?.resolvedColor(with: optionSwitch.traitCollection), darkTint)
     }
 
     // MARK: - Page Lifecycle & Interrupted Transitions
@@ -636,19 +637,18 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertTrue(safeBounds.contains(navigationFrame))
         XCTAssertGreaterThan(navigationFrame.width, 0)
         XCTAssertGreaterThan(navigationFrame.height, 0)
-        XCTAssertLessThanOrEqual(navigationFrame.maxY, collection.frame.minY)
         let primaryFrame = primary.convert(primary.bounds, to: controller.view)
         XCTAssertTrue(safeBounds.contains(primaryFrame))
         XCTAssertGreaterThanOrEqual(primaryFrame.width, 44)
         XCTAssertGreaterThanOrEqual(primaryFrame.height, 44)
         XCTAssertLessThanOrEqual(primaryFrame.width, WelcomeAppearance().maximumContentWidth)
         XCTAssertEqual(primaryFrame.midX, safeBounds.midX, accuracy: 0.5)
-        XCTAssertTrue(safeBounds.contains(collection.frame))
         XCTAssertEqual(collection.contentOffset.x, collection.bounds.width, accuracy: 0.5)
         let cell = try XCTUnwrap(collection.cellForItem(at: IndexPath(item: 1, section: 0)))
         XCTAssertEqual(cell.bounds.size, collection.bounds.size)
-        let heading: UILabel = try find("welcome.title.second", in: cell)
-        XCTAssertGreaterThan(heading.bounds.height, 0)
+
+        // Pages run edge to edge beneath the controls, with the visible content inset clear of them.
+        try assertPageContentClearsControls("second", in: controller)
     }
 
     @MainActor
@@ -669,13 +669,9 @@ final class WelcomeViewControllerTests: XCTestCase {
         let back = try findBarButton("welcome.back", in: controller)
         let skip = try findBarButton("welcome.skip", in: controller)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
-        let navigationFrame = navigationBar.convert(navigationBar.bounds, to: controller.view)
         let primaryFrame = primary.convert(primary.bounds, to: controller.view)
-        XCTAssertLessThanOrEqual(navigationFrame.maxY, collection.frame.minY)
-        XCTAssertLessThanOrEqual(collection.frame.maxY, primaryFrame.minY)
-        XCTAssertGreaterThan(collection.bounds.height, 0)
         XCTAssertLessThanOrEqual(primaryFrame.maxY, controller.view.bounds.height)
+        try assertPageContentClearsControls("second", in: controller)
 
         // UIKit owns bar-item typography and truncation; the complete supplied
         // titles remain available to accessibility without custom item views.
@@ -731,7 +727,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func testRightToLeftLayoutPlacesNavigationAndOptionIndicatorsAtTheirLeadingEdges() throws {
+    func testRightToLeftLayoutMirrorsNavigationAndOptionRows() throws {
         let controller = WelcomeViewController(pages: [
             informationPage("first"),
             optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Sample content")]),
@@ -761,7 +757,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let navigationItem = try XCTUnwrap(navigationBar.topItem)
         let option: UIControl = try find("welcome.option.choices.samples", in: controller.view)
         let title = try XCTUnwrap(descendants(option).compactMap { $0 as? UILabel }.first { $0.text == "Sample content" })
-        let indicator = try XCTUnwrap(descendants(option).compactMap { $0 as? UIImageView }.first)
+        let optionSwitch = try XCTUnwrap(descendants(option).compactMap { $0 as? UISwitch }.first)
         XCTAssertEqual(controller.view.effectiveUserInterfaceLayoutDirection, .rightToLeft)
         XCTAssertEqual(navigationBar.effectiveUserInterfaceLayoutDirection, .rightToLeft)
         XCTAssertEqual(option.effectiveUserInterfaceLayoutDirection, .rightToLeft)
@@ -776,8 +772,9 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertNil(back.image)
         XCTAssertNil(navigationItem.rightBarButtonItem?.customView)
 
-        XCTAssertGreaterThan(indicator.convert(indicator.bounds, to: option).minX,
-                             title.convert(title.bounds, to: option).maxX)
+        // The switch trails the title, so it sits on the left in RTL without overlapping the text.
+        XCTAssertLessThanOrEqual(optionSwitch.convert(optionSwitch.bounds, to: option).maxX,
+                                 title.convert(title.bounds, to: option).minX)
         XCTAssertTrue(option.bounds.contains(title.convert(title.bounds, to: option)))
         XCTAssertEqual(controller.currentPageID, "choices")
 
@@ -785,6 +782,49 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.currentPageID, "first")
         XCTAssertEqual(navigationBar.items?.count, 1)
         XCTAssertNil(navigationBar.backItem)
+    }
+
+    @MainActor
+    func testTallPageScrollsItsLastOptionClearOfTheFooter() throws {
+        let controller = WelcomeViewController(pages: [
+            WelcomePage(id: "choices", title: "Choose how to personalize your experience",
+                        body: "These options can be changed later. Your preferences stay under your control.",
+                        options: [
+                            WelcomeOption(id: "sync", title: "Keep my preferences synchronized",
+                                          detail: "Make my preferences available on all of my devices."),
+                            WelcomeOption(id: "analytics", title: "Share anonymous usage information",
+                                          detail: "Help improve the app with optional reports.")
+                        ])
+        ])
+        // A landscape phone at an accessibility text size, where the page must scroll.
+        let host = ViewHost(controller, size: CGSize(width: 844, height: 390))
+        defer { host.close() }
+        setContentSizeCategory(.accessibilityExtraExtraExtraLarge, on: controller, in: host)
+        layout(controller)
+
+        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        let scroll: UIScrollView = try find("welcome.content.choices", in: controller.view)
+        let heading: UILabel = try find("welcome.title.choices", in: controller.view)
+        let lastOption: UIControl = try find("welcome.option.choices.analytics", in: controller.view)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+
+        // At the top, the heading starts below the navigation bar.
+        let headingFrame = heading.convert(heading.bounds, to: controller.view)
+        XCTAssertGreaterThanOrEqual(headingFrame.minY, navigationBar.frame.maxY)
+
+        // At the bottom, the last option is fully visible above the footer.
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        let optionFrame = lastOption.convert(lastOption.bounds, to: controller.view)
+        XCTAssertLessThanOrEqual(optionFrame.maxY, progress.frame.minY)
+
+        // The wrapped title must not run underneath the switch.
+        let title = try XCTUnwrap(descendants(lastOption).compactMap { $0 as? UILabel }.first {
+            $0.text == "Share anonymous usage information"
+        })
+        let optionSwitch = try XCTUnwrap(descendants(lastOption).compactMap { $0 as? UISwitch }.first)
+        XCTAssertLessThanOrEqual(title.convert(title.bounds, to: lastOption).maxX,
+                                 optionSwitch.convert(optionSwitch.bounds, to: lastOption).minX)
     }
 
     // MARK: - Page Fixtures
@@ -809,11 +849,9 @@ final class WelcomeViewControllerTests: XCTestCase {
         let primary: UIButton = try find("welcome.primary", in: controller.view, file: file, line: line)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view, file: file, line: line)
         let option: UIControl = try find(optionID, in: controller.view, file: file, line: line)
-        let checkmark = try XCTUnwrap(descendants(option).compactMap { $0 as? UIImageView }.first,
-                                      file: file, line: line)
+        let optionSwitch = try XCTUnwrap(descendants(option).compactMap { $0 as? UISwitch }.first,
+                                         file: file, line: line)
         let configuration = try XCTUnwrap(primary.configuration, file: file, line: line)
-        let captionColor = WelcomeAppearance().captionColor
-        let borderColor = option.isSelected ? expected.withAlphaComponent(0.65) : captionColor.withAlphaComponent(0.25)
 
         XCTAssertEqual(controller.view.tintColor, expected, file: file, line: line)
         XCTAssertEqual(primary.tintColor, expected, file: file, line: line)
@@ -823,11 +861,31 @@ final class WelcomeViewControllerTests: XCTestCase {
                        file: file, line: line)
         XCTAssertEqual(progress.currentPageIndicatorTintColor, expected, file: file, line: line)
         XCTAssertEqual(option.tintColor, expected, file: file, line: line)
-        XCTAssertEqual(checkmark.tintColor, option.isSelected ? expected : captionColor, file: file, line: line)
-        XCTAssertEqual(option.backgroundColor, expected.withAlphaComponent(option.isSelected ? 0.12 : 0.045),
-                       file: file, line: line)
-        XCTAssertEqual(option.layer.borderColor, borderColor.resolvedColor(with: option.traitCollection).cgColor,
-                       file: file, line: line)
+        XCTAssertEqual(optionSwitch.onTintColor, expected, file: file, line: line)
+        XCTAssertEqual(optionSwitch.isOn, option.isSelected, file: file, line: line)
+        XCTAssertEqual(option.backgroundColor, WelcomeAppearance().secondaryBackgroundColor, file: file, line: line)
+    }
+
+    /// Checks that the current page fills the controller while its heading sits clear of the
+    /// navigation bar, the footer, and the horizontal safe area.
+    @MainActor
+    private func assertPageContentClearsControls(_ pageID: WelcomePage.ID, in controller: WelcomeViewController,
+                                                 file: StaticString = #filePath, line: UInt = #line) throws {
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view, file: file, line: line)
+        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view,
+                                                      file: file, line: line)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view, file: file, line: line)
+        let heading: UILabel = try find("welcome.title.\(pageID.rawValue)", in: controller.view,
+                                        file: file, line: line)
+        let safeBounds = controller.view.bounds.inset(by: controller.view.safeAreaInsets)
+        let headingFrame = heading.convert(heading.bounds, to: controller.view)
+
+        XCTAssertEqual(collection.frame, controller.view.bounds, file: file, line: line)
+        XCTAssertGreaterThan(headingFrame.height, 0, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(headingFrame.minY, navigationBar.frame.maxY, file: file, line: line)
+        XCTAssertLessThanOrEqual(headingFrame.maxY, progress.frame.minY, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(headingFrame.minX, safeBounds.minX, file: file, line: line)
+        XCTAssertLessThanOrEqual(headingFrame.maxX, safeBounds.maxX, file: file, line: line)
     }
 
     /// Applies a host-selected text size without changing the simulator's global settings.
