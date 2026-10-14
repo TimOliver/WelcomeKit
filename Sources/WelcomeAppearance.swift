@@ -38,6 +38,9 @@ public struct WelcomeAppearance {
     /// The background color of the controller and its pages. Defaults to the system background color.
     public var backgroundColor: UIColor = .systemBackground
 
+    /// The background color of elevated elements (such as options). Defaults to the secondary system background color.
+    public var secondaryBackgroundColor: UIColor = .secondarySystemBackground
+    
     /// The color of page headings and option titles. Defaults to the primary label color.
     public var titleColor: UIColor = .label
 

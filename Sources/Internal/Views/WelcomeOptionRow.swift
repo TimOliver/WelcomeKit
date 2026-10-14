@@ -39,8 +39,8 @@ internal final class WelcomeOptionRow: UIControl {
 
     // MARK: - Content Views
 
-    /// The checkbox symbol reflecting the row's current selection.
-    private let checkmark = UIImageView()
+    /// The switch that controls the on or off state
+    private let checkmark = UISwitch()
 
     /// The option's primary label.
     private let titleLabel = UILabel()
@@ -53,7 +53,7 @@ internal final class WelcomeOptionRow: UIControl {
     /// Updates the checkbox, border, and accessibility state whenever selection changes.
     override var isSelected: Bool {
         didSet {
-            updateSelectionAppearance()
+            updateSelectionAccessibility()
         }
     }
 
@@ -81,13 +81,19 @@ internal final class WelcomeOptionRow: UIControl {
         self.option = option
         self.appearance = appearance
         self.onChange = onChange
+        
         super.init(frame: .zero)
 
+        self.backgroundColor = appearance.secondaryBackgroundColor
+        
         // Style the row as a single touch target with one accessibility element.
         self.isSelected = isSelected
-        layer.cornerRadius = 16
-        layer.cornerCurve = .continuous
-        layer.borderWidth = 1
+        if #available(iOS 26.0, *) {
+            self.cornerConfiguration = .capsule()
+        } else {
+            layer.cornerRadius = 16
+            layer.cornerCurve = .continuous
+        }
         isAccessibilityElement = true
         accessibilityLabel = [option.title, option.detail].compactMap { $0 }.joined(separator: ". ")
         accessibilityHint = "Double-tap to change this option."
@@ -108,16 +114,15 @@ internal final class WelcomeOptionRow: UIControl {
             addSubview(label)
         }
 
-        // Align the checkbox beside labels that can wrap to any number of lines.
-        checkmark.isUserInteractionEnabled = false
+        // Align the checkbox to the right side of the text
         checkmark.isAccessibilityElement = false
-        checkmark.contentMode = .scaleAspectFit
+        checkmark.addTarget(self, action: #selector(toggleSelection(_:)), for: .valueChanged)
         addSubview(checkmark)
 
         // Apply the initial state after all of the row's views have been configured.
-        addTarget(self, action: #selector(toggleSelection), for: .touchUpInside)
+        addTarget(self, action: #selector(toggleSelection(_:)), for: .touchUpInside)
         updateFonts()
-        updateSelectionAppearance()
+        updateSelectionAccessibility()
     }
 
     /// Option rows require their configuration and change callback at initialization.
@@ -140,11 +145,14 @@ internal final class WelcomeOptionRow: UIControl {
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        checkmark.sizeToFit()
+        let checkWidth = checkmark.frame.width
+        
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let width = labelWidth(forRowWidth: bounds.width)
         let heights = labelHeights(forWidth: width)
         let textHeight = heights.title + heights.detail + (detailLabel.isHidden ? 0 : 5)
-        let textX: CGFloat = isRightToLeft ? 16 : 16 + 26 + 14
+        let textX: CGFloat = isRightToLeft ? 16 + checkWidth + 14 : 16
         let textY = (bounds.height - textHeight) / 2
 
         titleLabel.frame = CGRect(x: textX, y: textY, width: width, height: heights.title)
@@ -155,11 +163,10 @@ internal final class WelcomeOptionRow: UIControl {
             height: heights.detail
         )
 
-        checkmark.frame = CGRect(
-            x: isRightToLeft ? bounds.width - 16 - 26 : 16,
-            y: (bounds.height - 26) / 2,
-            width: 26,
-            height: 26
+        checkmark.sizeToFit()
+        checkmark.frame.origin = CGPoint(
+            x: isRightToLeft ? 16 : bounds.width - 16 - checkWidth,
+            y: (bounds.height - checkmark.frame.height) / 2
         )
     }
 
@@ -183,35 +190,29 @@ internal final class WelcomeOptionRow: UIControl {
     /// Refreshes Dynamic Type fonts and resolves the selection border for the current traits.
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            updateFonts()
-            setNeedsLayout()
+        guard previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory else {
+            return
         }
-
-        updateSelectionAppearance()
-    }
-
-    /// Refreshes derived colors when the host changes its tint or this row joins a new hierarchy.
-    override func tintColorDidChange() {
-        super.tintColorDidChange()
-
-        updateSelectionAppearance()
+        updateFonts()
+        setNeedsLayout()
     }
 
     // MARK: - Selection Handling
 
     /// Performs the same selection change for an accessibility activation as for a tap.
     override func accessibilityActivate() -> Bool {
-        toggleSelection()
+        toggleSelection(_: self)
         return true
     }
 
     /// Toggles the answer and notifies both control targets and the owning page.
-    @objc private func toggleSelection() {
+    @objc private func toggleSelection(_ sender: UIView) {
         isSelected.toggle()
         sendActions(for: .valueChanged)
         onChange(isSelected)
+        if sender != checkmark {
+            checkmark.setOn(isSelected, animated: true)
+        }
     }
 
     // MARK: - Appearance Updates
@@ -229,21 +230,8 @@ internal final class WelcomeOptionRow: UIControl {
         )
     }
 
-    /// Keeps the visual checkbox and the spoken selection state in sync.
-    private func updateSelectionAppearance() {
-        let accentColor: UIColor = tintColor
-        checkmark.image = UIImage(
-            systemName: isSelected ? "checkmark.square.fill" : "square",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 25, weight: .medium)
-        )
-        // Selected symbols inherit directly, including UIKit's tint adjustment for dimmed views.
-        checkmark.tintColor = isSelected ? nil : appearance.captionColor
-
-        backgroundColor = accentColor.withAlphaComponent(isSelected ? 0.12 : 0.045)
-        layer.borderColor = (
-            isSelected ? accentColor.withAlphaComponent(0.65) : appearance.captionColor.withAlphaComponent(0.25)
-        ).resolvedColor(with: traitCollection).cgColor
-
+    /// Update the accessibility state when toggled
+    private func updateSelectionAccessibility() {
         accessibilityTraits = isSelected ? [.button, .selected] : [.button]
         accessibilityValue = isSelected ? "Selected" : "Not selected"
     }
