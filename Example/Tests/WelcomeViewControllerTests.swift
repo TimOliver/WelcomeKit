@@ -935,7 +935,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(configuration.background.resolvedBackgroundColor(for: primary.tintColor)
             .resolvedColor(with: primary.traitCollection), expected.resolvedColor(with: primary.traitCollection),
                        file: file, line: line)
-        XCTAssertEqual(progress.currentPageIndicatorTintColor, expected, file: file, line: line)
+        // The page indicator follows the title color rather than the accent.
+        XCTAssertEqual(progress.currentPageIndicatorTintColor, WelcomeAppearance().titleColor, file: file, line: line)
         XCTAssertEqual(option.tintColor, expected, file: file, line: line)
         XCTAssertEqual(optionSwitch.onTintColor, expected, file: file, line: line)
         XCTAssertEqual(optionSwitch.isOn, option.isSelected, file: file, line: line)

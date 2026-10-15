@@ -91,7 +91,7 @@ public final class WelcomeViewController: UIViewController {
     private let primaryButton = UIButton(type: .system)
 
     /// Displays the current position without accepting navigation gestures.
-    private let pageControl = WelcomePageControl()
+    private let pageControl = UIPageControl()
 
     /// The settled page whose content lifecycle is active.
     private weak var activeContent: WelcomePageContentView?
@@ -377,6 +377,7 @@ public final class WelcomeViewController: UIViewController {
 
         // Progress is informational; buttons and horizontal swipes drive navigation.
         pageControl.numberOfPages = state.pages.count
+        pageControl.currentPageIndicatorTintColor = appearance.titleColor
         pageControl.pageIndicatorTintColor = appearance.captionColor.withAlphaComponent(0.35)
         pageControl.isUserInteractionEnabled = false
         pageControl.accessibilityTraits = .staticText
