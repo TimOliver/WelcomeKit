@@ -507,6 +507,29 @@ final class WelcomeViewControllerTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testPageIndicatorFollowsTheScrollBeforeThePageSettles() throws {
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second"), informationPage("third")
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        appear(controller)
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        let width = collection.bounds.width
+
+        // Past halfway to the next page, the indicator moves while the flow stays on the first page.
+        collection.contentOffset.x = width * 0.6
+        XCTAssertEqual(progress.currentPage, 1)
+        XCTAssertEqual(controller.currentPageID, "first")
+
+        // Dragging back before halfway returns the indicator.
+        collection.contentOffset.x = width * 0.4
+        XCTAssertEqual(progress.currentPage, 0)
+    }
+
     // MARK: - Multiline Titles & Entrance Animation
 
     @MainActor
@@ -591,6 +614,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         XCTAssertEqual(primary.alpha, 0)
+        XCTAssertEqual(progress.alpha, 0)
 
         disappear(controller)
         XCTAssertEqual(primary.alpha, 1)

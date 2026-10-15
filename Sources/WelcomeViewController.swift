@@ -117,7 +117,10 @@ public final class WelcomeViewController: UIViewController {
     /// Whether the footer is hidden until the first page's entrance animation brings it in.
     private var isFooterAwaitingEntrance = false
 
-    /// Fades the footer in near the end of the entrance, retained so it can be interrupted.
+    /// Waits until near the end of the entrance, then fades the footer in. Retained so it can be interrupted.
+    private var footerEntranceTask: Task<Void, Never>?
+
+    /// Fades the footer in, retained so it can be interrupted.
     private var footerEntranceAnimator: UIViewPropertyAnimator?
 
     // MARK: - View Creation
@@ -543,29 +546,39 @@ public final class WelcomeViewController: UIViewController {
     /// Fades the footer in over the final moments of the first page's entrance.
     /// - Parameter entranceDuration: How long the page's entrance runs, or zero to show the footer now.
     private func revealFooter(endingWith entranceDuration: TimeInterval) {
-        guard isFooterAwaitingEntrance, footerEntranceAnimator == nil else { return }
+        guard isFooterAwaitingEntrance, footerEntranceTask == nil, footerEntranceAnimator == nil else { return }
         guard entranceDuration > 0 else {
             finishFooterEntrance()
             return
         }
 
         // A plain fade, starting shortly before the content settles and finishing just after.
+        // The delay is a task rather than the animator's own delay, which would set the final
+        // opacity straight away and leave the invisible button tappable until the fade begins.
+        let delay = max(0, entranceDuration - 0.4)
         let fadeDuration = min(0.6, entranceDuration)
-        let animator = UIViewPropertyAnimator(duration: fadeDuration, curve: .easeInOut) { [weak self] in
-            self?.setFooterAlpha(1)
+        footerEntranceTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled, let self else { return }
+            self.footerEntranceTask = nil
+
+            let animator = UIViewPropertyAnimator(duration: fadeDuration, curve: .easeInOut) { [weak self] in
+                self?.setFooterAlpha(1)
+            }
+            animator.addCompletion { [weak self] _ in
+                self?.footerEntranceAnimator = nil
+                self?.isFooterAwaitingEntrance = false
+            }
+            self.footerEntranceAnimator = animator
+            animator.startAnimation()
         }
-        animator.addCompletion { [weak self] _ in
-            self?.footerEntranceAnimator = nil
-            self?.isFooterAwaitingEntrance = false
-        }
-        footerEntranceAnimator = animator
-        animator.startAnimation(afterDelay: max(0, entranceDuration - 0.4))
     }
 
     /// Ends any footer fade and shows the footer at full opacity.
     private func finishFooterEntrance() {
         guard isFooterAwaitingEntrance else { return }
-        print("DEBUGFOOTER", Thread.callStackSymbols.prefix(6).joined(separator: "\n"))
+        footerEntranceTask?.cancel()
+        footerEntranceTask = nil
         if let animator = footerEntranceAnimator, animator.state == .active {
             animator.stopAnimation(true)
         }
@@ -677,6 +690,18 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
         deactivateContent()
         isTransitioning = true
         updateControls()
+    }
+
+    /// Moves the page indicator to whichever page covers the center of the viewport, so it follows
+    /// a swipe or animated transition live. The flow's current page still changes only on settling.
+    public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView === collectionView, !state.isFinished else { return }
+
+        // Between two cells there is no item at the center, so keep the current indicator.
+        let center = CGPoint(x: collectionView.bounds.midX, y: collectionView.bounds.midY)
+        guard let index = collectionView.indexPathForItem(at: center)?.item,
+              index != pageControl.currentPage else { return }
+        pageControl.currentPage = index
     }
 
     /// Settles a swipe immediately when it ends without deceleration.
