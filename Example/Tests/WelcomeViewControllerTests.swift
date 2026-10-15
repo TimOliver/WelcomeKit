@@ -21,11 +21,10 @@ final class WelcomeViewControllerTests: XCTestCase {
         controller.delegate = recorder
         let host = ViewHost(controller)
         defer { host.close() }
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
-        let firstNavigationItem = try XCTUnwrap(navigationBar.topItem)
-        XCTAssertEqual(navigationBar.items?.count, 1)
-        XCTAssertNil(navigationBar.backItem)
-        XCTAssertNil(firstNavigationItem.leftBarButtonItem)
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        XCTAssertFalse(isShown(back))
+        XCTAssertTrue(isShown(skip))
 
         let initialSync: UIControl = try find("welcome.option.preferences.sync", in: controller.view)
         XCTAssertTrue(initialSync.isSelected)
@@ -40,17 +39,16 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         try tap("welcome.primary", in: controller)
         XCTAssertEqual(controller.currentPageID, "information")
-        XCTAssertEqual(navigationBar.items?.count, 2)
-        XCTAssertTrue(navigationBar.backItem === firstNavigationItem)
+        XCTAssertTrue(isShown(back))
         try tap("welcome.primary", in: controller)
         XCTAssertEqual(controller.currentPageID, "privacy")
-        XCTAssertEqual(navigationBar.items?.count, 3)
+        XCTAssertTrue(isShown(skip))
         let analytics: UIControl = try find("welcome.option.privacy.analytics", in: controller.view)
         analytics.sendActions(for: .touchUpInside)
         XCTAssertTrue(analytics.isSelected)
         try tap("welcome.primary", in: controller)
         XCTAssertEqual(controller.currentPageID, "finish")
-        XCTAssertEqual(navigationBar.items?.count, 4)
+        XCTAssertFalse(isShown(skip))
 
         // Recreate rendered cells so restoration cannot depend on old option views.
         let collection: UICollectionView = try find("welcome.pages", in: controller.view)
@@ -58,19 +56,18 @@ final class WelcomeViewControllerTests: XCTestCase {
         layout(controller)
         try tap("welcome.back", in: controller)
         XCTAssertEqual(controller.currentPageID, "privacy")
-        XCTAssertEqual(navigationBar.items?.count, 3)
+        XCTAssertTrue(isShown(skip))
         let restoredAnalytics: UIControl = try find("welcome.option.privacy.analytics", in: controller.view)
         XCTAssertTrue(restoredAnalytics.isSelected)
         try tap("welcome.back", in: controller)
         XCTAssertEqual(controller.currentPageID, "information")
-        XCTAssertEqual(navigationBar.items?.count, 2)
         try tap("welcome.back", in: controller)
         XCTAssertEqual(controller.currentPageID, "preferences")
-        XCTAssertEqual(navigationBar.items?.count, 1)
-        XCTAssertTrue(navigationBar.topItem === firstNavigationItem)
-        XCTAssertNil(navigationBar.backItem)
-        XCTAssertNil(navigationBar.topItem?.leftBarButtonItem)
-        XCTAssertFalse(try requestNativeBack(in: controller))
+        XCTAssertFalse(isShown(back))
+
+        // Back does nothing on the first page, even if its action is sent.
+        try tap("welcome.back", in: controller)
+        XCTAssertEqual(controller.currentPageID, "preferences")
         let restoredSync: UIControl = try find("welcome.option.preferences.sync", in: controller.view)
         let restoredSamples: UIControl = try find("welcome.option.preferences.samples", in: controller.view)
         XCTAssertFalse(restoredSync.isSelected)
@@ -91,12 +88,10 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertFalse(collection.isUserInteractionEnabled)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         XCTAssertFalse(primary.isEnabled)
-        let back = try findBarButton("welcome.back", in: controller)
         XCTAssertFalse(back.isEnabled)
         primary.sendActions(for: .touchUpInside)
-        XCTAssertFalse(try requestNativeBack(in: controller))
+        back.sendActions(for: .touchUpInside)
         XCTAssertEqual(controller.currentPageID, "finish")
-        XCTAssertEqual(navigationBar.items?.count, 4)
         XCTAssertEqual(recorder.outcomes.count, 1)
     }
 
@@ -111,7 +106,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let host = ViewHost(controller)
         defer { host.close() }
         let option: UIControl = try find("welcome.option.privacy.analytics", in: controller.view)
-        let skip = try findBarButton("welcome.skip", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
         XCTAssertTrue(skip.isEnabled)
 
         option.sendActions(for: .touchUpInside)
@@ -141,14 +136,12 @@ final class WelcomeViewControllerTests: XCTestCase {
         await host.present(controller)
         layout(controller)
         XCTAssertTrue(host.presenter.presentedViewController === controller)
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
-        let navigationItem = try XCTUnwrap(navigationBar.topItem)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
-        XCTAssertEqual(navigationBar.items?.count, 1)
-        XCTAssertNil(navigationBar.backItem)
-        XCTAssertNil(navigationItem.leftBarButtonItem)
-        XCTAssertNil(navigationItem.rightBarButtonItem)
+
+        // The only page is both the first and the last, so neither Back nor Skip applies.
+        XCTAssertFalse(isShown(try navigationButton("welcome.back", in: controller)))
+        XCTAssertFalse(isShown(try navigationButton("welcome.skip", in: controller)))
         XCTAssertEqual(primary.configuration?.title, "Start Exploring")
         XCTAssertEqual(progress.numberOfPages, 1)
         XCTAssertEqual(progress.currentPage, 0)
@@ -380,7 +373,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         let collection: UICollectionView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
-        let skip = try findBarButton("welcome.skip", in: controller)
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
         XCTAssertTrue(controller.view.window === host.window)
         XCTAssertTrue(skip.isEnabled)
         let viewportSize = collection.bounds.size
@@ -406,35 +400,38 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(progress.currentPage, 1)
         XCTAssertTrue(primary.isEnabled)
         XCTAssertTrue(skip.isEnabled)
-        XCTAssertTrue(try findBarButton("welcome.back", in: controller).isEnabled)
+        XCTAssertTrue(back.isEnabled)
+        XCTAssertTrue(isShown(back))
         XCTAssertTrue(collection.isScrollEnabled)
 
-        // A native pop starts the reverse page transition. A second pop must
-        // not modify the item stack while that transition is still in flight.
-        XCTAssertTrue(try requestNativeBack(in: controller))
+        // Back starts the reverse transition. Further taps on Back or Continue while it is
+        // in flight can't move the flow again.
+        back.sendActions(for: .touchUpInside)
         XCTAssertEqual(controller.currentPageID, "second")
         XCTAssertTrue(primary.isEnabled)
         primary.sendActions(for: .touchUpInside)
-        XCTAssertFalse(try requestNativeBack(in: controller))
+        back.sendActions(for: .touchUpInside)
         await host.dismiss()
         XCTAssertEqual(controller.currentPageID, "first")
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
-        XCTAssertEqual(navigationBar.items?.count, 1)
-        XCTAssertNil(navigationBar.backItem)
+        XCTAssertFalse(isShown(back))
     }
 
     @MainActor
-    func testNativeBackCompletesAfterAViewportResizeResolvesItsTarget() throws {
+    func testBackCompletesAfterAViewportResizeInterruptsIt() throws {
         var firstPageActivations = 0
+        var firstPageDeactivations = 0
+        var firstPageMedia: LifecycleMediaView?
         let media = WelcomeMedia {
             let view = LifecycleMediaView()
             view.height = { _ in 80 }
             view.onActive = { firstPageActivations += 1 }
+            view.onInactive = { firstPageDeactivations += 1 }
+            firstPageMedia = view
             return view
         }
         let controller = WelcomeViewController(pages: [
             informationPage("first", media: media), informationPage("second"), informationPage("third")
-        ])
+        ], entrance: nil)
         let host = ViewHost(controller)
         defer {
             disappear(controller)
@@ -442,38 +439,56 @@ final class WelcomeViewControllerTests: XCTestCase {
         }
         try tap("welcome.primary", in: controller)
         appear(controller)
+        XCTAssertEqual(controller.currentPageID, "second")
 
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
-        let poppingItem = try XCTUnwrap(navigationBar.topItem)
+        // Resize while Back's transition is still in flight. The resize keeps its destination.
         let collection: UICollectionView = try find("welcome.pages", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
-        XCTAssertTrue(controller.navigationBar(navigationBar, shouldPop: poppingItem))
-        XCTAssertFalse(controller.navigationBar(navigationBar, shouldPop: poppingItem))
-
-        // Resolve the page's new frame before UIKit finishes popping its item.
-        // The native transition still owns interaction and media activation.
+        try tap("welcome.back", in: controller)
         controller.view.frame.size = CGSize(width: 844, height: 390)
         layout(controller)
-        XCTAssertEqual(controller.currentPageID, "first")
-        XCTAssertTrue(primary.isEnabled)
-        XCTAssertFalse(collection.isScrollEnabled)
-        XCTAssertEqual(firstPageActivations, 0)
-
-        navigationBar.delegate = nil
-        let poppedItem = navigationBar.popItem(animated: false)
-        navigationBar.delegate = controller
-        XCTAssertTrue(poppedItem === poppingItem)
-        controller.navigationBar(navigationBar, didPop: poppingItem)
-        layout(controller)
 
         XCTAssertEqual(controller.currentPageID, "first")
-        XCTAssertEqual(navigationBar.items?.count, 1)
-        XCTAssertNil(navigationBar.backItem)
         XCTAssertEqual(collection.contentOffset.x, 0, accuracy: 0.5)
-        XCTAssertTrue(primary.isEnabled)
         XCTAssertTrue(collection.isScrollEnabled)
-        XCTAssertTrue(try findBarButton("welcome.skip", in: controller).isEnabled)
-        XCTAssertEqual(firstPageActivations, 1)
+        XCTAssertFalse(isShown(try navigationButton("welcome.back", in: controller)))
+        XCTAssertTrue(isShown(try navigationButton("welcome.skip", in: controller)))
+
+        // Resizing may rebuild the page's cell, but the destination ends up active exactly once.
+        XCTAssertTrue(try XCTUnwrap(firstPageMedia).isActive)
+        XCTAssertEqual(firstPageActivations - firstPageDeactivations, 1)
+    }
+
+    @MainActor
+    func testBackAndSkipFadeWithTheScrollPosition() throws {
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second"), informationPage("third")
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        appear(controller)
+        let width = collection.bounds.width
+
+        // Back fades in over the swipe away from the first page.
+        controller.scrollViewWillBeginDragging(collection)
+        collection.contentOffset.x = width * 0.3
+        XCTAssertEqual(back.alpha, 0.3, accuracy: 0.01)
+        XCTAssertFalse(back.isHidden)
+        XCTAssertEqual(skip.alpha, 1)
+
+        // Skip fades out over the swipe toward the last page.
+        collection.contentOffset.x = width * 1.75
+        XCTAssertEqual(back.alpha, 1)
+        XCTAssertEqual(skip.alpha, 0.25, accuracy: 0.01)
+
+        // Once fully transparent, a button leaves hit testing and VoiceOver.
+        collection.contentOffset.x = width * 2
+        XCTAssertTrue(skip.isHidden)
+        collection.contentOffset.x = 0
+        XCTAssertTrue(back.isHidden)
+        XCTAssertTrue(isShown(skip))
     }
 
     @MainActor
@@ -490,7 +505,7 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         controller.scrollViewWillBeginDragging(collection)
         collection.setContentOffset(CGPoint(x: collection.bounds.width * 0.5, y: 0), animated: false)
-        XCTAssertTrue(try findBarButton("welcome.skip", in: controller).isEnabled)
+        XCTAssertTrue(try navigationButton("welcome.skip", in: controller).isEnabled)
         try tap("welcome.skip", in: controller)
 
         XCTAssertEqual(recorder.outcomes, [.skipped])
@@ -784,17 +799,21 @@ final class WelcomeViewControllerTests: XCTestCase {
         layout(controller)
 
         let collection: UICollectionView = try find("welcome.pages", in: controller.view)
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let safeBounds = controller.view.bounds.inset(by: controller.view.safeAreaInsets)
         XCTAssertEqual(controller.currentPageID, "second")
         XCTAssertEqual(progress.currentPage, 1)
 
-        let navigationFrame = navigationBar.convert(navigationBar.bounds, to: controller.view)
-        XCTAssertTrue(safeBounds.contains(navigationFrame))
-        XCTAssertGreaterThan(navigationFrame.width, 0)
-        XCTAssertGreaterThan(navigationFrame.height, 0)
+        // Back leads and Skip trails at the top of the safe area, each a full touch target.
+        let backFrame = try navigationButton("welcome.back", in: controller).frame
+        let skipFrame = try navigationButton("welcome.skip", in: controller).frame
+        for frame in [backFrame, skipFrame] {
+            XCTAssertTrue(safeBounds.contains(frame))
+            XCTAssertGreaterThanOrEqual(frame.width, 44)
+            XCTAssertGreaterThanOrEqual(frame.height, 44)
+        }
+        XCTAssertLessThan(backFrame.maxX, skipFrame.minX)
         let primaryFrame = primary.convert(primary.bounds, to: controller.view)
         XCTAssertTrue(safeBounds.contains(primaryFrame))
         XCTAssertGreaterThanOrEqual(primaryFrame.width, 44)
@@ -823,29 +842,30 @@ final class WelcomeViewControllerTests: XCTestCase {
         setContentSizeCategory(.accessibilityLarge, on: controller, in: host)
         layout(controller)
 
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
-        let back = try findBarButton("welcome.back", in: controller)
-        let skip = try findBarButton("welcome.skip", in: controller)
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let primaryFrame = primary.convert(primary.bounds, to: controller.view)
         XCTAssertLessThanOrEqual(primaryFrame.maxY, controller.view.bounds.height)
         try assertPageContentClearsControls("second", in: controller)
 
-        // UIKit owns bar-item typography and truncation; the complete supplied
-        // titles remain available to accessibility without custom item views.
-        for (item, expectedTitle) in [(back, strings.back), (skip, strings.skip)] {
-            if #available(iOS 26.0, *), item === back {
-                XCTAssertNil(item.title)
-                XCTAssertEqual(navigationBar.backItem?.backButtonDisplayMode, .minimal)
+        // Like bar items, Back and Skip keep a fixed text size. The complete supplied titles
+        // remain available to VoiceOver and, enlarged, to the Large Content Viewer.
+        for (button, expectedTitle) in [(back, strings.back), (skip, strings.skip)] {
+            let configuration = try XCTUnwrap(button.configuration)
+            if #available(iOS 26.0, *), button === back {
+                XCTAssertNil(configuration.title)
             } else {
-                XCTAssertEqual(item.title, expectedTitle)
+                XCTAssertEqual(configuration.title, expectedTitle)
             }
-            XCTAssertEqual(item.accessibilityLabel ?? item.title, expectedTitle)
-            XCTAssertNil(item.customView)
+            XCTAssertEqual(button.accessibilityLabel, expectedTitle)
+            XCTAssertTrue(button.showsLargeContentViewer)
+            XCTAssertEqual(button.largeContentTitle, expectedTitle)
+            XCTAssertTrue(button.interactions.contains { $0 is UILargeContentViewerInteraction })
+            XCTAssertTrue(controller.view.bounds.contains(button.frame))
         }
-        XCTAssertTrue(navigationBar.backItem?.backBarButtonItem === back)
-        XCTAssertNil(navigationBar.topItem?.leftBarButtonItem)
-        XCTAssertNil(back.image)
+        XCTAssertNotNil(back.configuration?.image)
+        XCTAssertLessThan(back.frame.maxX, skip.frame.minX)
 
         let configuration = try XCTUnwrap(primary.configuration)
         let label = try XCTUnwrap(primary.titleLabel)
@@ -911,24 +931,20 @@ final class WelcomeViewControllerTests: XCTestCase {
         layout(controller)
         try tap("welcome.primary", in: controller)
 
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
-        let navigationItem = try XCTUnwrap(navigationBar.topItem)
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
         let option: UIControl = try find("welcome.option.choices.samples", in: controller.view)
         let title = try XCTUnwrap(descendants(option).compactMap { $0 as? UILabel }.first { $0.text == "Sample content" })
         let optionSwitch = try XCTUnwrap(descendants(option).compactMap { $0 as? UISwitch }.first)
         XCTAssertEqual(controller.view.effectiveUserInterfaceLayoutDirection, .rightToLeft)
-        XCTAssertEqual(navigationBar.effectiveUserInterfaceLayoutDirection, .rightToLeft)
+        XCTAssertEqual(back.effectiveUserInterfaceLayoutDirection, .rightToLeft)
         XCTAssertEqual(option.effectiveUserInterfaceLayoutDirection, .rightToLeft)
 
-        // UIKit owns the back indicator and mirrors it in RTL. Its title comes
-        // from the preceding item, without a supplied left item or chevron image.
-        let back = try XCTUnwrap(navigationBar.backItem?.backBarButtonItem)
-        XCTAssertEqual(back.accessibilityIdentifier, "welcome.back")
-        XCTAssertNil(navigationItem.leftBarButtonItem)
-        XCTAssertEqual(navigationItem.rightBarButtonItem?.accessibilityIdentifier, "welcome.skip")
-        XCTAssertNil(back.customView)
-        XCTAssertNil(back.image)
-        XCTAssertNil(navigationItem.rightBarButtonItem?.customView)
+        // Back leads on the right and Skip trails on the left, with the backward chevron mirrored.
+        XCTAssertTrue(isShown(back))
+        XCTAssertTrue(isShown(skip))
+        XCTAssertGreaterThan(back.frame.minX, skip.frame.maxX)
+        XCTAssertGreaterThan(back.frame.midX, controller.view.bounds.midX)
 
         // The switch trails the title, so it sits on the left in RTL without overlapping the text.
         XCTAssertLessThanOrEqual(optionSwitch.convert(optionSwitch.bounds, to: option).maxX,
@@ -938,8 +954,7 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         try tap("welcome.back", in: controller)
         XCTAssertEqual(controller.currentPageID, "first")
-        XCTAssertEqual(navigationBar.items?.count, 1)
-        XCTAssertNil(navigationBar.backItem)
+        XCTAssertFalse(isShown(back))
     }
 
     @MainActor
@@ -960,16 +975,16 @@ final class WelcomeViewControllerTests: XCTestCase {
         setContentSizeCategory(.accessibilityExtraExtraExtraLarge, on: controller, in: host)
         layout(controller)
 
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view)
+        let skip = try navigationButton("welcome.skip", in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let scroll: UIScrollView = try find("welcome.content.choices", in: controller.view)
         let heading: UIView = try find("welcome.title.choices", in: controller.view)
         let lastOption: UIControl = try find("welcome.option.choices.analytics", in: controller.view)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
 
-        // At the top, the heading starts below the navigation bar.
+        // At the top, the heading starts below Back and Skip.
         let headingFrame = heading.convert(heading.bounds, to: controller.view)
-        XCTAssertGreaterThanOrEqual(headingFrame.minY, navigationBar.frame.maxY)
+        XCTAssertGreaterThanOrEqual(headingFrame.minY, skip.frame.maxY)
 
         // At the bottom, the last option is fully visible above the footer.
         scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
@@ -1031,8 +1046,8 @@ final class WelcomeViewControllerTests: XCTestCase {
     private func assertPageContentClearsControls(_ pageID: WelcomePage.ID, in controller: WelcomeViewController,
                                                  file: StaticString = #filePath, line: UInt = #line) throws {
         let collection: UICollectionView = try find("welcome.pages", in: controller.view, file: file, line: line)
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view,
-                                                      file: file, line: line)
+        let back = try navigationButton("welcome.back", in: controller, file: file, line: line)
+        let skip = try navigationButton("welcome.skip", in: controller, file: file, line: line)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view, file: file, line: line)
         let heading: UIView = try find("welcome.title.\(pageID.rawValue)", in: controller.view,
                                         file: file, line: line)
@@ -1041,7 +1056,7 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         XCTAssertEqual(collection.frame, controller.view.bounds, file: file, line: line)
         XCTAssertGreaterThan(headingFrame.height, 0, file: file, line: line)
-        XCTAssertGreaterThanOrEqual(headingFrame.minY, navigationBar.frame.maxY, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(headingFrame.minY, max(back.frame.maxY, skip.frame.maxY), file: file, line: line)
         XCTAssertLessThanOrEqual(headingFrame.maxY, progress.frame.minY, file: file, line: line)
         XCTAssertGreaterThanOrEqual(headingFrame.minX, safeBounds.minX, file: file, line: line)
         XCTAssertLessThanOrEqual(headingFrame.maxX, safeBounds.maxX, file: file, line: line)
@@ -1076,59 +1091,24 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     /// Finds native actions through the navigation bar's public item model.
+    /// Finds Back or Skip, which fade with the pages' scroll position.
     @MainActor
-    private func findBarButton(_ identifier: String, in controller: WelcomeViewController,
-                               file: StaticString = #filePath, line: UInt = #line) throws -> UIBarButtonItem {
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view,
-                                                      file: file, line: line)
-        let navigationItem = try XCTUnwrap(navigationBar.topItem, file: file, line: line)
-        var items = (navigationItem.leftBarButtonItems ?? []) + (navigationItem.rightBarButtonItems ?? [])
-        if let back = navigationBar.backItem?.backBarButtonItem {
-            items.append(back)
-        }
-        return try XCTUnwrap(items.first { $0.accessibilityIdentifier == identifier },
-                             "Missing \(identifier)", file: file, line: line)
+    private func navigationButton(_ identifier: String, in controller: WelcomeViewController,
+                                  file: StaticString = #filePath, line: UInt = #line) throws -> UIButton {
+        try find(identifier, in: controller.view, file: file, line: line)
     }
 
-    /// Delivers one native pop transaction synchronously, without depending on
-    /// whether a programmatic UIKit pop also sends navigation-bar delegate calls.
+    /// Whether Back or Skip is fully shown, rather than hidden or partway through a fade.
     @MainActor
-    private func requestNativeBack(in controller: WelcomeViewController,
-                                   file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
-        let navigationBar: UINavigationBar = try find("welcome.navigation", in: controller.view,
-                                                      file: file, line: line)
-        let topItem = try XCTUnwrap(navigationBar.topItem, file: file, line: line)
-        let delegate = try XCTUnwrap(navigationBar.delegate, file: file, line: line)
-        let shouldPop = try XCTUnwrap(delegate.navigationBar?(navigationBar, shouldPop: topItem),
-                                      "Missing native Back handler", file: file, line: line)
-        guard shouldPop else { return false }
-
-        // UIKit mutates the stack between shouldPop and didPop. Detach the
-        // delegate for that mutation so didPop is delivered exactly once.
-        navigationBar.delegate = nil
-        let poppedItem = navigationBar.popItem(animated: false)
-        navigationBar.delegate = delegate
-        let item = try XCTUnwrap(poppedItem, "Native Back did not remove an item", file: file, line: line)
-        XCTAssertTrue(item === topItem, file: file, line: line)
-        delegate.navigationBar?(navigationBar, didPop: item)
-        layout(controller)
-        return true
+    private func isShown(_ button: UIButton) -> Bool {
+        !button.isHidden && button.alpha > 0.99
     }
 
     @MainActor
     private func tap(_ identifier: String, in controller: WelcomeViewController,
                      file: StaticString = #filePath, line: UInt = #line) throws {
-        if identifier == "welcome.back" {
-            _ = try requestNativeBack(in: controller, file: file, line: line)
-        } else if identifier == "welcome.skip" {
-            let item = try findBarButton(identifier, in: controller, file: file, line: line)
-            let action = try XCTUnwrap(item.action, "Missing action for \(identifier)", file: file, line: line)
-            XCTAssertTrue(UIApplication.shared.sendAction(action, to: item.target, from: item, for: nil),
-                          "Could not dispatch \(identifier)", file: file, line: line)
-        } else {
-            let control: UIControl = try find(identifier, in: controller.view, file: file, line: line)
-            control.sendActions(for: .touchUpInside)
-        }
+        let control: UIControl = try find(identifier, in: controller.view, file: file, line: line)
+        control.sendActions(for: .touchUpInside)
         layout(controller)
     }
 

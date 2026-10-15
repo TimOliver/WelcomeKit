@@ -110,9 +110,9 @@ final class WelcomeKitExampleUITests: XCTestCase {
 
     // MARK: - Test Helpers
 
-    /// UIKit owns the native Back control's identifier; its title comes from WelcomeStrings.
+    /// Back is hidden on the first page, so it only exists once the flow has moved forward.
     private var backButton: XCUIElement {
-        app.navigationBars["welcome.navigation"].buttons["Back"]
+        app.buttons["welcome.back"]
     }
 
     private func capture(_ name: String) {
@@ -140,11 +140,22 @@ final class WelcomeKitExampleUITests: XCTestCase {
         primary.tap()
     }
 
+    /// Waits for a page to settle. Continue stays enabled during transitions but ignores taps
+    /// until the page lands, so the next action must wait for the page to fill the screen.
     private func waitForPage(_ id: String) {
         let title = app.staticTexts["welcome.title.\(id)"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: title)
         XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 5), .completed)
+
+        // A settled page lines up with the horizontally paged container.
+        let page = app.scrollViews["welcome.content.\(id)"]
+        let pages = app.collectionViews["welcome.pages"]
+        let deadline = Date().addingTimeInterval(5)
+        while abs(page.frame.minX - pages.frame.minX) > 0.5, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertEqual(page.frame.minX, pages.frame.minX, accuracy: 0.5, "\(id) did not settle")
     }
 
     /// Checks the native navigation title and the latest outcome shown by the host.
@@ -179,16 +190,16 @@ final class WelcomeKitExampleUITests: XCTestCase {
         return option
     }
 
-    /// Drags within the visible band between the navigation bar and the page dots.
+    /// Drags within the visible band between the Back button and the page dots.
     /// Pages run edge to edge beneath the footer, so a swipe that begins on the
     /// primary button would press the button rather than scroll the page.
     private func dragPageContentUp() {
-        let navigationFrame = app.navigationBars["welcome.navigation"].frame
+        let backFrame = backButton.frame
         let progressFrame = app.descendants(matching: .any)["welcome.progress"].firstMatch.frame
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let x = progressFrame.midX
         let start = origin.withOffset(CGVector(dx: x, dy: progressFrame.minY - 12))
-        let end = origin.withOffset(CGVector(dx: x, dy: navigationFrame.maxY + 12))
+        let end = origin.withOffset(CGVector(dx: x, dy: backFrame.maxY + 12))
         start.press(forDuration: 0.05, thenDragTo: end)
     }
 }
