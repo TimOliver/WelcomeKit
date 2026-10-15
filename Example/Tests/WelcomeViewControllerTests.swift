@@ -597,14 +597,14 @@ final class WelcomeViewControllerTests: XCTestCase {
         defer { host.close() }
         layout(contentController)
         let firstWidth = try XCTUnwrap(mediaView.measuredWidths.last)
-        XCTAssertEqual(firstWidth, 272, accuracy: 0.5)
+        XCTAssertEqual(firstWidth, 256, accuracy: 0.5)
         XCTAssertEqual(mediaView.bounds.height, firstWidth / 2, accuracy: 0.5)
 
         content.frame.size.width = 500
         layout(contentController)
 
         let nextWidth = try XCTUnwrap(mediaView.measuredWidths.last)
-        XCTAssertEqual(nextWidth, 452, accuracy: 0.5)
+        XCTAssertEqual(nextWidth, 436, accuracy: 0.5)
         XCTAssertEqual(mediaView.bounds.height, nextWidth / 2, accuracy: 0.5)
 
         content.frame.size.width = 1024

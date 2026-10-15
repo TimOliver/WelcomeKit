@@ -61,6 +61,18 @@ internal final class WelcomePageContentView: UIView {
     /// The custom media view created for this page, if one was supplied.
     private var mediaView: (any WelcomeMediaView)?
 
+    // MARK: - Layout Constants
+
+    /// The space between the content and each side of the visible region.
+    private static let horizontalMargin: CGFloat = 32
+
+    /// The share of the spare vertical space placed above content that fits without scrolling.
+    /// Less than half places the content slightly above center, where it looks balanced.
+    private static let verticalPositionRatio: CGFloat = 1 / 3
+
+    /// The minimum space above and below content tall enough to scroll.
+    private static let scrollingPadding: CGFloat = 24
+
     // MARK: - Layout and Presentation State
 
     /// The height returned by the host for the most recently measured media width.
@@ -168,7 +180,8 @@ internal final class WelcomePageContentView: UIView {
         let visibleBounds = bounds.inset(by: contentInsets)
 
         // Keep the same readable width on phones and tablets, with space on both sides.
-        let width = min(max(1, appearance.maximumContentWidth), max(0, visibleBounds.width - 48))
+        let width = min(max(1, appearance.maximumContentWidth),
+                        max(0, visibleBounds.width - Self.horizontalMargin * 2))
         var contentHeight: CGFloat = 0
 
         if let mediaView {
@@ -202,14 +215,18 @@ internal final class WelcomePageContentView: UIView {
             contentHeight += size.height
         }
 
-        // A tall composition scrolls with 24 points of padding above and below it, and can always
-        // be scrolled fully clear of the controls that overlap the top and bottom of the page.
+        // A tall composition scrolls with padding above and below it, and can always be
+        // scrolled fully clear of the controls that overlap the top and bottom of the page.
         let verticalInsets = contentInsets.top + contentInsets.bottom
-        let containerHeight = max(bounds.height, contentHeight + 48 + verticalInsets)
+        let padding = Self.scrollingPadding
+        let containerHeight = max(bounds.height, contentHeight + padding * 2 + verticalInsets)
         contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)
+
+        // Shorter content sits above center, without coming closer to the top than scrolling content.
+        let spareHeight = containerHeight - verticalInsets - contentHeight
         let compositionFrame = CGRect(
             x: visibleBounds.minX + (visibleBounds.width - width) / 2,
-            y: contentInsets.top + (containerHeight - verticalInsets - contentHeight) / 2,
+            y: contentInsets.top + max(padding, spareHeight * Self.verticalPositionRatio),
             width: width,
             height: contentHeight
         )
