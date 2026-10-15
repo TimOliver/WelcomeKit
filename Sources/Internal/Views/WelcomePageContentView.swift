@@ -285,9 +285,11 @@ internal final class WelcomePageContentView: UIView {
 
     /// Activates the media once the controller has settled on this visible page.
     /// - Parameter animatingEntrance: Whether the flow has granted this page its one-time entrance animation.
-    func activate(animatingEntrance: Bool) {
+    /// - Returns: How long the entrance animation will run, or zero if it isn't playing.
+    @discardableResult
+    func activate(animatingEntrance: Bool) -> TimeInterval {
         guard !isActive else {
-            return
+            return 0
         }
 
         isActive = true
@@ -295,10 +297,10 @@ internal final class WelcomePageContentView: UIView {
 
         // A prepared page must always end up visible, even if it no longer animates.
         if animatingEntrance, let entrance = pendingEntrance {
-            animateEntrance(entrance)
-        } else {
-            endEntranceAnimation()
+            return animateEntrance(entrance)
         }
+        endEntranceAnimation()
+        return 0
     }
 
     /// Ends the entrance effect and tells active media that this page is no longer active.
@@ -474,12 +476,13 @@ internal final class WelcomePageContentView: UIView {
     /// Fades and raises each element in reading order while the blur clears.
     /// Reduce Motion replaces this with a short fade of every element together.
     /// - Parameter entrance: The timing and travel of the animation.
-    private func animateEntrance(_ entrance: WelcomeEntrance) {
+    /// - Returns: How long the animation will run, from the first element starting to the last settling.
+    private func animateEntrance(_ entrance: WelcomeEntrance) -> TimeInterval {
         pendingEntrance = nil
 
-        guard !UIAccessibility.isVoiceOverRunning else {
+        guard !UIAccessibility.isVoiceOverRunning, !entranceElements.isEmpty else {
             endEntranceAnimation()
-            return
+            return 0
         }
 
         // Finish layout so every element animates toward its final position.
@@ -488,6 +491,7 @@ internal final class WelcomePageContentView: UIView {
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
         let duration = reducesMotion ? min(entrance.duration, 0.4) : max(0, entrance.duration)
         let stagger = reducesMotion ? 0 : max(0, entrance.stagger)
+        let span = duration + stagger * Double(entranceElements.count - 1)
 
         for (index, element) in entranceElements.enumerated() {
             let animator = UIViewPropertyAnimator(duration: duration, dampingRatio: 1) {
@@ -500,7 +504,6 @@ internal final class WelcomePageContentView: UIView {
 
         // Clear the blur over the same span, so it sharpens as the last element settles.
         if let blur = entranceBlur {
-            let span = duration + stagger * Double(max(0, entranceElements.count - 1))
             let animator = UIViewPropertyAnimator(duration: span, curve: .easeOut) {
                 blur.clear()
             }
@@ -518,6 +521,8 @@ internal final class WelcomePageContentView: UIView {
                 }
             }
         }
+
+        return span
     }
 
     /// Removes any transient entrance state and restores every element to its resting appearance.

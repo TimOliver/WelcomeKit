@@ -553,20 +553,48 @@ final class WelcomeViewControllerTests: XCTestCase {
         let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
         let page = try XCTUnwrap(scroll.superview)
         let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let blurs = { self.descendants(page).filter { $0 is UIVisualEffectView } }
 
-        // Before the page settles, its elements are hidden beneath the blur.
+        // Before the page settles, its elements are hidden beneath the blur, and the footer is hidden.
         XCTAssertEqual(line.alpha, 0)
         XCTAssertEqual(blurs().count, UIAccessibility.isReduceMotionEnabled ? 0 : 1)
+        XCTAssertEqual(primary.alpha, 0)
+        XCTAssertEqual(progress.alpha, 0)
 
-        // Once it settles, every element returns to rest and the blur is removed.
+        // Once it settles, every element returns to rest, the blur is removed, and the footer appears.
         appear(controller)
-        for _ in 0..<40 where !blurs().isEmpty || line.alpha < 1 {
+        for _ in 0..<40 where !blurs().isEmpty || line.alpha < 1 || primary.alpha < 1 {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         XCTAssertEqual(line.alpha, 1)
         XCTAssertEqual(line.transform, .identity)
         XCTAssertTrue(blurs().isEmpty)
+        XCTAssertEqual(primary.alpha, 1)
+        XCTAssertEqual(progress.alpha, 1)
+    }
+
+    @MainActor
+    func testLeavingTheFirstPageDuringItsEntranceShowsTheFooterImmediately() throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("The entrance animation is skipped while VoiceOver is running.")
+        }
+        let controller = WelcomeViewController(
+            pages: [informationPage("first"), informationPage("second")],
+            entrance: WelcomeEntrance(duration: 5)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        appear(controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        XCTAssertEqual(primary.alpha, 0)
+
+        disappear(controller)
+        XCTAssertEqual(primary.alpha, 1)
+        XCTAssertEqual(progress.alpha, 1)
     }
 
     @MainActor
@@ -579,7 +607,9 @@ final class WelcomeViewControllerTests: XCTestCase {
         let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
         let page = try XCTUnwrap(scroll.superview)
         let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
         XCTAssertEqual(line.alpha, 1)
+        XCTAssertEqual(primary.alpha, 1)
         XCTAssertFalse(descendants(page).contains { $0 is UIVisualEffectView })
     }
 

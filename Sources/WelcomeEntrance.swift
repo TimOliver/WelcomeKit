@@ -26,6 +26,7 @@ import UIKit
 ///
 /// Each element of the page — its media, every line of its title, its body, caption, and
 /// options — fades in and rises into place, one after another, while a blur over the page clears.
+/// The page indicator and primary button then fade in as the last elements settle.
 /// Break the title with `\n` to animate its lines separately:
 ///
 /// ```swift

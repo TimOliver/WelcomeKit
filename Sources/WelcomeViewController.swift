@@ -114,6 +114,12 @@ public final class WelcomeViewController: UIViewController {
     /// The last page size, used to detect rotation and changes to the available window size.
     private var previousViewportSize: CGSize = .zero
 
+    /// Whether the footer is hidden until the first page's entrance animation brings it in.
+    private var isFooterAwaitingEntrance = false
+
+    /// Fades the footer in near the end of the entrance, retained so it can be interrupted.
+    private var footerEntranceAnimator: UIViewPropertyAnimator?
+
     // MARK: - View Creation
 
     /// Creates a new onboarding flow with independent navigation and pending answers.
@@ -387,6 +393,13 @@ public final class WelcomeViewController: UIViewController {
         view.addSubview(primaryButton)
 
         configurePrimaryButtonFont()
+
+        // Like the first page, the footer starts hidden so it doesn't appear before the entrance.
+        // VoiceOver skips the entrance, so the footer is shown immediately.
+        if entrance != nil, !UIAccessibility.isVoiceOverRunning {
+            isFooterAwaitingEntrance = true
+            setFooterAlpha(0)
+        }
     }
 
     /// Lets the primary button configuration apply its scaled title font across state changes.
@@ -511,13 +524,61 @@ public final class WelcomeViewController: UIViewController {
         }
         guard !content.isActive else { return }
 
-        content.activate(animatingEntrance: state.consumeEntranceAnimation())
+        let entranceDuration = content.activate(animatingEntrance: state.consumeEntranceAnimation())
+        revealFooter(endingWith: entranceDuration)
     }
 
     /// Stops the active page's media and any unfinished entrance animation.
     private func deactivateContent() {
+        // Leaving the page before its entrance finishes shows the footer straight away.
+        if activeContent != nil {
+            finishFooterEntrance()
+        }
         activeContent?.deactivate()
         activeContent = nil
+    }
+
+    // MARK: - Footer Entrance
+
+    /// Fades the footer in over the final moments of the first page's entrance.
+    /// - Parameter entranceDuration: How long the page's entrance runs, or zero to show the footer now.
+    private func revealFooter(endingWith entranceDuration: TimeInterval) {
+        guard isFooterAwaitingEntrance, footerEntranceAnimator == nil else { return }
+        guard entranceDuration > 0 else {
+            finishFooterEntrance()
+            return
+        }
+
+        // A plain fade, starting shortly before the content settles and finishing just after.
+        let fadeDuration = min(0.6, entranceDuration)
+        let animator = UIViewPropertyAnimator(duration: fadeDuration, curve: .easeInOut) { [weak self] in
+            self?.setFooterAlpha(1)
+        }
+        animator.addCompletion { [weak self] _ in
+            self?.footerEntranceAnimator = nil
+            self?.isFooterAwaitingEntrance = false
+        }
+        footerEntranceAnimator = animator
+        animator.startAnimation(afterDelay: max(0, entranceDuration - 0.4))
+    }
+
+    /// Ends any footer fade and shows the footer at full opacity.
+    private func finishFooterEntrance() {
+        guard isFooterAwaitingEntrance else { return }
+        print("DEBUGFOOTER", Thread.callStackSymbols.prefix(6).joined(separator: "\n"))
+        if let animator = footerEntranceAnimator, animator.state == .active {
+            animator.stopAnimation(true)
+        }
+        footerEntranceAnimator = nil
+        isFooterAwaitingEntrance = false
+        setFooterAlpha(1)
+    }
+
+    /// Sets the opacity of the page indicator and primary button together.
+    /// - Parameter alpha: The footer's opacity.
+    private func setFooterAlpha(_ alpha: CGFloat) {
+        pageControl.alpha = alpha
+        primaryButton.alpha = alpha
     }
 
     // MARK: - Flow Completion
