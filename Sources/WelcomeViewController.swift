@@ -433,8 +433,10 @@ public final class WelcomeViewController: UIViewController {
         primaryButton.configuration?.title = state.isLastPage ? strings.getStarted : strings.continue
         pageControl.currentPage = state.index
 
-        // Ignore repeated actions during a transition and after a terminal outcome.
-        let enabled = !state.isFinished && !isTransitioning && !isNavigationBarTransitioning
+        // Controls stay enabled during transitions so nothing flickers at the edges of the screen
+        // between swipes. Each action, and the navigation bar delegate for Back, decides what a
+        // tap mid-transition does. Only a finished flow disables them.
+        let enabled = !state.isFinished
         for item in pageNavigationItems {
             item.backBarButtonItem?.isEnabled = enabled
             item.rightBarButtonItem?.isEnabled = enabled
@@ -447,6 +449,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Advances one page, or returns the final answers when Get Started is tapped.
     @objc private func advance() {
+        // A page change already in flight takes priority, so a quick second tap can't skip a page.
         guard !isTransitioning, !isNavigationBarTransitioning, !state.isFinished else { return }
 
         if state.isLastPage {
@@ -458,7 +461,9 @@ public final class WelcomeViewController: UIViewController {
 
     /// Ends an unfinished flow without returning its pending answers.
     @objc private func skip() {
-        guard !isTransitioning, !isNavigationBarTransitioning else { return }
+        // Skipping is valid from any page, so it may interrupt a swipe. A native Back pop is
+        // still mid-update of the navigation bar's items, so let that finish first.
+        guard !isNavigationBarTransitioning else { return }
         finish(state.skip())
     }
 

@@ -386,8 +386,11 @@ final class WelcomeViewControllerTests: XCTestCase {
         let viewportSize = collection.bounds.size
 
         primary.sendActions(for: .touchUpInside)
-        XCTAssertFalse(primary.isEnabled)
-        XCTAssertFalse(skip.isEnabled)
+
+        // The buttons stay enabled mid-transition, but a second Continue can't skip a page.
+        XCTAssertTrue(primary.isEnabled)
+        XCTAssertTrue(skip.isEnabled)
+        primary.sendActions(for: .touchUpInside)
         XCTAssertEqual(controller.currentPageID, "first")
         // Dismiss before the animation advances from the starting page. Mutating
         // contentOffset here would cancel the animation through a different path.
@@ -410,7 +413,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         // not modify the item stack while that transition is still in flight.
         XCTAssertTrue(try requestNativeBack(in: controller))
         XCTAssertEqual(controller.currentPageID, "second")
-        XCTAssertFalse(primary.isEnabled)
+        XCTAssertTrue(primary.isEnabled)
+        primary.sendActions(for: .touchUpInside)
         XCTAssertFalse(try requestNativeBack(in: controller))
         await host.dismiss()
         XCTAssertEqual(controller.currentPageID, "first")
@@ -451,7 +455,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         controller.view.frame.size = CGSize(width: 844, height: 390)
         layout(controller)
         XCTAssertEqual(controller.currentPageID, "first")
-        XCTAssertFalse(primary.isEnabled)
+        XCTAssertTrue(primary.isEnabled)
         XCTAssertFalse(collection.isScrollEnabled)
         XCTAssertEqual(firstPageActivations, 0)
 
@@ -473,6 +477,27 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testSkipInterruptsASwipe() throws {
+        let recorder = OutcomeRecorder()
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second"), informationPage("third")
+        ])
+        controller.delegate = recorder
+        let host = ViewHost(controller)
+        defer { host.close() }
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        appear(controller)
+
+        controller.scrollViewWillBeginDragging(collection)
+        collection.setContentOffset(CGPoint(x: collection.bounds.width * 0.5, y: 0), animated: false)
+        XCTAssertTrue(try findBarButton("welcome.skip", in: controller).isEnabled)
+        try tap("welcome.skip", in: controller)
+
+        XCTAssertEqual(recorder.outcomes, [.skipped])
+        XCTAssertFalse(collection.isUserInteractionEnabled)
+    }
+
+    @MainActor
     func testInterruptedUserDragSnapsToTheNearestPageBeforeReappearing() throws {
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second")
@@ -490,7 +515,10 @@ final class WelcomeViewControllerTests: XCTestCase {
             controller.scrollViewWillBeginDragging(collection)
             collection.setContentOffset(CGPoint(x: width * CGFloat(partialOffset), y: 0), animated: false)
             layout(controller)
-            XCTAssertFalse(primary.isEnabled)
+
+            // Continue stays enabled during the drag, but a tap doesn't fight the user's finger.
+            XCTAssertTrue(primary.isEnabled)
+            primary.sendActions(for: .touchUpInside)
 
             // There is no drag/deceleration completion callback before disappearance.
             disappear(controller)
