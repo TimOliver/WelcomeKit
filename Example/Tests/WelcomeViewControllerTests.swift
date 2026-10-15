@@ -958,6 +958,45 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testFooterBackgroundAppearsOnlyWhileContentFlowsBeneathIt() throws {
+        let tallPage = WelcomePage(id: "choices", title: "Choose how to personalize your experience",
+                                   body: "These options can be changed later. Your preferences stay under your control.",
+                                   options: [
+                                       WelcomeOption(id: "sync", title: "Keep my preferences synchronized"),
+                                       WelcomeOption(id: "analytics", title: "Share anonymous usage information")
+                                   ])
+        let controller = WelcomeViewController(pages: [tallPage, informationPage("short")], entrance: nil)
+        let host = ViewHost(controller, size: CGSize(width: 844, height: 390))
+        defer { host.close() }
+        setContentSizeCategory(.accessibilityExtraExtraExtraLarge, on: controller, in: host)
+        layout(controller)
+        appear(controller)
+
+        let background: UIVisualEffectView = try find("welcome.footer.background", in: controller.view)
+        let scroll: UIScrollView = try find("welcome.content.choices", in: controller.view)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+
+        // At the top, the tall page's content runs beneath the footer.
+        XCTAssertNotNil(background.effect)
+        XCTAssertNil(background.mask)
+        XCTAssertFalse(background.isUserInteractionEnabled)
+
+        // Scrolled to the end, the content finishes above the footer.
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        XCTAssertNil(background.effect)
+
+        // Swiping toward a page whose content fits, the background switches off past halfway.
+        scroll.contentOffset.y = 0
+        XCTAssertNotNil(background.effect)
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        controller.scrollViewWillBeginDragging(collection)
+        collection.contentOffset.x = collection.bounds.width * 0.4
+        XCTAssertNotNil(background.effect)
+        collection.contentOffset.x = collection.bounds.width * 0.6
+        XCTAssertNil(background.effect)
+    }
+
+    @MainActor
     func testTallPageScrollsItsLastOptionClearOfTheFooter() throws {
         let controller = WelcomeViewController(pages: [
             WelcomePage(id: "choices", title: "Choose how to personalize your experience",
@@ -989,7 +1028,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         // At the bottom, the last option is fully visible above the footer.
         scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
         let optionFrame = lastOption.convert(lastOption.bounds, to: controller.view)
-        XCTAssertLessThanOrEqual(optionFrame.maxY, progress.frame.minY)
+        XCTAssertLessThanOrEqual(optionFrame.maxY, progress.convert(progress.bounds, to: controller.view).minY)
 
         // The wrapped title must not run underneath the switch.
         let title = try XCTUnwrap(descendants(lastOption).compactMap { $0 as? UILabel }.first {
@@ -1057,7 +1096,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(collection.frame, controller.view.bounds, file: file, line: line)
         XCTAssertGreaterThan(headingFrame.height, 0, file: file, line: line)
         XCTAssertGreaterThanOrEqual(headingFrame.minY, max(back.frame.maxY, skip.frame.maxY), file: file, line: line)
-        XCTAssertLessThanOrEqual(headingFrame.maxY, progress.frame.minY, file: file, line: line)
+        XCTAssertLessThanOrEqual(headingFrame.maxY, progress.convert(progress.bounds, to: controller.view).minY,
+                                 file: file, line: line)
         XCTAssertGreaterThanOrEqual(headingFrame.minX, safeBounds.minX, file: file, line: line)
         XCTAssertLessThanOrEqual(headingFrame.maxX, safeBounds.maxX, file: file, line: line)
     }

@@ -81,13 +81,17 @@ public final class WelcomeViewController: UIViewController {
     /// rebuilding them, so media is created once and option rows keep their own state.
     /// The first page is prepared for the entrance so it never appears before it animates in.
     private lazy var contentViews = state.pages.enumerated().map { index, page in
-        WelcomePageContentView(
+        let content = WelcomePageContentView(
             page: page,
             appearance: appearance,
             entrance: index == 0 ? entrance : nil
         ) { [weak self] optionID, selected in
             self?.state.setSelection(selected, optionID: optionID)
         }
+        content.onContentPositionChange = { [weak self] in
+            self?.updateFooterBackground()
+        }
+        return content
     }
 
     /// Advances to the next page, or completes the flow on the last page.
@@ -95,6 +99,12 @@ public final class WelcomeViewController: UIViewController {
 
     /// Displays the current position without accepting navigation gestures.
     private let pageControl = UIPageControl()
+
+    /// Contains the page indicator and primary button, which page content scrolls beneath.
+    private let footerView = WelcomeFooterView()
+
+    /// The footer's opacity during the first page's entrance, which its background also follows.
+    private var footerEntranceVisibility: CGFloat = 1
 
     /// The settled page whose content lifecycle is active.
     private weak var activeContent: WelcomePageContentView?
@@ -211,7 +221,6 @@ public final class WelcomeViewController: UIViewController {
 
     /// Positions the controls and resizes each page while preserving the current or requested page's identity.
     public override func viewDidLayoutSubviews() {
-        debugLog("didLayoutSubviews")
         super.viewDidLayoutSubviews()
 
         layoutControls()
@@ -273,12 +282,20 @@ public final class WelcomeViewController: UIViewController {
 
         // The primary button grows vertically with its title, keeping the full translation visible.
         let primaryHeight = primaryButtonHeight(for: controlWidth)
-        primaryButton.frame = CGRect(x: controlX, y: safeBounds.maxY - 12 - primaryHeight,
-                                     width: controlWidth, height: primaryHeight)
+        let primaryFrame = CGRect(x: controlX, y: safeBounds.maxY - 12 - primaryHeight,
+                                  width: controlWidth, height: primaryHeight)
         let progressHeight = ceil(pageControl.sizeThatFits(
             CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).height)
-        pageControl.frame = CGRect(x: controlX, y: primaryButton.frame.minY - 12 - progressHeight,
+        let progressFrame = CGRect(x: controlX, y: primaryFrame.minY - 12 - progressHeight,
                                    width: controlWidth, height: progressHeight)
+
+        // The footer spans the full width from just above the page indicator to the bottom of the screen.
+        let footerTop = progressFrame.minY - 12
+        footerView.frame = CGRect(x: 0, y: footerTop, width: view.bounds.width,
+                                  height: max(0, view.bounds.maxY - footerTop))
+        let footerOrigin = footerView.frame.origin
+        primaryButton.frame = primaryFrame.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
+        pageControl.frame = progressFrame.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
 
         // The collection view fills the whole region so content flows all the other content
         collectionView.frame = view.bounds
@@ -286,11 +303,12 @@ public final class WelcomeViewController: UIViewController {
         // Each page scrolls beneath the navigation row and footer, but keeps its content clear of them.
         let insets = UIEdgeInsets(top: navigationRowMaxY + 8,
                                   left: safeBounds.minX,
-                                  bottom: max(0, view.bounds.maxY - pageControl.frame.minY + 8),
+                                  bottom: max(0, view.bounds.maxY - progressFrame.minY + 8),
                                   right: max(0, view.bounds.maxX - safeBounds.maxX))
         for content in contentViews {
             content.contentInsets = insets
         }
+        updateFooterBackground()
     }
 
     /// Measures a navigation button at its natural size, with at least a 44-point touch target.
@@ -408,8 +426,9 @@ public final class WelcomeViewController: UIViewController {
         pageControl.accessibilityTraits = .staticText
         pageControl.accessibilityIdentifier = "welcome.progress"
 
-        view.addSubview(pageControl)
-        view.addSubview(primaryButton)
+        footerView.addSubview(pageControl)
+        footerView.addSubview(primaryButton)
+        view.addSubview(footerView)
 
         configurePrimaryButtonFont()
 
@@ -491,18 +510,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Advances one page, or returns the final answers when Get Started is tapped.
 
-    // DEBUG-TEMP
-    private func debugLog(_ message: String) {
-        let line = "\(Date().timeIntervalSince1970) \(message) index=\(state.index) transitioning=\(isTransitioning) target=\(String(describing: programmaticTarget)) offset=\(collectionView.contentOffset.x) dragging=\(collectionView.isDragging) decel=\(collectionView.isDecelerating) scrollEnabled=\(collectionView.isScrollEnabled)\n"
-        let url = URL(fileURLWithPath: "/tmp/welcomekit-debug.log")
-        if let handle = try? FileHandle(forWritingTo: url) {
-            handle.seekToEndOfFile(); handle.write(line.data(using: .utf8)!); try? handle.close()
-        } else {
-            try? line.data(using: .utf8)!.write(to: url)
-        }
-    }
     @objc private func advance() {
-        debugLog("advance")
         // A page change already in flight takes priority, so a quick second tap can't skip a page.
         guard !isTransitioning, !state.isFinished else { return }
 
@@ -529,7 +537,6 @@ public final class WelcomeViewController: UIViewController {
     /// Starts a button-driven transition and activates the destination only after scrolling settles.
     /// - Parameter index: The destination's position in the configured page list.
     private func navigate(to index: Int) {
-        debugLog("navigate")
         guard !isTransitioning, !state.isFinished, state.pages.indices.contains(index) else { return }
 
         // Suspend media and further navigation until this transition has finished.
@@ -559,7 +566,6 @@ public final class WelcomeViewController: UIViewController {
     /// Commits the settled page, restores its answers, and optionally moves VoiceOver focus to its heading.
     /// - Parameter announce: Whether to announce the page after a user-initiated transition.
     private func settleOnVisiblePage(announce: Bool) {
-        debugLog("settle")
         guard !state.isFinished else { return }
 
         // Button navigation has an explicit destination; swipes resolve to the viewport's center.
@@ -655,6 +661,28 @@ public final class WelcomeViewController: UIViewController {
     private func setFooterAlpha(_ alpha: CGFloat) {
         pageControl.alpha = alpha
         primaryButton.alpha = alpha
+        footerEntranceVisibility = alpha
+        updateFooterBackground()
+    }
+
+    /// Shows the footer's background only while page content flows beneath it. Mid-swipe, it
+    /// blends between the two pages on screen, switching once the blend passes halfway.
+    private func updateFooterBackground() {
+        guard !contentViews.isEmpty else { return }
+
+        let lastIndex = contentViews.count - 1
+        let position = min(max(pagePosition(), 0), CGFloat(lastIndex))
+        let lower = Int(position.rounded(.down))
+        let upper = min(lower + 1, lastIndex)
+        let progress = position - CGFloat(lower)
+
+        // Each page's own visibility, so a page with a lot of overflow can't dominate the blend.
+        func visibility(of content: WelcomePageContentView) -> CGFloat {
+            min(max(content.contentDepthBeneathFooter / 16, 0), 1)
+        }
+        let blended = visibility(of: contentViews[lower]) * (1 - progress)
+            + visibility(of: contentViews[upper]) * progress
+        footerView.setShowsBackground(blended * footerEntranceVisibility > 0.5, animated: isVisible)
     }
 
     // MARK: - Flow Completion
@@ -715,7 +743,6 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
 
     /// Suspends media and button navigation while the user is paging horizontally.
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        debugLog("willBeginDragging")
         guard scrollView === collectionView, !state.isFinished else { return }
 
         deactivateContent()
@@ -728,6 +755,7 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard scrollView === collectionView, !state.isFinished else { return }
         updateNavigationButtonVisibility()
+        updateFooterBackground()
 
         // Between two cells there is no item at the center, so keep the current indicator.
         let center = CGPoint(x: collectionView.bounds.midX, y: collectionView.bounds.midY)
@@ -745,7 +773,6 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
 
     /// Settles a swipe after its remaining momentum has stopped.
     public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        debugLog("didEndDecelerating")
         if scrollView === collectionView {
             settleOnVisiblePage(announce: true)
         }
@@ -753,7 +780,6 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
 
     /// Settles an animated transition initiated by Back or Continue.
     public func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        debugLog("didEndScrollingAnimation")
         if scrollView === collectionView {
             settleOnVisiblePage(announce: true)
         }

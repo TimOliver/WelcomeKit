@@ -97,6 +97,18 @@ internal final class WelcomePageContentView: UIView {
     /// A live blur over the page that clears during the entrance.
     private var entranceBlur: WelcomeEntranceBlurView?
 
+    /// Called when the page scrolls vertically or lays out, so the controller can show a
+    /// background behind its footer only while content flows beneath it.
+    var onContentPositionChange: (() -> Void)?
+
+    /// How far the page's content extends beneath the footer at the current scroll position,
+    /// in points. Negative while the content ends above the footer, and zero before layout.
+    var contentDepthBeneathFooter: CGFloat {
+        guard bounds.height > 0 else { return 0 }
+        let contentBottom = contentContainer.convert(composition.frame, to: self).maxY
+        return contentBottom - (bounds.height - contentInsets.bottom)
+    }
+
     /// The element the controller should focus after settling on this page.
     var headingAccessibilityElement: Any? {
         titleView
@@ -246,6 +258,9 @@ internal final class WelcomePageContentView: UIView {
             let offset = min(max(0, scrollView.contentOffset.y), maximumOffset)
             scrollView.contentOffset = CGPoint(x: 0, y: offset)
         }
+
+        // A resize or text size change can move the content's bottom without scrolling.
+        onContentPositionChange?()
     }
 
     /// Asks the media view for a new height only when its available width has changed.
@@ -325,6 +340,7 @@ internal final class WelcomePageContentView: UIView {
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.accessibilityIdentifier = "welcome.content.\(page.id.rawValue)"
+        scrollView.delegate = self
         addSubview(scrollView)
 
         // Separate the scrollable area from the content's preferred width and height.
@@ -557,5 +573,15 @@ internal final class WelcomePageContentView: UIView {
         views += [bodyLabel, captionLabel].filter { !$0.isHidden }
         views += page.options.compactMap { optionRows[$0.id] }
         return views
+    }
+}
+
+// MARK: - Scroll View Delegate
+
+extension WelcomePageContentView: UIScrollViewDelegate {
+
+    /// Reports vertical scrolling, which moves the content relative to the footer.
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        onContentPositionChange?()
     }
 }
