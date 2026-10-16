@@ -602,6 +602,28 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testLayoutDuringARubberBandDoesNotDisturbTheScrollPosition() throws {
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second")
+        ], entrance: nil)
+        let host = ViewHost(controller, attachesToWindow: true)
+        defer { host.close() }
+        layout(controller)
+        appear(controller)
+        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+
+        // Pulled past the first page, as when the user rubber-bands, a layout pass, such as the one
+        // releasing the swipe requests, must leave the scroll position for the scroll view to bounce back.
+        controller.scrollViewWillBeginDragging(pages)
+        pages.contentOffset.x = -60
+        var target = CGPoint.zero
+        controller.scrollViewWillEndDragging(pages, withVelocity: .zero, targetContentOffset: &target)
+        controller.view.layoutIfNeeded()
+        XCTAssertEqual(pages.contentOffset.x, -60, accuracy: 0.5)
+        XCTAssertEqual(controller.currentPageID, "first")
+    }
+
+    @MainActor
     func testSkipInterruptsASwipe() throws {
         let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(pages: [

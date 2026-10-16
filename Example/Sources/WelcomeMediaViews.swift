@@ -14,8 +14,11 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
 
     // MARK: - Private Properties
 
-    /// The icon's side length, in points.
-    private static let side: CGFloat = 124
+    /// The icon's side length above the text, in points.
+    private static let side: CGFloat = 148
+
+    /// The largest the icon grows beside the text in landscape, where it has a column to itself.
+    private static let sideBySideMaximumSide: CGFloat = 200
 
     /// The neutral app tile, assembled entirely within the example target.
     private let icon = AppTileView()
@@ -49,7 +52,8 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        let side = min(Self.side, bounds.width, bounds.height)
+        // The page sizes the view to the icon's preferred size, so fill the shorter dimension.
+        let side = min(bounds.width, bounds.height)
         let x = effectiveUserInterfaceLayoutDirection == .rightToLeft ? bounds.width - side : 0
         icon.frame = CGRect(x: x, y: 0, width: side, height: side)
         icon.layer.shadowPath = UIBezierPath(roundedRect: icon.bounds, cornerRadius: side * 0.24).cgPath
@@ -60,9 +64,10 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
         min(Self.side, width)
     }
 
-    /// Beside the text in landscape, takes only the icon's own size so it sits centered in its column.
+    /// Beside the text in landscape, grows larger but stays within the column and the screen's
+    /// height, taking only its own size so it sits centered in its column.
     func preferredSize(fitting size: CGSize) -> CGSize {
-        let side = min(Self.side, size.width)
+        let side = max(0, min(Self.sideBySideMaximumSide, size.width, size.height))
         return CGSize(width: side, height: side)
     }
 }
