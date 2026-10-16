@@ -150,7 +150,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
 
         // A settled page lines up with the horizontally paged container.
         let page = app.scrollViews["welcome.content.\(id)"]
-        let pages = app.collectionViews["welcome.pages"]
+        let pages = app.scrollViews["welcome.pages"]
         let deadline = Date().addingTimeInterval(5)
         while abs(page.frame.minX - pages.frame.minX) > 0.5, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))

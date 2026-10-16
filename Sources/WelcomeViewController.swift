@@ -62,11 +62,13 @@ public final class WelcomeViewController: UIViewController {
     /// The animation the first page plays once per presentation, or `nil` for none.
     private let entrance: WelcomeEntrance?
 
-    /// A horizontal layout that follows the interface's reading direction.
-    private let layout = WelcomePagingLayout()
+    /// The horizontally paged container. It holds every page's content view side by side for the
+    /// life of the flow, so nothing is removed mid-animation and each page keeps its own state.
+    private let pagingScrollView = UIScrollView()
 
-    /// The horizontally paged container. Each cell owns a vertically scrollable page.
-    private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+    /// Whether Continue or Back is animating between pages. Back and Skip stay unhidden until it
+    /// finishes, so a fade-out completes rather than being cut short.
+    private var isAnimatingPageChange = false
 
     /// Returns to the previous page. Hidden on the first page, and fades with the pages' scroll position.
     private let backButton = UIButton(type: .system)
@@ -77,8 +79,8 @@ public final class WelcomeViewController: UIViewController {
     /// The bottom of the row containing Back and Skip, which page content stays clear of.
     private var navigationRowMaxY: CGFloat = 0
 
-    /// One content view per page for the life of the flow. Cells display these rather than
-    /// rebuilding them, so media is created once and option rows keep their own state.
+    /// One content view per page for the life of the flow, so media is created once and option
+    /// rows keep their own state.
     /// The first page is prepared for the entrance so it never appears before it animates in.
     private lazy var contentViews = state.pages.enumerated().map { index, page in
         let content = WelcomePageContentView(
@@ -195,7 +197,7 @@ public final class WelcomeViewController: UIViewController {
             view.tintColor = tintColor
         }
 
-        configureCollectionView()
+        configurePagingScrollView()
         configureNavigationButtons()
         configureControls()
         updateControls()
@@ -206,9 +208,8 @@ public final class WelcomeViewController: UIViewController {
         super.viewDidAppear(animated)
 
         isVisible = true
-        collectionView.layoutIfNeeded()
-        collectionView.scrollToItem(at: IndexPath(item: state.index, section: 0),
-                                    at: .centeredHorizontally, animated: false)
+        view.layoutIfNeeded()
+        pagingScrollView.contentOffset = contentOffset(forPage: state.index)
         settleOnVisiblePage(announce: false)
     }
 
@@ -219,15 +220,12 @@ public final class WelcomeViewController: UIViewController {
         isVisible = false
         deactivateContent()
 
-        // Resolve an interrupted button transition before the next appearance.
-        let center = CGPoint(x: collectionView.bounds.midX, y: collectionView.bounds.midY)
-        let target = programmaticTarget ?? collectionView.indexPathForItem(at: center)?.item ?? state.index
-
-        // Cancel scrolling before clearing its destination in stopTransition().
-        collectionView.setContentOffset(collectionView.contentOffset, animated: false)
+        // Resolve an interrupted transition before the next appearance: a button transition keeps
+        // its destination, and a swipe snaps to the nearest page.
+        let target = programmaticTarget ?? nearestPageIndex()
+        pagingScrollView.layer.removeAllAnimations()
         state.move(to: target)
-        collectionView.scrollToItem(at: IndexPath(item: state.index, section: 0),
-                                    at: .centeredHorizontally, animated: false)
+        pagingScrollView.contentOffset = contentOffset(forPage: state.index)
         stopTransition()
     }
 
@@ -239,7 +237,7 @@ public final class WelcomeViewController: UIViewController {
 
         layoutControls()
 
-        let size = collectionView.bounds.size
+        let size = pagingScrollView.bounds.size
         guard size.width > 0, size.height > 0, size != previousViewportSize else { return }
         previousViewportSize = size
 
@@ -247,15 +245,9 @@ public final class WelcomeViewController: UIViewController {
         // interrupted animated transition. Do not derive the new index from an old offset.
         let index = programmaticTarget ?? state.index
         deactivateContent()
-        collectionView.setContentOffset(collectionView.contentOffset, animated: false)
-
-        // Complete the new layout before scrolling to the preserved page.
-        layout.itemSize = size
-        layout.invalidateLayout()
-        collectionView.layoutIfNeeded()
+        pagingScrollView.layer.removeAllAnimations()
         state.move(to: index)
-        collectionView.scrollToItem(at: IndexPath(item: index, section: 0),
-                                    at: .centeredHorizontally, animated: false)
+        pagingScrollView.contentOffset = contentOffset(forPage: index)
 
         stopTransition()
         activateCurrentContent()
@@ -311,8 +303,8 @@ public final class WelcomeViewController: UIViewController {
         primaryButton.frame = primaryFrame.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
         pageControl.frame = progressFrame.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
 
-        // The collection view fills the whole region so content flows all the other content
-        collectionView.frame = view.bounds
+        // The pages fill the whole view, so content flows beneath the navigation row and footer.
+        layoutPages()
 
         // Each page scrolls beneath the navigation row and footer, but keeps its content clear of them.
         let insets = UIEdgeInsets(top: navigationRowMaxY + 8,
@@ -346,22 +338,33 @@ public final class WelcomeViewController: UIViewController {
 
     // MARK: - View Configuration
 
-    /// Configures edge-to-edge horizontal paging between the fixed navigation and footer.
-    private func configureCollectionView() {
-        layout.scrollDirection = .horizontal
-        layout.minimumLineSpacing = 0
-        layout.minimumInteritemSpacing = 0
+    /// Configures edge-to-edge horizontal paging between the fixed navigation and footer, with
+    /// every page's content view added once for the life of the flow.
+    private func configurePagingScrollView() {
+        // Each page fills the viewport; vertical scrolling belongs to the page's content view.
+        pagingScrollView.backgroundColor = .clear
+        pagingScrollView.isPagingEnabled = true
+        pagingScrollView.showsHorizontalScrollIndicator = false
+        pagingScrollView.showsVerticalScrollIndicator = false
+        pagingScrollView.alwaysBounceVertical = false
+        pagingScrollView.contentInsetAdjustmentBehavior = .never
+        pagingScrollView.delegate = self
+        pagingScrollView.accessibilityIdentifier = "welcome.pages"
+        for content in contentViews {
+            pagingScrollView.addSubview(content)
+        }
+        view.addSubview(pagingScrollView)
+    }
 
-        // Each item fills the viewport; vertical scrolling belongs to the page's content view.
-        collectionView.backgroundColor = .clear
-        collectionView.isPagingEnabled = true
-        collectionView.showsHorizontalScrollIndicator = false
-        collectionView.contentInsetAdjustmentBehavior = .never
-        collectionView.dataSource = self
-        collectionView.delegate = self
-        collectionView.register(WelcomeHostingCell.self, forCellWithReuseIdentifier: "page")
-        collectionView.accessibilityIdentifier = "welcome.pages"
-        view.addSubview(collectionView)
+    /// Places each page side by side in reading order, so the first page is on the right in
+    /// right-to-left interfaces. Keeps the current offset; resizing restores the page separately.
+    private func layoutPages() {
+        pagingScrollView.frame = view.bounds
+        let size = pagingScrollView.bounds.size
+        for (index, content) in contentViews.enumerated() {
+            content.frame = CGRect(origin: CGPoint(x: pageOriginX(forPage: index), y: 0), size: size)
+        }
+        pagingScrollView.contentSize = CGSize(width: size.width * CGFloat(contentViews.count), height: size.height)
     }
 
     /// Creates Back and Skip as plain buttons, so they can fade in step with the pages. A
@@ -476,6 +479,12 @@ public final class WelcomeViewController: UIViewController {
         primaryButton.configuration?.title = primaryTitle
         pageControl.currentPage = state.index
 
+        // Every page is in the scroll view, so keep VoiceOver on the current one rather than
+        // letting it wander onto pages off screen.
+        for (index, content) in contentViews.enumerated() {
+            content.accessibilityElementsHidden = index != state.index
+        }
+
         // Controls stay enabled during transitions so nothing flickers at the edges of the screen
         // between swipes. Each action decides what a tap mid-transition does. Only a finished
         // flow disables them.
@@ -498,34 +507,66 @@ public final class WelcomeViewController: UIViewController {
     }
 
     /// Sets a navigation button's opacity, removing it from hit testing and VoiceOver once it's invisible.
+    /// During Continue or Back the opacity animates, so the button is only hidden once that finishes.
     /// - Parameters:
     ///   - alpha: The button's opacity.
     ///   - button: Back or Skip.
     private func setVisibility(_ alpha: CGFloat, of button: UIButton) {
         button.alpha = alpha
-        button.isHidden = alpha < 0.01
+        if alpha >= 0.01 {
+            button.isHidden = false
+        } else if !isAnimatingPageChange {
+            button.isHidden = true
+        }
     }
 
     /// The page at the center of the viewport, including how far it is through a transition.
     /// - Returns: A fractional index in the configured page order, or the settled page before layout.
     private func pagePosition() -> CGFloat {
-        guard collectionView.bounds.width > 0,
-              let first = layout.layoutAttributesForItem(at: IndexPath(item: 0, section: 0))?.frame,
-              first.width > 0 else { return CGFloat(state.index) }
+        pagePosition(atContentOffsetX: pagingScrollView.contentOffset.x)
+    }
 
-        // Measure from the first page's actual frame, which sits at the far end when the
-        // layout flips for right-to-left interfaces. The step's sign carries the direction.
-        var step = first.width
-        if state.pages.count > 1,
-           let second = layout.layoutAttributesForItem(at: IndexPath(item: 1, section: 0))?.frame {
-            step = second.minX - first.minX
-        }
-        guard step != 0 else { return CGFloat(state.index) }
-        return (collectionView.contentOffset.x - first.minX) / step
+    /// The page shown at a horizontal content offset, including how far it is between pages.
+    /// - Parameter offsetX: A horizontal content offset of the paging scroll view.
+    /// - Returns: A fractional index in the configured page order, or the settled page before layout.
+    private func pagePosition(atContentOffsetX offsetX: CGFloat) -> CGFloat {
+        let width = pagingScrollView.bounds.width
+        guard width > 0 else { return CGFloat(state.index) }
+
+        // Pages run in reverse in right-to-left interfaces, with the first page at the far end.
+        let position = offsetX / width
+        return isRightToLeft ? CGFloat(state.pages.count - 1) - position : position
+    }
+
+    /// The page closest to the center of the viewport.
+    /// - Parameter offsetX: A horizontal content offset, or the current one when `nil`.
+    /// - Returns: A valid page index.
+    private func nearestPageIndex(atContentOffsetX offsetX: CGFloat? = nil) -> Int {
+        let position = pagePosition(atContentOffsetX: offsetX ?? pagingScrollView.contentOffset.x)
+        return min(max(Int(position.rounded()), 0), state.pages.count - 1)
+    }
+
+    /// Whether pages run from right to left.
+    private var isRightToLeft: Bool {
+        view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+    }
+
+    /// The horizontal position of a page within the paging scroll view's content.
+    /// - Parameter index: A page index in the configured order.
+    /// - Returns: The page's leading edge in content coordinates.
+    private func pageOriginX(forPage index: Int) -> CGFloat {
+        let slot = isRightToLeft ? state.pages.count - 1 - index : index
+        return CGFloat(slot) * pagingScrollView.bounds.width
+    }
+
+    /// The content offset that shows a page.
+    /// - Parameter index: A page index in the configured order.
+    /// - Returns: The content offset with that page filling the viewport.
+    private func contentOffset(forPage index: Int) -> CGPoint {
+        CGPoint(x: pageOriginX(forPage: index), y: 0)
     }
 
     /// Advances one page, or returns the final answers when Get Started is tapped.
-
     @objc private func advance() {
         // A page change already in flight takes priority, so a quick second tap can't skip a page.
         guard !isTransitioning, !state.isFinished else { return }
@@ -559,24 +600,45 @@ public final class WelcomeViewController: UIViewController {
         deactivateContent()
         programmaticTarget = index
         isTransitioning = true
-        collectionView.isScrollEnabled = false
+        pagingScrollView.isScrollEnabled = false
         updateControls()
 
-        // A transition without animation does not receive UIKit's scrolling-animation callback.
-        let animated = !UIAccessibility.isReduceMotionEnabled && isVisible
-        collectionView.scrollToItem(at: IndexPath(item: index, section: 0),
-                                    at: .centeredHorizontally, animated: animated)
-        if !animated {
+        let destination = contentOffset(forPage: index)
+        guard !UIAccessibility.isReduceMotionEnabled, isVisible else {
+            pagingScrollView.contentOffset = destination
             settleOnVisiblePage(announce: true)
+            return
+        }
+
+        // Setting the offset inside a spring animation moves the pages along the spring. The scroll
+        // view reports the change within the animation, so Back, Skip, and the footer's background
+        // animate with the same timing. The pages stay in place throughout, so both remain visible.
+        isAnimatingPageChange = true
+        UIView.animate(withDuration: Self.pageChangeDuration, delay: 0, usingSpringWithDamping: 1,
+                       initialSpringVelocity: Self.pageChangeInitialVelocity,
+                       options: [.allowUserInteraction, .beginFromCurrentState]) {
+            self.pagingScrollView.contentOffset = destination
+        } completion: { [weak self] finished in
+            // An interrupted transition is resolved by whatever interrupted it.
+            guard finished, let self, self.programmaticTarget == index else { return }
+            self.settleOnVisiblePage(announce: true)
         }
     }
+
+    /// How long Continue and Back take to move between pages, in seconds.
+    private static let pageChangeDuration: TimeInterval = 0.5
+
+    /// How quickly Continue and Back start moving, as the share of the distance per second. A
+    /// positive value starts the movement already in motion, like a page released from a flick.
+    private static let pageChangeInitialVelocity: CGFloat = 1.5
 
     /// Clears a transition's destination and restores navigation if the flow is still unfinished.
     private func stopTransition() {
         programmaticTarget = nil
         swipeTarget = nil
         isTransitioning = false
-        collectionView.isScrollEnabled = !state.isFinished
+        isAnimatingPageChange = false
+        pagingScrollView.isScrollEnabled = !state.isFinished
         updateControls()
     }
 
@@ -585,9 +647,8 @@ public final class WelcomeViewController: UIViewController {
     private func settleOnVisiblePage(announce: Bool) {
         guard !state.isFinished else { return }
 
-        // Button navigation has an explicit destination; swipes resolve to the viewport's center.
-        let center = CGPoint(x: collectionView.bounds.midX, y: collectionView.bounds.midY)
-        let index = programmaticTarget ?? collectionView.indexPathForItem(at: center)?.item ?? state.index
+        // Button navigation has an explicit destination; swipes resolve to the nearest page.
+        let index = programmaticTarget ?? nearestPageIndex()
         state.move(to: index)
         stopTransition()
         activateCurrentContent()
@@ -601,12 +662,10 @@ public final class WelcomeViewController: UIViewController {
 
     /// Activates only the settled, visible page and grants the first page its one-time entrance animation.
     private func activateCurrentContent() {
-        guard isVisible, !isTransitioning, !state.isFinished,
-              let cell = collectionView.cellForItem(at: IndexPath(item: state.index, section: 0)) as? WelcomeHostingCell,
-              let content = cell.pageContent else { return }
+        guard isVisible, !isTransitioning, !state.isFinished, pagingScrollView.bounds.width > 0 else { return }
+        let content = contentViews[state.index]
 
-        // Only one page may be active at a time. A reloaded cell hosts the same content view
-        // again, which a cell leaving the viewport may already have deactivated.
+        // Only one page may be active at a time.
         if activeContent !== content {
             deactivateContent()
             activeContent = content
@@ -712,55 +771,18 @@ public final class WelcomeViewController: UIViewController {
         stopTransition()
 
         // Freeze pending content even if the host keeps this controller visible.
-        collectionView.isUserInteractionEnabled = false
+        pagingScrollView.isUserInteractionEnabled = false
         delegate?.welcomeViewController(self, didFinishWith: outcome)
     }
 }
 
-// MARK: - Collection View Data Source & Delegate
+// MARK: - Scroll View Delegate
 
-extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDelegate {
-
-    /// Provides one horizontally paged cell for each configured page.
-    public func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        state.pages.count
-    }
-
-    /// Displays the page's long-lived content view, so cell reuse never rebuilds media or option rows.
-    public func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "page", for: indexPath) as! WelcomeHostingCell
-        cell.host(contentViews[indexPath.item])
-        return cell
-    }
-
-    /// Defers activation until UIKit has made the cell available at its index path.
-    public func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell,
-                               forItemAt indexPath: IndexPath) {
-        // willDisplay may be called before the cell becomes retrievable by index path.
-        // A queued check distinguishes settled activation from partial visibility.
-        DispatchQueue.main.async { [weak self] in
-            self?.activateCurrentContent()
-        }
-    }
-
-    /// Stops media in a cell that has left the viewport, including during a swipe.
-    public func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell,
-                               forItemAt indexPath: IndexPath) {
-        guard let content = (cell as? WelcomeHostingCell)?.pageContent else { return }
-
-        // Clear the active reference too, so a reloaded cell can reactivate the same content view.
-        if content === activeContent {
-            deactivateContent()
-        } else {
-            content.deactivate()
-        }
-    }
-
-    // MARK: - Scroll View Delegate
+extension WelcomeViewController: UIScrollViewDelegate {
 
     /// Suspends media and button navigation while the user is paging horizontally.
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        guard scrollView === collectionView, !state.isFinished else { return }
+        guard scrollView === pagingScrollView, !state.isFinished else { return }
 
         deactivateContent()
         isTransitioning = true
@@ -770,48 +792,43 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
     /// Fades Back and Skip and moves the page indicator with the scroll position, so they follow a
     /// swipe or animated transition live. The flow's current page still changes only on settling.
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === collectionView, !state.isFinished else { return }
+        guard scrollView === pagingScrollView, !state.isFinished else { return }
         updateNavigationButtonVisibility()
         updateFooterBackground()
 
-        // Between two cells there is no item at the center, so keep the current indicator.
-        let center = CGPoint(x: collectionView.bounds.midX, y: collectionView.bounds.midY)
-        guard let index = collectionView.indexPathForItem(at: center)?.item,
-              index != pageControl.currentPage else { return }
-        pageControl.currentPage = index
+        let index = nearestPageIndex()
+        if index != pageControl.currentPage {
+            pageControl.currentPage = index
+        }
     }
 
     /// Notes where a swipe will land as soon as the user lets go, so the primary button's title
     /// changes while the page decelerates into place.
     public func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
                                           targetContentOffset: UnsafeMutablePointer<CGPoint>) {
-        guard scrollView === collectionView, isTransitioning, !state.isFinished else { return }
-
-        // Look up the destination by position, which also handles right-to-left layouts.
-        let target = CGPoint(x: targetContentOffset.pointee.x + collectionView.bounds.width / 2,
-                             y: collectionView.bounds.midY)
-        guard let index = collectionView.indexPathForItem(at: target)?.item else { return }
-        swipeTarget = index
+        guard scrollView === pagingScrollView, isTransitioning, !state.isFinished else { return }
+        swipeTarget = nearestPageIndex(atContentOffsetX: targetContentOffset.pointee.x)
         updateControls()
     }
 
     /// Settles a swipe immediately when it ends without deceleration.
     public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        if scrollView === collectionView, !decelerate {
+        if scrollView === pagingScrollView, !decelerate {
             settleOnVisiblePage(announce: true)
         }
     }
 
     /// Settles a swipe after its remaining momentum has stopped.
     public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        if scrollView === collectionView {
+        if scrollView === pagingScrollView {
             settleOnVisiblePage(announce: true)
         }
     }
 
-    /// Settles an animated transition initiated by Back or Continue.
+    /// Settles a scrolling animation UIKit runs itself, such as VoiceOver's three-finger page scroll.
+    /// Continue and Back settle when their own animation completes.
     public func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        if scrollView === collectionView {
+        if scrollView === pagingScrollView, !isAnimatingPageChange {
             settleOnVisiblePage(announce: true)
         }
     }

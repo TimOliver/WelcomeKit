@@ -7,7 +7,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     // MARK: - Navigation & Outcomes
 
     @MainActor
-    func testRenderedAnswersSurviveNavigationAndCellReloadingAcrossOptionPages() throws {
+    func testRenderedAnswersSurviveNavigationAcrossOptionPages() throws {
         let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(pages: [
             optionsPage("preferences", choices: [
@@ -50,9 +50,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.currentPageID, "finish")
         XCTAssertFalse(isShown(skip))
 
-        // Recreate rendered cells so restoration cannot depend on old option views.
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
-        collection.reloadData()
+        // A relayout must not disturb the restored answers on the way back.
         layout(controller)
         try tap("welcome.back", in: controller)
         XCTAssertEqual(controller.currentPageID, "privacy")
@@ -85,7 +83,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         ]))])
         XCTAssertTrue(controller.parent === host.container)
         XCTAssertTrue(controller.view.superview === host.container.view)
-        XCTAssertFalse(collection.isUserInteractionEnabled)
+        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        XCTAssertFalse(pages.isUserInteractionEnabled)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         XCTAssertFalse(primary.isEnabled)
         XCTAssertFalse(back.isEnabled)
@@ -184,10 +183,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertFalse(option.isSelected)
         try assertAccent(nextTint, for: "welcome.option.first.samples", in: controller)
 
-        // Recreated cells must read the current inherited tint as well as existing controls.
+        // A page that wasn't on screen when the tint changed must also read the current tint.
         try tap("welcome.primary", in: controller)
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
-        collection.reloadData()
         layout(controller)
         XCTAssertEqual(controller.currentPageID, "second")
         try assertAccent(nextTint, for: "welcome.option.second.sync", in: controller)
@@ -268,7 +265,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(createdMedia, 0)
         let host = ViewHost(controller)
         defer { host.close() }
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         XCTAssertGreaterThan(createdMedia, 0)
         XCTAssertTrue(events.isEmpty)
 
@@ -317,45 +314,12 @@ final class WelcomeViewControllerTests: XCTestCase {
         defer { host.close() }
         XCTAssertEqual(createdMedia, 2)
 
-        // Reloading cells, paging away, and paging back must all reuse the same views.
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
-        collection.reloadData()
+        // Relayout, paging away, and paging back must all reuse the same views.
         layout(controller)
         try tap("welcome.primary", in: controller)
         try tap("welcome.back", in: controller)
         XCTAssertEqual(controller.currentPageID, "first")
         XCTAssertEqual(createdMedia, 2)
-    }
-
-    @MainActor
-    func testMediaReactivatesWhenAReloadedCellHostsTheSameContentAgain() throws {
-        var mediaViews: [LifecycleMediaView] = []
-        let media = WelcomeMedia {
-            let view = LifecycleMediaView()
-            mediaViews.append(view)
-            return view
-        }
-        let controller = WelcomeViewController(pages: [
-            informationPage("first", media: media), informationPage("second")
-        ])
-        let host = ViewHost(controller)
-        defer { host.close() }
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
-        appear(controller)
-        let mediaView = try XCTUnwrap(mediaViews.first)
-        XCTAssertTrue(mediaView.isActive)
-
-        // UIKit reports the outgoing cell before a reload rebuilds the visible cells.
-        let indexPath = IndexPath(item: 0, section: 0)
-        let cell = try XCTUnwrap(collection.cellForItem(at: indexPath))
-        controller.collectionView(collection, didEndDisplaying: cell, forItemAt: indexPath)
-        XCTAssertFalse(mediaView.isActive)
-        collection.reloadData()
-        layout(controller)
-        controller.scrollViewDidEndDecelerating(collection)
-
-        XCTAssertTrue(mediaView.isActive)
-        XCTAssertEqual(mediaViews.count, 1)
     }
 
     @MainActor
@@ -370,7 +334,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         defer { host.close() }
         await host.present(controller)
         layout(controller)
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let back = try navigationButton("welcome.back", in: controller)
@@ -442,7 +406,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.currentPageID, "second")
 
         // Resize while Back's transition is still in flight. The resize keeps its destination.
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         try tap("welcome.back", in: controller)
         controller.view.frame.size = CGSize(width: 844, height: 390)
         layout(controller)
@@ -465,7 +429,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         ], entrance: nil)
         let host = ViewHost(controller)
         defer { host.close() }
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
         appear(controller)
@@ -498,7 +462,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         ], entrance: nil)
         let host = ViewHost(controller)
         defer { host.close() }
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         appear(controller)
         let strings = WelcomeStrings()
@@ -543,6 +507,54 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testContinueEasesIntoTheNextPageWithBothPagesAndTheFadesInStep() async throws {
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("Button transitions settle immediately when Reduce Motion is enabled.")
+        }
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second")
+        ], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller)
+        layout(controller)
+        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        let first = try XCTUnwrap((try find("welcome.content.first", in: controller.view) as UIScrollView).superview)
+        let second = try XCTUnwrap((try find("welcome.content.second", in: controller.view) as UIScrollView).superview)
+        let back = try navigationButton("welcome.back", in: controller)
+        let width = pages.bounds.width
+
+        try tap("welcome.primary", in: controller)
+
+        // Back fades on the same spring as the pages, rather than jumping to its end state.
+        let scroll = try XCTUnwrap(pages.layer.animation(forKey: "bounds.origin") as? CASpringAnimation)
+        let fade = try XCTUnwrap(back.layer.animation(forKey: "opacity") as? CASpringAnimation)
+        XCTAssertEqual(fade.settlingDuration, scroll.settlingDuration, accuracy: 0.001)
+        XCTAssertEqual(fade.damping, scroll.damping, accuracy: 0.001)
+        XCTAssertFalse(back.isHidden)
+
+        // Sample what's on screen: both pages stay in place while it slows into the second page.
+        var samples: [CGFloat] = []
+        for _ in 0..<60 where controller.currentPageID == "first" {
+            try await Task.sleep(nanoseconds: 16_000_000)
+            samples.append(pages.layer.presentation()?.bounds.origin.x ?? pages.contentOffset.x)
+            XCTAssertTrue(first.superview === pages && second.superview === pages)
+        }
+        XCTAssertEqual(controller.currentPageID, "second")
+        let moving = samples.filter { $0 > 0.5 && $0 < width - 0.5 }
+        XCTAssertGreaterThan(moving.count, 3, "The page should pass through intermediate positions")
+        if let firstStep = moving.first, moving.count > 2 {
+            let lastStep = moving[moving.count - 1] - moving[moving.count - 2]
+            XCTAssertGreaterThan(firstStep, lastStep, "The movement should slow as it settles")
+        }
+
+        // The page lands exactly in place, with Back shown.
+        XCTAssertEqual(pages.contentOffset.x, width, accuracy: 0.01)
+        XCTAssertTrue(isShown(back))
+        await host.dismiss()
+    }
+
+    @MainActor
     func testSkipInterruptsASwipe() throws {
         let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(pages: [
@@ -551,7 +563,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         controller.delegate = recorder
         let host = ViewHost(controller)
         defer { host.close() }
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         appear(controller)
 
         controller.scrollViewWillBeginDragging(collection)
@@ -570,7 +582,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         ])
         let host = ViewHost(controller)
         defer { host.close() }
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         appear(controller)
@@ -610,7 +622,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         defer { host.close() }
         layout(controller)
         appear(controller)
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let width = collection.bounds.width
 
@@ -849,7 +861,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         controller.view.frame.size = CGSize(width: 900, height: 400)
         layout(controller)
 
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let safeBounds = controller.view.bounds.inset(by: controller.view.safeAreaInsets)
@@ -872,8 +884,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertLessThanOrEqual(primaryFrame.width, WelcomeAppearance().maximumContentWidth)
         XCTAssertEqual(primaryFrame.midX, safeBounds.midX, accuracy: 0.5)
         XCTAssertEqual(collection.contentOffset.x, collection.bounds.width, accuracy: 0.5)
-        let cell = try XCTUnwrap(collection.cellForItem(at: IndexPath(item: 1, section: 0)))
-        XCTAssertEqual(cell.bounds.size, collection.bounds.size)
+        let page = try XCTUnwrap((try find("welcome.content.second", in: controller.view) as UIScrollView).superview)
+        XCTAssertEqual(page.bounds.size, collection.bounds.size)
 
         // Pages run edge to edge beneath the controls, with the visible content inset clear of them.
         try assertPageContentClearsControls("second", in: controller)
@@ -1039,7 +1051,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         // Swiping toward a page whose content fits, the background switches off past halfway.
         scroll.contentOffset.y = 0
         XCTAssertNotNil(background.effect)
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         controller.scrollViewWillBeginDragging(collection)
         collection.contentOffset.x = collection.bounds.width * 0.4
         XCTAssertNotNil(background.effect)
@@ -1135,7 +1147,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     @MainActor
     private func assertPageContentClearsControls(_ pageID: WelcomePage.ID, in controller: WelcomeViewController,
                                                  file: StaticString = #filePath, line: UInt = #line) throws {
-        let collection: UICollectionView = try find("welcome.pages", in: controller.view, file: file, line: line)
+        let collection: UIScrollView = try find("welcome.pages", in: controller.view, file: file, line: line)
         let back = try navigationButton("welcome.back", in: controller, file: file, line: line)
         let skip = try navigationButton("welcome.skip", in: controller, file: file, line: line)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view, file: file, line: line)
@@ -1219,8 +1231,8 @@ final class WelcomeViewControllerTests: XCTestCase {
     private func layout(_ controller: UIViewController) {
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
-        for collection in descendants(controller.view).compactMap({ $0 as? UICollectionView }) {
-            collection.layoutIfNeeded()
+        for pages in descendants(controller.view) where pages.accessibilityIdentifier == "welcome.pages" {
+            pages.layoutIfNeeded()
         }
         // Width-dependent media heights are updated during the first layout pass.
         controller.view.setNeedsLayout()
