@@ -223,7 +223,9 @@ public final class WelcomeViewController: UIViewController {
         // Resolve an interrupted transition before the next appearance: a button transition keeps
         // its destination, and a swipe snaps to the nearest page.
         let target = programmaticTarget ?? nearestPageIndex()
-        pagingScrollView.layer.removeAllAnimations()
+        if isAnimatingPageChange {
+            pagingScrollView.layer.removeAllAnimations()
+        }
         state.move(to: target)
         pagingScrollView.contentOffset = contentOffset(forPage: state.index)
         stopTransition()
@@ -245,7 +247,16 @@ public final class WelcomeViewController: UIViewController {
         // interrupted animated transition. Do not derive the new index from an old offset.
         let index = programmaticTarget ?? state.index
         deactivateContent()
-        pagingScrollView.layer.removeAllAnimations()
+
+        // Stop an interrupted Continue or Back spring, but otherwise leave the scroll view's
+        // animations alone: rotation lays out inside its own animation, and removing that would
+        // snap the scroll view to its new size while the pages still slide into their new places.
+        if isAnimatingPageChange {
+            pagingScrollView.layer.removeAllAnimations()
+        }
+
+        // The pages were just laid out at the new width. Moving the offset in the same pass lets it
+        // animate alongside them, so the current page stays aligned with the screen throughout.
         state.move(to: index)
         pagingScrollView.contentOffset = contentOffset(forPage: index)
 

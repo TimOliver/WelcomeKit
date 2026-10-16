@@ -894,6 +894,42 @@ final class WelcomeViewControllerTests: XCTestCase {
     // MARK: - Frame Layout & Reading Direction
 
     @MainActor
+    func testRotationKeepsTheCurrentPageInPlaceInsteadOfScrollingPastOthers() throws {
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second"), informationPage("third")
+        ], entrance: nil)
+        let host = ViewHost(controller, attachesToWindow: true)
+        defer { host.close() }
+        layout(controller)
+
+        // Move to the last page before appearing, so the moves settle immediately.
+        try tap("welcome.primary", in: controller)
+        try tap("welcome.primary", in: controller)
+        appear(controller)
+        XCTAssertEqual(controller.currentPageID, "third")
+
+        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        let page = try XCTUnwrap((try find("welcome.content.third", in: controller.view) as UIScrollView).superview)
+
+        // Rotation lays out inside the system's animation. The scroll view's offset must animate
+        // alongside the page's new position, rather than snapping while the pages slide past.
+        UIView.animate(withDuration: 0.3) {
+            controller.view.frame.size = CGSize(width: 844, height: 390)
+            self.layout(controller)
+        }
+        let scrollMove = pages.layer.animation(forKey: "bounds.origin")
+        let pageMove = page.layer.animation(forKey: "position")
+        XCTAssertNotNil(scrollMove, "The scroll view's offset change was not animated")
+        XCTAssertNotNil(pageMove)
+        XCTAssertEqual(scrollMove?.duration ?? 0, pageMove?.duration ?? -1, accuracy: 0.001)
+
+        // Both end with the same page filling the screen.
+        XCTAssertEqual(controller.currentPageID, "third")
+        XCTAssertEqual(pages.contentOffset.x, page.frame.minX, accuracy: 0.5)
+        XCTAssertEqual(page.frame.width, 844, accuracy: 0.5)
+    }
+
+    @MainActor
     func testViewportResizeKeepsTheSelectedPageAndControlsInsideTheSafeArea() throws {
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
