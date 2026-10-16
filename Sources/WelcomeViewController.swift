@@ -118,6 +118,20 @@ public final class WelcomeViewController: UIViewController {
     /// The destination of a button transition, retained if resizing or dismissal interrupts it.
     private var programmaticTarget: Int?
 
+    /// Where a released swipe will land, known as soon as the user lets go.
+    private var swipeTarget: Int?
+
+    /// The page the primary button's title describes: a transition's destination as soon as it's
+    /// known, otherwise the settled page.
+    private var primaryTitlePageIndex: Int {
+        programmaticTarget ?? swipeTarget ?? state.index
+    }
+
+    /// The primary button's title for the page it currently describes.
+    private var primaryTitle: String {
+        primaryTitlePageIndex == state.pages.count - 1 ? strings.getStarted : strings.continue
+    }
+
     /// The last page size, used to detect rotation and changes to the available window size.
     private var previousViewportSize: CGSize = .zero
 
@@ -321,7 +335,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Measures the configured title at the button's available text width, including its content padding.
     private func primaryButtonHeight(for width: CGFloat) -> CGFloat {
-        let title = state.isLastPage ? strings.getStarted : strings.continue
+        let title = primaryTitle
         let font = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
         let textBounds = (title as NSString).boundingRect(
             with: CGSize(width: max(1, width - 48), height: .greatestFiniteMagnitude),
@@ -457,7 +471,9 @@ public final class WelcomeViewController: UIViewController {
     /// Keeps button titles, visibility, and enabled state in sync with the settled flow state.
     private func updateControls() {
         updateNavigationButtonVisibility()
-        primaryButton.configuration?.title = state.isLastPage ? strings.getStarted : strings.continue
+        // The title follows a transition's destination, so it changes when a swipe is released or a
+        // button is tapped, rather than when the page lands.
+        primaryButton.configuration?.title = primaryTitle
         pageControl.currentPage = state.index
 
         // Controls stay enabled during transitions so nothing flickers at the edges of the screen
@@ -558,6 +574,7 @@ public final class WelcomeViewController: UIViewController {
     /// Clears a transition's destination and restores navigation if the flow is still unfinished.
     private func stopTransition() {
         programmaticTarget = nil
+        swipeTarget = nil
         isTransitioning = false
         collectionView.isScrollEnabled = !state.isFinished
         updateControls()
@@ -762,6 +779,20 @@ extension WelcomeViewController: UICollectionViewDataSource, UICollectionViewDel
         guard let index = collectionView.indexPathForItem(at: center)?.item,
               index != pageControl.currentPage else { return }
         pageControl.currentPage = index
+    }
+
+    /// Notes where a swipe will land as soon as the user lets go, so the primary button's title
+    /// changes while the page decelerates into place.
+    public func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                          targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        guard scrollView === collectionView, isTransitioning, !state.isFinished else { return }
+
+        // Look up the destination by position, which also handles right-to-left layouts.
+        let target = CGPoint(x: targetContentOffset.pointee.x + collectionView.bounds.width / 2,
+                             y: collectionView.bounds.midY)
+        guard let index = collectionView.indexPathForItem(at: target)?.item else { return }
+        swipeTarget = index
+        updateControls()
     }
 
     /// Settles a swipe immediately when it ends without deceleration.

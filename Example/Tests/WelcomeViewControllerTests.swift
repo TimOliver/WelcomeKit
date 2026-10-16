@@ -492,6 +492,57 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testPrimaryTitleFollowsTheDestinationBeforeThePageSettles() throws {
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second")
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        let collection: UICollectionView = try find("welcome.pages", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        appear(controller)
+        let strings = WelcomeStrings()
+        XCTAssertEqual(primary.configuration?.title, strings.continue)
+
+        // Releasing a swipe toward the last page shows Get Started while the page decelerates.
+        controller.scrollViewWillBeginDragging(collection)
+        collection.contentOffset.x = collection.bounds.width * 0.3
+        XCTAssertEqual(primary.configuration?.title, strings.continue)
+        var target = CGPoint(x: collection.bounds.width, y: 0)
+        controller.scrollViewWillEndDragging(collection, withVelocity: CGPoint(x: 1, y: 0),
+                                             targetContentOffset: &target)
+        XCTAssertEqual(primary.configuration?.title, strings.getStarted)
+        XCTAssertEqual(controller.currentPageID, "first")
+
+        // A swipe that springs back restores Continue as soon as it's released.
+        target = .zero
+        controller.scrollViewWillEndDragging(collection, withVelocity: .zero, targetContentOffset: &target)
+        XCTAssertEqual(primary.configuration?.title, strings.continue)
+    }
+
+    @MainActor
+    func testContinueShowsGetStartedAsTheTransitionToTheLastPageStarts() async throws {
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("Button transitions settle immediately when Reduce Motion is enabled.")
+        }
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second")
+        ], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller)
+        layout(controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let strings = WelcomeStrings()
+
+        // The title changes as soon as Continue is tapped, while the page is still moving.
+        primary.sendActions(for: .touchUpInside)
+        XCTAssertEqual(controller.currentPageID, "first")
+        XCTAssertEqual(primary.configuration?.title, strings.getStarted)
+        await host.dismiss()
+    }
+
+    @MainActor
     func testSkipInterruptsASwipe() throws {
         let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(pages: [
