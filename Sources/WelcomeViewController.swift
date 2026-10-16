@@ -568,9 +568,20 @@ public final class WelcomeViewController: UIViewController {
 
     /// Advances one page, or returns the final answers when Get Started is tapped.
     @objc private func advance() {
-        // A page change already in flight takes priority, so a quick second tap can't skip a page.
-        guard !isTransitioning, !state.isFinished else { return }
+        guard !state.isFinished else { return }
 
+        // During Continue or Back, another tap carries on from that transition's destination.
+        // Heading to the last page, the button already reads Get Started, but finishing before
+        // that page arrives would skip past its options, so wait for it to land.
+        if let destination = programmaticTarget, isAnimatingPageChange {
+            if destination < state.pages.count - 1 {
+                navigate(to: destination + 1)
+            }
+            return
+        }
+
+        // A swipe in progress belongs to the user's finger.
+        guard !isTransitioning else { return }
         if state.isLastPage {
             finish(state.complete())
         } else {
@@ -578,9 +589,10 @@ public final class WelcomeViewController: UIViewController {
         }
     }
 
-    /// Returns to the previous page. Like Continue, a tap during a page change is ignored.
+    /// Returns to the previous page, or to the one before a transition's destination while
+    /// Continue or Back is still moving.
     @objc private func goBack() {
-        navigate(to: state.index - 1)
+        navigate(to: (isAnimatingPageChange ? programmaticTarget : nil).map { $0 - 1 } ?? state.index - 1)
     }
 
     /// Ends an unfinished flow without returning its pending answers.
@@ -594,7 +606,11 @@ public final class WelcomeViewController: UIViewController {
     /// Starts a button-driven transition and activates the destination only after scrolling settles.
     /// - Parameter index: The destination's position in the configured page list.
     private func navigate(to index: Int) {
-        guard !isTransitioning, !state.isFinished, state.pages.indices.contains(index) else { return }
+        guard !state.isFinished, state.pages.indices.contains(index), index != programmaticTarget else { return }
+
+        // Continue or Back can redirect a transition already in motion, but a swipe in progress
+        // belongs to the user's finger.
+        guard !isTransitioning || isAnimatingPageChange else { return }
 
         // Suspend media and further navigation until this transition has finished.
         deactivateContent()
@@ -613,6 +629,7 @@ public final class WelcomeViewController: UIViewController {
         // Setting the offset inside a spring animation moves the pages along the spring. The scroll
         // view reports the change within the animation, so Back, Skip, and the footer's background
         // animate with the same timing. The pages stay in place throughout, so both remain visible.
+        // Starting from the current state lets a later tap redirect the pages from where they are.
         isAnimatingPageChange = true
         UIView.animate(withDuration: Self.pageChangeDuration, delay: 0, usingSpringWithDamping: 1,
                        initialSpringVelocity: Self.pageChangeInitialVelocity,

@@ -345,10 +345,9 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         primary.sendActions(for: .touchUpInside)
 
-        // The buttons stay enabled mid-transition, but a second Continue can't skip a page.
+        // The buttons stay enabled mid-transition.
         XCTAssertTrue(primary.isEnabled)
         XCTAssertTrue(skip.isEnabled)
-        primary.sendActions(for: .touchUpInside)
         XCTAssertEqual(controller.currentPageID, "first")
         // Dismiss before the animation advances from the starting page. Mutating
         // contentOffset here would cancel the animation through a different path.
@@ -368,8 +367,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertTrue(isShown(back))
         XCTAssertTrue(collection.isScrollEnabled)
 
-        // Back starts the reverse transition. Further taps on Back or Continue while it is
-        // in flight can't move the flow again.
+        // Back starts the reverse transition. Taps while it is in flight redirect it from its
+        // destination: Continue heads back to the second page, then Back to the first again.
         back.sendActions(for: .touchUpInside)
         XCTAssertEqual(controller.currentPageID, "second")
         XCTAssertTrue(primary.isEnabled)
@@ -551,6 +550,54 @@ final class WelcomeViewControllerTests: XCTestCase {
         // The page lands exactly in place, with Back shown.
         XCTAssertEqual(pages.contentOffset.x, width, accuracy: 0.01)
         XCTAssertTrue(isShown(back))
+        await host.dismiss()
+    }
+
+    @MainActor
+    func testTapsDuringAPageChangeCarryOnFromItsDestination() async throws {
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("Button transitions settle immediately when Reduce Motion is enabled.")
+        }
+        let recorder = OutcomeRecorder()
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second"), informationPage("third"), informationPage("fourth")
+        ], entrance: nil)
+        controller.delegate = recorder
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller)
+        layout(controller)
+        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let width = pages.bounds.width
+
+        func waitToSettle() async throws {
+            for _ in 0..<80 where pages.layer.animationKeys()?.isEmpty == false {
+                try await Task.sleep(nanoseconds: 16_000_000)
+            }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        // Two quick taps move two pages, the second redirecting the first transition.
+        primary.sendActions(for: .touchUpInside)
+        primary.sendActions(for: .touchUpInside)
+        XCTAssertEqual(controller.currentPageID, "first")
+        try await waitToSettle()
+        XCTAssertEqual(controller.currentPageID, "third")
+        XCTAssertEqual(pages.contentOffset.x, width * 2, accuracy: 0.5)
+
+        // Heading to the last page the button reads Get Started, but a tap before it arrives
+        // doesn't finish the flow past that page's content.
+        primary.sendActions(for: .touchUpInside)
+        XCTAssertEqual(primary.configuration?.title, WelcomeStrings().getStarted)
+        primary.sendActions(for: .touchUpInside)
+        try await waitToSettle()
+        XCTAssertEqual(controller.currentPageID, "fourth")
+        XCTAssertTrue(recorder.outcomes.isEmpty)
+
+        // Once the last page has landed, Get Started finishes the flow.
+        primary.sendActions(for: .touchUpInside)
+        XCTAssertEqual(recorder.outcomes.count, 1)
         await host.dismiss()
     }
 
