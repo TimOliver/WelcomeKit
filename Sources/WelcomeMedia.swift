@@ -35,6 +35,13 @@ public protocol WelcomeMediaView: UIView {
     /// The default implementation returns the height of `sizeThatFits(_:)` for the supplied width.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat
 
+    /// Returns the view's size when it sits beside the page's text, as on a phone in landscape.
+    /// - Parameter size: The widest the view may be, and the height available without scrolling.
+    /// - Returns: The view's preferred size. WelcomeKit caps the width at `size.width` and centers
+    ///   narrower media in its column. A taller height is allowed; the page then scrolls.
+    ///   The default implementation uses the full width and `preferredHeight(forWidth:)`.
+    func preferredSize(fitting size: CGSize) -> CGSize
+
     /// Called after the view's page settles while the controller is visible.
     /// Use this to start playback or animations. The default implementation does nothing.
     func didBecomeActive()
@@ -49,6 +56,10 @@ public extension WelcomeMediaView {
     /// Measures the view with an unbounded height at the supplied width.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
         sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    }
+
+    func preferredSize(fitting size: CGSize) -> CGSize {
+        CGSize(width: size.width, height: preferredHeight(forWidth: size.width))
     }
 
     func didBecomeActive() {}
@@ -115,5 +126,12 @@ internal final class WelcomeImageView: UIImageView, WelcomeMediaView {
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
         guard let image = image, image.size.width > 0 else { return 0 }
         return width * image.size.height / image.size.width
+    }
+
+    /// Beside the text, scales the image to fit both the column and the screen's height.
+    func preferredSize(fitting size: CGSize) -> CGSize {
+        guard let image = image, image.size.width > 0, image.size.height > 0 else { return .zero }
+        let scale = min(size.width / image.size.width, size.height / image.size.height)
+        return CGSize(width: image.size.width * scale, height: image.size.height * scale)
     }
 }

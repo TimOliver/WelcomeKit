@@ -59,6 +59,12 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
         min(Self.side, width)
     }
+
+    /// Beside the text in landscape, takes only the icon's own size so it sits centered in its column.
+    func preferredSize(fitting size: CGSize) -> CGSize {
+        let side = min(Self.side, size.width)
+        return CGSize(width: side, height: side)
+    }
 }
 
 /// A neutral app tile with a gradient and a native symbol, kept inside the example target.

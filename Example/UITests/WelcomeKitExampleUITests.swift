@@ -190,16 +190,17 @@ final class WelcomeKitExampleUITests: XCTestCase {
         return option
     }
 
-    /// Drags within the visible band between the Back button and the page dots.
+    /// Drags page content up from just above the page dots toward the top of the pages. On short
+    /// screens Back sits in the bottom bar too, so the top of the pages marks the end instead.
     /// Pages run edge to edge beneath the footer, so a swipe that begins on the
     /// primary button would press the button rather than scroll the page.
     private func dragPageContentUp() {
-        let backFrame = backButton.frame
+        let pagesFrame = app.scrollViews["welcome.pages"].frame
         let progressFrame = app.descendants(matching: .any)["welcome.progress"].firstMatch.frame
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let x = progressFrame.midX
         let start = origin.withOffset(CGVector(dx: x, dy: progressFrame.minY - 12))
-        let end = origin.withOffset(CGVector(dx: x, dy: backFrame.maxY + 12))
+        let end = origin.withOffset(CGVector(dx: x, dy: pagesFrame.minY + pagesFrame.height * 0.2))
         start.press(forDuration: 0.05, thenDragTo: end)
     }
 }

@@ -73,6 +73,38 @@ internal final class WelcomePageContentView: UIView {
     /// The minimum space above and below content tall enough to scroll.
     private static let scrollingPadding: CGFloat = 24
 
+    /// The space between the text and media columns when they sit side by side.
+    private static let columnGap: CGFloat = 40
+
+    /// The text column's share of the width when the columns sit side by side.
+    private static let textColumnShare: CGFloat = 0.55
+
+    /// The widest the two columns grow together, so they don't drift apart on large screens.
+    private static let maximumSideBySideWidth: CGFloat = 980
+
+    // MARK: - Arrangement
+
+    /// How a page arranges its media and text.
+    enum Arrangement {
+
+        /// Media above the text, in one centered column.
+        case stacked
+
+        /// Text and options in a leading column, with media in a trailing column, for short screens.
+        /// Pages without media stay stacked.
+        case sideBySide
+    }
+
+    /// How this page arranges its media and text. The controller chooses it for the screen's shape.
+    var arrangement: Arrangement = .stacked {
+        didSet {
+            guard arrangement != oldValue else { return }
+            lastMediaWidth = -1
+            lastSideBySideFitting = nil
+            setNeedsLayout()
+        }
+    }
+
     // MARK: - Layout and Presentation State
 
     /// The height returned by the host for the most recently measured media width.
@@ -80,6 +112,12 @@ internal final class WelcomePageContentView: UIView {
 
     /// The width used for the last media measurement; a negative value requests a new measurement.
     private var lastMediaWidth: CGFloat = -1
+
+    /// The size the media chose beside the text, for the space it was last offered.
+    private var sideBySideMediaSize: CGSize = .zero
+
+    /// The space last offered to the media beside the text; `nil` requests a new measurement.
+    private var lastSideBySideFitting: CGSize?
 
     /// Whether the controller has activated this page's media lifecycle.
     /// The controller reads this to reactivate a page whose cell was reloaded.
@@ -191,40 +229,42 @@ internal final class WelcomePageContentView: UIView {
         // Lay out within the region left uncovered by the controller's bar, footer, and safe area.
         let visibleBounds = bounds.inset(by: contentInsets)
 
-        // Keep the same readable width on phones and tablets, with space on both sides.
-        let width = min(max(1, appearance.maximumContentWidth),
-                        max(0, visibleBounds.width - Self.horizontalMargin * 2))
-        var contentHeight: CGFloat = 0
+        let availableWidth = max(0, visibleBounds.width - Self.horizontalMargin * 2)
+        let width: CGFloat
+        let contentHeight: CGFloat
 
-        if let mediaView {
-            updateMediaHeight(forWidth: width)
-            mediaView.setLayoutFrame(CGRect(x: 0, y: 0, width: width, height: mediaHeight))
-            contentHeight = mediaHeight + 36
-        }
+        if arrangement == .sideBySide, let mediaView {
+            // Text leads and media trails, each centered vertically against the taller column.
+            // Right-to-left interfaces mirror the columns along with the text.
+            width = min(availableWidth, Self.maximumSideBySideWidth)
+            let textWidth = floor(max(0, width - Self.columnGap) * Self.textColumnShare)
+            let mediaColumnWidth = max(0, width - Self.columnGap - textWidth)
+            let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+            let textX = isRightToLeft ? width - textWidth : 0
+            let mediaColumnX = isRightToLeft ? 0 : textWidth + Self.columnGap
 
-        // Hidden descriptions contribute neither height nor spacing.
-        let labels: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
-        for (index, label) in labels.enumerated() {
-            if index > 0 {
-                contentHeight += 16
+            // The media chooses its own size within its column, so narrow media isn't stretched.
+            // Media taller than the screen makes the page scroll rather than clipping it.
+            let availableHeight = max(0, visibleBounds.height - Self.scrollingPadding * 2)
+            let mediaSize = updateSideBySideMediaSize(fitting: CGSize(width: mediaColumnWidth,
+                                                                     height: availableHeight))
+            let textHeight = layoutText(width: textWidth, origin: .zero)
+            contentHeight = max(textHeight, mediaSize.height)
+
+            layoutText(width: textWidth, origin: CGPoint(x: textX, y: (contentHeight - textHeight) / 2))
+            mediaView.setLayoutFrame(CGRect(x: mediaColumnX + (mediaColumnWidth - mediaSize.width) / 2,
+                                            y: (contentHeight - mediaSize.height) / 2,
+                                            width: mediaSize.width, height: mediaSize.height))
+        } else {
+            // Keep the same readable width on phones and tablets, with space on both sides.
+            width = min(max(1, appearance.maximumContentWidth), availableWidth)
+            var mediaSpace: CGFloat = 0
+            if let mediaView {
+                updateMediaHeight(forWidth: width)
+                mediaView.setLayoutFrame(CGRect(x: 0, y: 0, width: width, height: mediaHeight))
+                mediaSpace = mediaHeight + 36
             }
-
-            let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-            let height = width > 0 ? ceil(size.height) : 0
-            label.setLayoutFrame(CGRect(x: 0, y: contentHeight, width: width, height: height))
-            contentHeight += height
-        }
-
-        // Read the configuration's order rather than the dictionary's iteration order.
-        for (index, option) in page.options.enumerated() {
-            guard let row = optionRows[option.id] else {
-                continue
-            }
-
-            contentHeight += index == 0 ? 24 : 12
-            let size = row.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-            row.setLayoutFrame(CGRect(x: 0, y: contentHeight, width: width, height: size.height))
-            contentHeight += size.height
+            contentHeight = mediaSpace + layoutText(width: width, origin: CGPoint(x: 0, y: mediaSpace))
         }
 
         // A tall composition scrolls with padding above and below it, and can always be
@@ -235,10 +275,12 @@ internal final class WelcomePageContentView: UIView {
         contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)
 
         // Shorter content sits above center, without coming closer to the top than scrolling content.
+        // Side by side, the columns already fill the short screen's width, so they sit centered.
         let spareHeight = containerHeight - verticalInsets - contentHeight
+        let positionRatio = arrangement == .sideBySide && mediaView != nil ? 0.5 : Self.verticalPositionRatio
         let compositionFrame = CGRect(
             x: visibleBounds.minX + (visibleBounds.width - width) / 2,
-            y: contentInsets.top + max(padding, spareHeight * Self.verticalPositionRatio),
+            y: contentInsets.top + max(padding, spareHeight * positionRatio),
             width: width,
             height: contentHeight
         )
@@ -261,6 +303,63 @@ internal final class WelcomePageContentView: UIView {
 
         // A resize or text size change can move the content's bottom without scrolling.
         onContentPositionChange?()
+    }
+
+    /// Lays out the heading, descriptions, and options in one column, top to bottom.
+    /// - Parameters:
+    ///   - width: The column's width.
+    ///   - origin: The column's top-leading corner in the composition.
+    /// - Returns: The column's height.
+    @discardableResult
+    private func layoutText(width: CGFloat, origin: CGPoint) -> CGFloat {
+        var height: CGFloat = 0
+
+        // Hidden descriptions contribute neither height nor spacing.
+        let labels: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
+        for (index, label) in labels.enumerated() {
+            if index > 0 {
+                height += 16
+            }
+
+            let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            let labelHeight = width > 0 ? ceil(size.height) : 0
+            label.setLayoutFrame(CGRect(x: origin.x, y: origin.y + height, width: width, height: labelHeight))
+            height += labelHeight
+        }
+
+        // Read the configuration's order rather than the dictionary's iteration order.
+        for (index, option) in page.options.enumerated() {
+            guard let row = optionRows[option.id] else {
+                continue
+            }
+
+            height += index == 0 ? 24 : 12
+            let size = row.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            row.setLayoutFrame(CGRect(x: origin.x, y: origin.y + height, width: width, height: size.height))
+            height += size.height
+        }
+        return height
+    }
+
+    /// Asks the media view for its size beside the text only when the space it's offered changes.
+    /// - Parameter fitting: The media column's width and the height available without scrolling.
+    /// - Returns: The media's size, with its width capped at the column and invalid values replaced.
+    private func updateSideBySideMediaSize(fitting: CGSize) -> CGSize {
+        guard let mediaView, fitting.width > 0 else { return .zero }
+
+        // Ignore minor changes that would repeat the same measurement.
+        if let last = lastSideBySideFitting,
+           abs(last.width - fitting.width) <= 0.5, abs(last.height - fitting.height) <= 0.5 {
+            return sideBySideMediaSize
+        }
+        lastSideBySideFitting = fitting
+
+        // A bad host sizing result must not introduce an invalid view frame.
+        let preferred = mediaView.preferredSize(fitting: fitting)
+        let width = preferred.width.isFinite && preferred.width > 0 ? min(preferred.width, fitting.width) : fitting.width
+        let height = preferred.height.isFinite ? max(0, preferred.height) : 240
+        sideBySideMediaSize = CGSize(width: ceil(width), height: ceil(height))
+        return sideBySideMediaSize
     }
 
     /// Asks the media view for a new height only when its available width has changed.
@@ -292,6 +391,7 @@ internal final class WelcomePageContentView: UIView {
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             configureText()
             lastMediaWidth = -1
+            lastSideBySideFitting = nil
             setNeedsLayout()
         }
     }

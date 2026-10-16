@@ -930,6 +930,118 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testShortScreensPutControlsInOneBottomBarAndPagesSideBySide() throws {
+        let media = WelcomeMedia {
+            let view = LifecycleMediaView()
+            view.height = { _ in 160 }
+            return view
+        }
+        let controller = WelcomeViewController(pages: [
+            informationPage("first", media: media), informationPage("second", media: media),
+            informationPage("third")
+        ], entrance: nil)
+        let host = ViewHost(controller, size: CGSize(width: 844, height: 390), attachesToWindow: true)
+        defer { host.close() }
+        setVerticalSizeClass(.compact, on: controller, in: host)
+        try tap("welcome.primary", in: controller)
+        XCTAssertEqual(controller.currentPageID, "second")
+
+        let bounds = controller.view.bounds
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        let primaryFrame = primary.convert(primary.bounds, to: controller.view)
+        let progressFrame = progress.convert(progress.bounds, to: controller.view)
+
+        // Every control shares one row along the bottom: Back leading, the dots centered, and Skip
+        // beside a primary button sized to its title, trailing.
+        for frame in [back.frame, skip.frame, primaryFrame, progressFrame] {
+            XCTAssertGreaterThan(frame.minY, bounds.midY)
+            XCTAssertEqual(frame.midY, primaryFrame.midY, accuracy: 1)
+        }
+        XCTAssertLessThan(back.frame.maxX, progressFrame.minX)
+        XCTAssertEqual(progressFrame.midX, bounds.midX, accuracy: 1)
+        XCTAssertLessThan(progressFrame.maxX, skip.frame.minX)
+        XCTAssertLessThan(skip.frame.maxX, primaryFrame.minX)
+        XCTAssertLessThan(primaryFrame.width, bounds.width / 2)
+        XCTAssertTrue(isShown(back))
+
+        // Back and Skip sit above the footer's background, and stay tappable.
+        let footer = try XCTUnwrap(primary.superview)
+        let order = controller.view.subviews
+        XCTAssertGreaterThan(try XCTUnwrap(order.firstIndex(of: back)), try XCTUnwrap(order.firstIndex(of: footer)))
+        XCTAssertTrue(controller.view.hitTest(CGPoint(x: back.frame.midX, y: back.frame.midY), with: nil)?
+            .isDescendant(of: back) == true)
+
+        // The text leads and the media trails, with nothing above the text but the safe area.
+        let title: UIView = try find("welcome.title.second", in: controller.view)
+        let scroll: UIScrollView = try find("welcome.content.second", in: controller.view)
+        let mediaView = try XCTUnwrap(descendants(scroll).first { $0 is LifecycleMediaView })
+        let titleFrame = title.convert(title.bounds, to: controller.view)
+        let mediaFrame = mediaView.convert(mediaView.bounds, to: controller.view)
+        XCTAssertLessThanOrEqual(titleFrame.maxX, mediaFrame.minX)
+        XCTAssertLessThan(titleFrame.maxY, back.frame.minY)
+        XCTAssertLessThan(mediaFrame.maxY, back.frame.minY)
+
+        // A page without media stays in one column.
+        try tap("welcome.primary", in: controller)
+        let thirdTitle: UIView = try find("welcome.title.third", in: controller.view)
+        let thirdFrame = thirdTitle.convert(thirdTitle.bounds, to: controller.view)
+        XCTAssertEqual(thirdFrame.midX, bounds.midX, accuracy: 1)
+    }
+
+    @MainActor
+    func testShortScreensAtAccessibilitySizesStackThePageButKeepTheBottomBar() throws {
+        let media = WelcomeMedia {
+            let view = LifecycleMediaView()
+            view.height = { _ in 160 }
+            return view
+        }
+        let controller = WelcomeViewController(pages: [
+            informationPage("first", media: media), informationPage("second")
+        ], entrance: nil)
+        let host = ViewHost(controller, size: CGSize(width: 844, height: 390), attachesToWindow: true)
+        defer { host.close() }
+        setVerticalSizeClass(.compact, on: controller, in: host)
+        setContentSizeCategory(.accessibilityExtraExtraExtraLarge, on: controller, in: host)
+        layout(controller)
+
+        // The text keeps the full width below the media, and the page scrolls.
+        let title: UIView = try find("welcome.title.first", in: controller.view)
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        let mediaView = try XCTUnwrap(descendants(scroll).first { $0 is LifecycleMediaView })
+        XCTAssertGreaterThanOrEqual(title.convert(title.bounds, to: scroll).minY,
+                                    mediaView.convert(mediaView.bounds, to: scroll).maxY)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+
+        // The controls stay in the bottom bar.
+        let skip = try navigationButton("welcome.skip", in: controller)
+        XCTAssertGreaterThan(skip.frame.minY, controller.view.bounds.midY)
+    }
+
+    @MainActor
+    func testMediaChoosesItsOwnSizeBesideTheText() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 200)).image { _ in }
+        let controller = WelcomeViewController(pages: [
+            WelcomePage(id: "first", title: "First", media: .image(image))
+        ], entrance: nil)
+        let host = ViewHost(controller, size: CGSize(width: 844, height: 390), attachesToWindow: true)
+        defer { host.close() }
+        setVerticalSizeClass(.compact, on: controller, in: host)
+
+        // A tall image scales down to fit the short screen beside the text instead of scrolling,
+        // and sits centered in its column at its own width.
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        let imageView = try XCTUnwrap(descendants(scroll).first { $0 is UIImageView && $0.superview !== scroll })
+        XCTAssertEqual(imageView.bounds.width * 2, imageView.bounds.height, accuracy: 1)
+        XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 0.5)
+        let title: UIView = try find("welcome.title.first", in: controller.view)
+        XCTAssertLessThanOrEqual(title.convert(title.bounds, to: controller.view).maxX,
+                                 imageView.convert(imageView.bounds, to: controller.view).minX)
+    }
+
+    @MainActor
     func testViewportResizeKeepsTheSelectedPageAndControlsInsideTheSafeArea() throws {
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
@@ -1308,6 +1420,23 @@ final class WelcomeViewControllerTests: XCTestCase {
     private func disappear(_ controller: UIViewController) {
         controller.beginAppearanceTransition(false, animated: false)
         controller.endAppearanceTransition()
+    }
+
+    /// Gives the controller a vertical size class, as a phone in landscape has, and lays it out.
+    @MainActor
+    private func setVerticalSizeClass(_ sizeClass: UIUserInterfaceSizeClass, on controller: UIViewController,
+                                      in host: ViewHost) {
+        if #available(iOS 17.0, *) {
+            controller.traitOverrides.verticalSizeClass = sizeClass
+            controller.updateTraitsIfNeeded()
+            for view in descendants(controller.view) {
+                view.updateTraitsIfNeeded()
+            }
+        } else {
+            host.container.setOverrideTraitCollection(UITraitCollection(verticalSizeClass: sizeClass),
+                                                      forChild: controller)
+        }
+        layout(controller)
     }
 
     @MainActor

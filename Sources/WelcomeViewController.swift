@@ -272,12 +272,70 @@ public final class WelcomeViewController: UIViewController {
             configurePrimaryButtonFont()
         }
 
+        // Rotating a phone changes its vertical size class, which moves the controls and rearranges
+        // the pages. The layout runs inside the rotation's animation, so they move into place.
         view.setNeedsLayout()
+    }
+
+    /// Whether the screen is too short for separate top and bottom bars, as on a phone in landscape.
+    /// All of the controls then share one bar along the bottom edge.
+    private var usesBottomBar: Bool {
+        traitCollection.verticalSizeClass == .compact
+    }
+
+    /// How pages arrange their media and text. Short screens place them side by side, except at
+    /// accessibility text sizes, where the text keeps the full width and the page scrolls instead.
+    private var pageArrangement: WelcomePageContentView.Arrangement {
+        usesBottomBar && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+            ? .sideBySide : .stacked
     }
 
     /// Positions the fixed controls inside the safe area and insets each page's content clear of them.
     private func layoutControls() {
         let safeBounds = view.bounds.inset(by: view.safeAreaInsets)
+        let frames = usesBottomBar ? bottomBarFrames(in: safeBounds) : standardFrames(in: safeBounds)
+
+        backButton.frame = frames.back
+        skipButton.frame = frames.skip
+
+        // The footer spans the full width from just above its controls to the bottom of the screen.
+        let footerTop = min(frames.progress.minY, frames.primary.minY) - 12
+        footerView.frame = CGRect(x: 0, y: footerTop, width: view.bounds.width,
+                                  height: max(0, view.bounds.maxY - footerTop))
+        let footerOrigin = footerView.frame.origin
+        primaryButton.frame = frames.primary.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
+        pageControl.frame = frames.progress.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
+
+        // The pages fill the whole view, so content flows beneath the controls.
+        layoutPages()
+
+        // Each page scrolls beneath the controls, but keeps its content clear of them.
+        let insets = UIEdgeInsets(top: frames.contentTop,
+                                  left: safeBounds.minX,
+                                  bottom: max(0, view.bounds.maxY - footerTop + 4),
+                                  right: max(0, view.bounds.maxX - safeBounds.maxX))
+        let arrangement = pageArrangement
+        for content in contentViews {
+            content.contentInsets = insets
+            content.arrangement = arrangement
+        }
+        updateFooterBackground()
+    }
+
+    /// The frames of the controls in the view's coordinate space, and where page content may begin.
+    private struct ControlFrames {
+        var back: CGRect
+        var skip: CGRect
+        var progress: CGRect
+        var primary: CGRect
+        var contentTop: CGFloat
+    }
+
+    /// Places Back and Skip in a row at the top, with the page indicator and a full-width primary
+    /// button at the bottom.
+    /// - Parameter safeBounds: The view's bounds inside its safe area.
+    /// - Returns: The controls' frames.
+    private func standardFrames(in safeBounds: CGRect) -> ControlFrames {
         let maximumWidth = max(200, appearance.maximumContentWidth)
         let controlWidth = min(maximumWidth, max(0, safeBounds.width - 48))
         let controlX = safeBounds.midX - controlWidth / 2
@@ -286,46 +344,76 @@ public final class WelcomeViewController: UIViewController {
         let backSize = navigationButtonSize(backButton)
         let skipSize = navigationButtonSize(skipButton)
         let rowHeight = max(44, backSize.height, skipSize.height)
-        let isRightToLeft = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
         let leadingX = safeBounds.minX + 16
         let trailingX = safeBounds.maxX - 16
-        backButton.frame = CGRect(x: isRightToLeft ? trailingX - backSize.width : leadingX,
-                                  y: safeBounds.minY + (rowHeight - backSize.height) / 2,
-                                  width: backSize.width, height: backSize.height)
-        skipButton.frame = CGRect(x: isRightToLeft ? leadingX : trailingX - skipSize.width,
-                                  y: safeBounds.minY + (rowHeight - skipSize.height) / 2,
-                                  width: skipSize.width, height: skipSize.height)
-        navigationRowMaxY = safeBounds.minY + rowHeight
+        let back = CGRect(x: isRightToLeft ? trailingX - backSize.width : leadingX,
+                          y: safeBounds.minY + (rowHeight - backSize.height) / 2,
+                          width: backSize.width, height: backSize.height)
+        let skip = CGRect(x: isRightToLeft ? leadingX : trailingX - skipSize.width,
+                          y: safeBounds.minY + (rowHeight - skipSize.height) / 2,
+                          width: skipSize.width, height: skipSize.height)
 
         // The primary button grows vertically with its title, keeping the full translation visible.
         let primaryHeight = primaryButtonHeight(for: controlWidth)
-        let primaryFrame = CGRect(x: controlX, y: safeBounds.maxY - 12 - primaryHeight,
-                                  width: controlWidth, height: primaryHeight)
+        let primary = CGRect(x: controlX, y: safeBounds.maxY - 12 - primaryHeight,
+                             width: controlWidth, height: primaryHeight)
         let progressHeight = ceil(pageControl.sizeThatFits(
             CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).height)
-        let progressFrame = CGRect(x: controlX, y: primaryFrame.minY - 12 - progressHeight,
-                                   width: controlWidth, height: progressHeight)
+        let progress = CGRect(x: controlX, y: primary.minY - 12 - progressHeight,
+                              width: controlWidth, height: progressHeight)
+        return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
+                             contentTop: safeBounds.minY + rowHeight + 8)
+    }
 
-        // The footer spans the full width from just above the page indicator to the bottom of the screen.
-        let footerTop = progressFrame.minY - 12
-        footerView.frame = CGRect(x: 0, y: footerTop, width: view.bounds.width,
-                                  height: max(0, view.bounds.maxY - footerTop))
-        let footerOrigin = footerView.frame.origin
-        primaryButton.frame = primaryFrame.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
-        pageControl.frame = progressFrame.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
+    /// Places every control in one bar along the bottom: Back leading, the page indicator centered,
+    /// and Skip beside a primary button sized to its title, trailing.
+    /// - Parameter safeBounds: The view's bounds inside its safe area.
+    /// - Returns: The controls' frames.
+    private func bottomBarFrames(in safeBounds: CGRect) -> ControlFrames {
+        let leadingX = safeBounds.minX + 16
+        let trailingX = safeBounds.maxX - 16
 
-        // The pages fill the whole view, so content flows beneath the navigation row and footer.
-        layoutPages()
+        // The primary button keeps its usual height but only the width its title needs.
+        let primarySize = primaryButtonNaturalSize(maximumWidth: max(0, safeBounds.width / 2))
+        let backSize = navigationButtonSize(backButton)
+        let skipSize = navigationButtonSize(skipButton)
+        let rowHeight = max(primarySize.height, backSize.height, skipSize.height)
+        let rowMidY = safeBounds.maxY - 8 - rowHeight / 2
 
-        // Each page scrolls beneath the navigation row and footer, but keeps its content clear of them.
-        let insets = UIEdgeInsets(top: navigationRowMaxY + 8,
-                                  left: safeBounds.minX,
-                                  bottom: max(0, view.bounds.maxY - progressFrame.minY + 8),
-                                  right: max(0, view.bounds.maxX - safeBounds.maxX))
-        for content in contentViews {
-            content.contentInsets = insets
+        func frame(_ size: CGSize, leadingEdge x: CGFloat) -> CGRect {
+            CGRect(x: x, y: rowMidY - size.height / 2, width: size.width, height: size.height)
         }
-        updateFooterBackground()
+
+        // Lay the row out left to right, then mirror it for right-to-left interfaces.
+        var back = frame(backSize, leadingEdge: leadingX)
+        var primary = frame(primarySize, leadingEdge: trailingX - primarySize.width)
+        var skip = frame(skipSize, leadingEdge: primary.minX - 12 - skipSize.width)
+        if isRightToLeft {
+            let mirror = { (rect: CGRect) in
+                CGRect(x: safeBounds.minX + safeBounds.maxX - rect.maxX, y: rect.minY,
+                       width: rect.width, height: rect.height)
+            }
+            back = mirror(back)
+            primary = mirror(primary)
+            skip = mirror(skip)
+        }
+
+        let progressSize = pageControl.sizeThatFits(CGSize(width: safeBounds.width, height: .greatestFiniteMagnitude))
+        let progress = CGRect(x: safeBounds.midX - ceil(progressSize.width) / 2,
+                              y: rowMidY - ceil(progressSize.height) / 2,
+                              width: ceil(progressSize.width), height: ceil(progressSize.height))
+        return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
+                             contentTop: safeBounds.minY + 8)
+    }
+
+    /// Measures the primary button for its current title at the widest the bottom bar allows.
+    /// - Parameter maximumWidth: The widest the button may be.
+    /// - Returns: The button's size, never narrower than the standard button is tall.
+    private func primaryButtonNaturalSize(maximumWidth: CGFloat) -> CGSize {
+        let font = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
+        let textWidth = ceil((primaryTitle as NSString).size(withAttributes: [.font: font]).width)
+        let width = min(maximumWidth, max(120, textWidth + 48))
+        return CGSize(width: width, height: primaryButtonHeight(for: width))
     }
 
     /// Measures a navigation button at its natural size, with at least a 44-point touch target.
@@ -457,6 +545,10 @@ public final class WelcomeViewController: UIViewController {
         footerView.addSubview(pageControl)
         footerView.addSubview(primaryButton)
         view.addSubview(footerView)
+
+        // On short screens Back and Skip join the footer's bar, so keep them above its background.
+        view.bringSubviewToFront(backButton)
+        view.bringSubviewToFront(skipButton)
 
         configurePrimaryButtonFont()
 
