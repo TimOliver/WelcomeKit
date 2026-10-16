@@ -458,12 +458,23 @@ public final class WelcomeViewController: UIViewController {
     /// Places each page side by side in reading order, so the first page is on the right in
     /// right-to-left interfaces. Keeps the current offset; resizing restores the page separately.
     private func layoutPages() {
-        pagingScrollView.frame = view.bounds
+        // Assign only what has changed. Setting the content size, even to the same value, makes the
+        // scroll view pull its offset back within bounds, which would cut short a rubber-band bounce
+        // or a swipe's deceleration whenever a control update requests layout mid-scroll.
+        if pagingScrollView.frame != view.bounds {
+            pagingScrollView.frame = view.bounds
+        }
         let size = pagingScrollView.bounds.size
         for (index, content) in contentViews.enumerated() {
-            content.frame = CGRect(origin: CGPoint(x: pageOriginX(forPage: index), y: 0), size: size)
+            let frame = CGRect(origin: CGPoint(x: pageOriginX(forPage: index), y: 0), size: size)
+            if content.frame != frame {
+                content.frame = frame
+            }
         }
-        pagingScrollView.contentSize = CGSize(width: size.width * CGFloat(contentViews.count), height: size.height)
+        let contentSize = CGSize(width: size.width * CGFloat(contentViews.count), height: size.height)
+        if pagingScrollView.contentSize != contentSize {
+            pagingScrollView.contentSize = contentSize
+        }
     }
 
     /// Creates Back and Skip as plain buttons, so they can fade in step with the pages. A
