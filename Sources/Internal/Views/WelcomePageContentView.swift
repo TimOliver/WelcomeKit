@@ -634,7 +634,7 @@ internal final class WelcomePageContentView: UIView {
 
         // Clear the blur over the same span, so it sharpens as the last element settles.
         if let blur = entranceBlur {
-            let animator = UIViewPropertyAnimator(duration: span, curve: .easeOut) {
+            let animator = UIViewPropertyAnimator(duration: span, curve: .linear) {
                 blur.clear()
             }
             animator.startAnimation()
