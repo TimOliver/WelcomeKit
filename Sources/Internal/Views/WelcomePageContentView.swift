@@ -82,6 +82,10 @@ internal final class WelcomePageContentView: UIView {
     /// The widest the two columns grow together, so they don't drift apart on large screens.
     private static let maximumSideBySideWidth: CGFloat = 980
 
+    /// How much longer each element's rise runs than its fade, as a multiple of the entrance
+    /// duration. The spring's tail keeps the element drifting subtly after it has become legible.
+    private static let entranceRiseMultiplier: Double = 1.6
+
     // MARK: - Arrangement
 
     /// How a page arranges its media and text.
@@ -589,11 +593,12 @@ internal final class WelcomePageContentView: UIView {
         }
     }
 
-    /// Fades each element in quickly, then raises it into place over the rest of its duration,
+    /// Fades each element in over its duration while a longer spring raises it into place,
     /// in reading order while the blur clears.
     /// Reduce Motion replaces this with a short fade of every element together.
     /// - Parameter entrance: The timing and travel of the animation.
-    /// - Returns: How long the animation will run, from the first element starting to the last settling.
+    /// - Returns: How long the fades run, from the first element starting to the last becoming
+    ///   legible. The rises settle shortly after, and the blur and footer follow the fades.
     private func animateEntrance(_ entrance: WelcomeEntrance) -> TimeInterval {
         pendingEntrance = nil
 
@@ -613,19 +618,18 @@ internal final class WelcomePageContentView: UIView {
         for (index, element) in entranceElements.enumerated() {
             let delay = Double(index) * stagger
 
-            // With motion reduced the fade is the whole animation; otherwise it finishes early.
+            // A linear fade brings legibility at an even pace. With motion reduced it is the whole animation.
             let fade = UIViewPropertyAnimator(duration: duration, curve: .linear) {
                 element.alpha = 1
             }
             fade.startAnimation(afterDelay: delay)
             entranceAnimators.append(fade)
 
-            // The rise is a very slow deceleration as it appears
+            // The rise is a spring that outlasts the fade, so the element is still drifting
+            // into place after it has become legible.
             guard !reducesMotion else { continue }
-            let timing = UICubicTimingParameters(controlPoint1: CGPoint(x: 0.3, y: 0.65),
-                                                 controlPoint2: CGPoint(x: 0.3, y: 1))
-            let rise = UIViewPropertyAnimator(duration: duration, timingParameters: timing)
-            rise.addAnimations {
+            let rise = UIViewPropertyAnimator(duration: duration * Self.entranceRiseMultiplier,
+                                              dampingRatio: 1) {
                 element.transform = .identity
             }
             rise.startAnimation(afterDelay: delay)

@@ -1287,7 +1287,7 @@ final class WelcomeViewControllerTests: XCTestCase {
                             WelcomeOption(id: "analytics", title: "Share anonymous usage information",
                                           detail: "Help improve the app with optional reports.")
                         ])
-        ])
+        ], entrance: nil)
         // A landscape phone at an accessibility text size, where the page must scroll.
         let host = ViewHost(controller, size: CGSize(width: 844, height: 390))
         defer { host.close() }

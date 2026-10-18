@@ -39,8 +39,8 @@ public struct WelcomeEntrance: Equatable, Sendable {
 
     // MARK: - Public Properties
 
-    /// How long each element takes to rise into place. Its fade finishes in the first third
-    /// of this time, so the element is visible for most of its rise.
+    /// How long each element takes to fade in. Its rise is a spring that settles shortly after
+    /// the fade, so the element is still drifting subtly into place as it becomes legible.
     public var duration: TimeInterval
 
     /// The delay between one element starting its animation and the next.
@@ -56,8 +56,8 @@ public struct WelcomeEntrance: Equatable, Sendable {
 
     /// Creates an entrance animation.
     /// - Parameters:
-    ///   - duration: How long each element takes to rise into place, fading in during the first
-    ///     third of that time. Defaults to 1 second.
+    ///   - duration: How long each element takes to fade in; its rise settles shortly after.
+    ///     Defaults to 1 second.
     ///   - stagger: The delay between consecutive elements starting. Defaults to 0.12 seconds.
     ///   - travel: How far below its resting position each element starts. Defaults to 128 points.
     ///   - blursContent: Whether a blur over the page clears during the animation. Defaults to `true`.
