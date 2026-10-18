@@ -589,7 +589,8 @@ internal final class WelcomePageContentView: UIView {
         }
     }
 
-    /// Fades and raises each element in reading order while the blur clears.
+    /// Fades each element in quickly, then raises it into place over the rest of its duration,
+    /// in reading order while the blur clears.
     /// Reduce Motion replaces this with a short fade of every element together.
     /// - Parameter entrance: The timing and travel of the animation.
     /// - Returns: How long the animation will run, from the first element starting to the last settling.
@@ -610,12 +611,25 @@ internal final class WelcomePageContentView: UIView {
         let span = duration + stagger * Double(entranceElements.count - 1)
 
         for (index, element) in entranceElements.enumerated() {
-            let animator = UIViewPropertyAnimator(duration: duration, dampingRatio: 1) {
+            let delay = Double(index) * stagger
+
+            // With motion reduced the fade is the whole animation; otherwise it finishes early.
+            let fade = UIViewPropertyAnimator(duration: duration, curve: .linear) {
                 element.alpha = 1
+            }
+            fade.startAnimation(afterDelay: delay)
+            entranceAnimators.append(fade)
+
+            // The rise is a very slow deceleration as it appears
+            guard !reducesMotion else { continue }
+            let timing = UICubicTimingParameters(controlPoint1: CGPoint(x: 0.3, y: 0.65),
+                                                 controlPoint2: CGPoint(x: 0.3, y: 1))
+            let rise = UIViewPropertyAnimator(duration: duration, timingParameters: timing)
+            rise.addAnimations {
                 element.transform = .identity
             }
-            animator.startAnimation(afterDelay: Double(index) * stagger)
-            entranceAnimators.append(animator)
+            rise.startAnimation(afterDelay: delay)
+            entranceAnimators.append(rise)
         }
 
         // Clear the blur over the same span, so it sharpens as the last element settles.

@@ -25,8 +25,8 @@ import UIKit
 /// The one-time entrance animation played when the first page of a flow settles.
 ///
 /// Each element of the page — its media, every line of its title, its body, caption, and
-/// options — fades in and rises into place, one after another, while a blur over the page clears.
-/// The page indicator and primary button then fade in as the last elements settle.
+/// options — fades in quickly and rises into place, one after another, while a blur over the
+/// page clears. The page indicator and primary button then fade in as the last elements settle.
 /// Break the title with `\n` to animate its lines separately:
 ///
 /// ```swift
@@ -39,7 +39,8 @@ public struct WelcomeEntrance: Equatable, Sendable {
 
     // MARK: - Public Properties
 
-    /// How long each element takes to fade in and settle into place.
+    /// How long each element takes to rise into place. Its fade finishes in the first third
+    /// of this time, so the element is visible for most of its rise.
     public var duration: TimeInterval
 
     /// The delay between one element starting its animation and the next.
@@ -55,13 +56,14 @@ public struct WelcomeEntrance: Equatable, Sendable {
 
     /// Creates an entrance animation.
     /// - Parameters:
-    ///   - duration: How long each element takes to fade in and settle. Defaults to 1 second.
+    ///   - duration: How long each element takes to rise into place, fading in during the first
+    ///     third of that time. Defaults to 1 second.
     ///   - stagger: The delay between consecutive elements starting. Defaults to 0.12 seconds.
-    ///   - travel: How far below its resting position each element starts. Defaults to 20 points.
+    ///   - travel: How far below its resting position each element starts. Defaults to 128 points.
     ///   - blursContent: Whether a blur over the page clears during the animation. Defaults to `true`.
     public init(duration: TimeInterval = 1,
                 stagger: TimeInterval = 0.12,
-                travel: CGFloat = 20,
+                travel: CGFloat = 128,
                 blursContent: Bool = true) {
         self.duration = duration
         self.stagger = stagger
