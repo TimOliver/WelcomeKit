@@ -307,6 +307,7 @@ public final class WelcomeViewController: UIViewController {
             frames.back = gutterFrames.back
             frames.skip = gutterFrames.skip
             frames.contentTop = safeBounds.minY + 8
+            extendPrimaryButton(in: &frames, towardBackIn: safeBounds)
         }
 
         backButton.frame = frames.back
@@ -478,6 +479,44 @@ public final class WelcomeViewController: UIViewController {
         let skip = CGRect(x: placement.centerX - skipSize.width / 2, y: skipY,
                           width: skipSize.width, height: skipSize.height)
         return (back, skip)
+    }
+
+    /// Widens a full-width primary button toward Back in the gutter, so the gap between them matches
+    /// the button's margin on its other side rather than adding the gutter to it. A primary button
+    /// held to the maximum content width stays centered.
+    /// - Parameters:
+    ///   - frames: The controls' frames, with Back already in the gutter.
+    ///   - safeBounds: The view's bounds inside its safe area.
+    private func extendPrimaryButton(in frames: inout ControlFrames, towardBackIn safeBounds: CGRect) {
+        // The bottom bar sizes the primary button to its title instead.
+        guard !usesBottomBar else { return }
+        let margin = Self.footerEdgeMargin
+        var primary = frames.primary
+        if frames.back.minX >= primary.maxX {
+            // The gutter is on the right.
+            guard primary.maxX >= safeBounds.maxX - margin - 0.5 else { return }
+            primary.size.width = frames.back.minX - margin - primary.minX
+        } else if frames.back.maxX <= primary.minX {
+            // The gutter is on the left.
+            guard primary.minX <= safeBounds.minX + margin + 0.5 else { return }
+            let minX = frames.back.maxX + margin
+            primary.size.width = primary.maxX - minX
+            primary.origin.x = minX
+        } else {
+            return
+        }
+
+        // A wider button may need fewer lines for its title, so measure it again at its new width.
+        let height = primaryButtonHeight(for: primary.width)
+        primary.origin.y = primary.maxY - height
+        primary.size.height = height
+        frames.primary = primary
+        frames.back.origin.y = primary.midY - frames.back.height / 2
+
+        // The page indicator stays centered above the button.
+        frames.progress.origin.x = primary.minX
+        frames.progress.size.width = primary.width
+        frames.progress.origin.y = primary.minY - 4 - frames.progress.height
     }
 
     /// Where controls fit in the gutter around what the system shows at its top, such as the
