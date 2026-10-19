@@ -17,7 +17,7 @@ final class WelcomeViewControllerTests: XCTestCase {
             informationPage("information"),
             optionsPage("privacy", choices: [WelcomeOption(id: "analytics", title: "Analytics")]),
             informationPage("finish")
-        ])
+        ], entrance: nil)
         controller.delegate = recorder
         let host = ViewHost(controller)
         defer { host.close() }
@@ -753,13 +753,17 @@ final class WelcomeViewControllerTests: XCTestCase {
         let line: UILabel = try find("welcome.title.first.0", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        let blurs = { self.descendants(page).filter { $0 is UIVisualEffectView } }
 
-        // Before the page settles, each element is transparent and blurred, and the footer is hidden.
+        // Before the page settles, its elements are hidden beneath the blur, and the footer is
+        // hidden along with Skip.
         XCTAssertEqual(line.alpha, 0)
         XCTAssertEqual(isBlurred(line), !UIAccessibility.isReduceMotionEnabled)
         XCTAssertFalse(descendants(page).contains { $0 is UIVisualEffectView })
         XCTAssertEqual(primary.alpha, 0)
         XCTAssertEqual(progress.alpha, 0)
+        XCTAssertEqual(skip.alpha, 0)
 
         // Once it settles, every element returns to rest, its blur is removed, and the footer appears.
         appear(controller)
@@ -772,6 +776,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertTrue(line.layer.filters?.isEmpty ?? true)
         XCTAssertEqual(primary.alpha, 1)
         XCTAssertEqual(progress.alpha, 1)
+        XCTAssertEqual(skip.alpha, 1)
     }
 
     @MainActor
@@ -1047,14 +1052,14 @@ final class WelcomeViewControllerTests: XCTestCase {
         let primaryFrame = primary.convert(primary.bounds, to: controller.view)
         let progressFrame = progress.convert(progress.bounds, to: controller.view)
 
-        // Every control shares one row along the bottom: Back leading, the dots centered, and Skip
-        // beside a primary button sized to its title, trailing.
+        // Every control shares one row along the bottom: Back leading with the dots just after it,
+        // and Skip beside a primary button sized to its title, trailing.
         for frame in [back.frame, skip.frame, primaryFrame, progressFrame] {
             XCTAssertGreaterThan(frame.minY, bounds.midY)
             XCTAssertEqual(frame.midY, primaryFrame.midY, accuracy: 1)
         }
-        XCTAssertLessThan(back.frame.maxX, progressFrame.minX)
-        XCTAssertEqual(progressFrame.midX, bounds.midX, accuracy: 1)
+        XCTAssertLessThan(back.frame.maxX, progressFrame.midX)
+        XCTAssertLessThan(progressFrame.midX, bounds.midX)
         XCTAssertLessThan(progressFrame.maxX, skip.frame.minX)
         XCTAssertLessThan(skip.frame.maxX, primaryFrame.minX)
         XCTAssertLessThan(primaryFrame.width, bounds.width / 2)
@@ -1076,6 +1081,18 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertLessThanOrEqual(titleFrame.maxX, mediaFrame.minX)
         XCTAssertLessThan(titleFrame.maxY, back.frame.minY)
         XCTAssertLessThan(mediaFrame.maxY, back.frame.minY)
+
+        // Scrolling toward the first page slides the dots into Back's place as it fades out.
+        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        let secondPageOffset = pages.contentOffset
+        pages.contentOffset.x = secondPageOffset.x - pages.bounds.width / 2
+        let halfwayFrame = progress.convert(progress.bounds, to: controller.view)
+        pages.contentOffset.x = secondPageOffset.x - pages.bounds.width
+        let firstPageFrame = progress.convert(progress.bounds, to: controller.view)
+        XCTAssertLessThan(halfwayFrame.minX, progressFrame.minX)
+        XCTAssertLessThan(firstPageFrame.minX, halfwayFrame.minX)
+        XCTAssertLessThan(firstPageFrame.minX, back.frame.minX)
+        pages.contentOffset = secondPageOffset
 
         // A page without media stays in one column.
         try tap("welcome.primary", in: controller)
@@ -1261,7 +1278,7 @@ final class WelcomeViewControllerTests: XCTestCase {
             informationPage("first"),
             optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Sample content")]),
             informationPage("third")
-        ])
+        ], entrance: nil)
         // Page content views outlive their cells, so trait changes reach later pages through the
         // window hierarchy, as in the app, rather than through views created inside the override.
         let host = ViewHost(controller, attachesToWindow: true)

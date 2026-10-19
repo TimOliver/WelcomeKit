@@ -63,8 +63,9 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Layout Constants
 
-    /// The space between the content and each side of the visible region.
-    private static let horizontalMargin: CGFloat = 32
+    /// The space between the content and each side of the visible region. The controller aligns
+    /// the controls beneath the content with it.
+    static let horizontalMargin: CGFloat = 32
 
     /// The share of the spare vertical space placed above content that fits without scrolling.
     /// Less than half places the content slightly above center, where it looks balanced.

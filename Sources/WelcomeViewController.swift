@@ -82,6 +82,9 @@ public final class WelcomeViewController: UIViewController {
     /// Whether Skip shows an X icon in place of its title, as it does in the vertical bar's gutter.
     private var skipButtonShowsIcon = false
 
+    /// In the bottom bar, the page indicator's frames in the view without and with Back beside it.
+    private var pageIndicatorSlide: (withoutBack: CGRect, withBack: CGRect)?
+
     /// One content view per page for the life of the flow, so media is created once and option
     /// rows keep their own state.
     /// The first page is prepared for the entrance so it never appears before it animates in.
@@ -101,6 +104,9 @@ public final class WelcomeViewController: UIViewController {
 
     /// Advances to the next page, or completes the flow on the last page.
     private let primaryButton = UIButton(type: .system)
+
+    /// An off-screen copy of the primary button, which measures its titles without changing it.
+    private let primarySizingButton = UIButton(type: .system)
 
     /// Displays the current position without accepting navigation gestures.
     private let pageControl = UIPageControl()
@@ -313,9 +319,21 @@ public final class WelcomeViewController: UIViewController {
         // system still occludes, such as the camera. The bottom bar lines up with the camera.
         let hiddenBarStrip = usesBottomBar ? verticalBarStrip(in: safeBounds) : nil
         let stripOcclusions = hiddenBarStrip.map { occludedRegions(in: $0) } ?? []
-        let cameraCenterY = stripOcclusions.min(by: { $0.width < $1.width })?.midY
+        let camera = stripOcclusions.min(by: { $0.width < $1.width })
+
+        // The bar's edge on that side moves to the camera, so Skip and Continue keep the bar's
+        // usual margin from the camera rather than from the edge of the safe area.
+        var barBounds = layoutBounds
+        if let camera, let hiddenBarStrip {
+            if hiddenBarStrip.minX >= layoutBounds.maxX {
+                barBounds.size.width = max(0, camera.minX - barBounds.minX)
+            } else {
+                barBounds.size.width = max(0, barBounds.maxX - camera.maxX)
+                barBounds.origin.x = camera.maxX
+            }
+        }
         var frames = usesBottomBar
-            ? bottomBarFrames(in: layoutBounds, rowCenterY: cameraCenterY)
+            ? bottomBarFrames(in: barBounds, rowCenterY: camera?.midY)
             : standardFrames(in: layoutBounds)
         if let placement {
             let gutterFrames = navigationButtonFrames(at: placement, besidePrimary: frames.primary)
@@ -333,7 +351,9 @@ public final class WelcomeViewController: UIViewController {
                                   height: max(0, view.bounds.maxY - footerTop))
         let footerOrigin = footerView.frame.origin
         primaryButton.frame = frames.primary.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
+        pageIndicatorSlide = frames.progressWithoutBack.map { (withoutBack: $0, withBack: frames.progress) }
         pageControl.frame = frames.progress.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
+        updatePageIndicatorPosition()
 
         // The pages fill the whole view, so content flows beneath the controls.
         layoutPages()
@@ -365,6 +385,9 @@ public final class WelcomeViewController: UIViewController {
         var progress: CGRect
         var primary: CGRect
         var contentTop: CGFloat
+
+        /// Where the page indicator moves while Back is hidden, or `nil` if it stays in place.
+        var progressWithoutBack: CGRect? = nil
     }
 
     /// Places Back and Skip in a row at the top, with the page indicator and a full-width primary
@@ -415,10 +438,11 @@ public final class WelcomeViewController: UIViewController {
     /// - Parameter safeBounds: The view's bounds inside its safe area.
     /// - Returns: The controls' frames.
     private func bottomBarFrames(in safeBounds: CGRect, rowCenterY: CGFloat? = nil) -> ControlFrames {
-        let leadingX = safeBounds.minX + 16
+        // Back lines up with the leading edge of the page's content above it.
+        let leadingX = safeBounds.minX + WelcomePageContentView.horizontalMargin
         let trailingX = safeBounds.maxX - 16
 
-        // The primary button keeps its usual height but only the width its title needs.
+        // The primary button keeps its usual height but only the width its titles need.
         let primarySize = primaryButtonNaturalSize(maximumWidth: max(0, safeBounds.width / 2))
         let backSize = navigationButtonSize(backButton)
         let skipSize = navigationButtonSize(skipButton)
@@ -436,6 +460,16 @@ public final class WelcomeViewController: UIViewController {
         var back = frame(backSize, leadingEdge: leadingX)
         var primary = frame(primarySize, leadingEdge: trailingX - primarySize.width)
         var skip = frame(skipSize, leadingEdge: primary.minX - 12 - skipSize.width)
+
+        // The page indicator groups with Back, its first dot just after it. Without Back, the
+        // indicator moves into its place, its first dot in line with the page's content.
+        let progressSize = pageControl.sizeThatFits(CGSize(width: safeBounds.width, height: .greatestFiniteMagnitude))
+        let dotInset = pageIndicatorDotInset()
+        var progress = frame(CGSize(width: ceil(progressSize.width), height: ceil(progressSize.height)),
+                             leadingEdge: back.maxX + 16 - dotInset)
+        var progressWithoutBack = progress
+        progressWithoutBack.origin.x = leadingX - dotInset
+
         if isRightToLeft {
             let mirror = { (rect: CGRect) in
                 CGRect(x: safeBounds.minX + safeBounds.maxX - rect.maxX, y: rect.minY,
@@ -444,15 +478,24 @@ public final class WelcomeViewController: UIViewController {
             back = mirror(back)
             primary = mirror(primary)
             skip = mirror(skip)
+            progress = mirror(progress)
+            progressWithoutBack = mirror(progressWithoutBack)
         }
-
-        let progressSize = pageControl.sizeThatFits(CGSize(width: safeBounds.width, height: .greatestFiniteMagnitude))
-        let progress = CGRect(x: safeBounds.midX - ceil(progressSize.width) / 2,
-                              y: rowMidY - ceil(progressSize.height) / 2,
-                              width: ceil(progressSize.width), height: ceil(progressSize.height))
         return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
-                             contentTop: safeBounds.minY + 8)
+                             contentTop: safeBounds.minY + 8, progressWithoutBack: progressWithoutBack)
     }
+
+    /// The distance from the page indicator's edge to the edge of its first dot. The indicator
+    /// centers each dot in an equal slot and pads the row of slots at both ends.
+    /// - Returns: The inset, used to line the dots up optically with nearby content.
+    private func pageIndicatorDotInset() -> CGFloat {
+        let oneDot = pageControl.size(forNumberOfPages: 1).width
+        let slot = pageControl.size(forNumberOfPages: 2).width - oneDot
+        return (oneDot - slot) / 2 + (slot - Self.pageIndicatorDotDiameter) / 2
+    }
+
+    /// The diameter of the system's default page indicator dot.
+    private static let pageIndicatorDotDiameter: CGFloat = 8
 
     /// The strip between the view's edge and its safe area on the side where the system places a
     /// vertical bar, as on iPhone Duo.
@@ -587,8 +630,13 @@ public final class WelcomeViewController: UIViewController {
     /// - Parameter maximumWidth: The widest the button may be.
     /// - Returns: The button's size, never narrower than the standard button is tall.
     private func primaryButtonNaturalSize(maximumWidth: CGFloat) -> CGSize {
-        let naturalWidth = ceil(primaryButton.sizeThatFits(
-            CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width)
+        // Fit the wider of both titles, so the button keeps one width as it changes between them.
+        let unbounded = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        let naturalWidth = [strings.continue, strings.getStarted].map { title in
+            primarySizingButton.configuration = primaryButton.configuration
+            primarySizingButton.configuration?.title = title
+            return ceil(primarySizingButton.sizeThatFits(unbounded).width)
+        }.max() ?? 0
         let width = min(maximumWidth, max(120, naturalWidth))
         return CGSize(width: width, height: primaryButtonHeight(for: width))
     }
@@ -793,8 +841,21 @@ public final class WelcomeViewController: UIViewController {
     private func updateNavigationButtonVisibility() {
         let position = pagePosition()
         let lastIndex = CGFloat(state.pages.count - 1)
-        setVisibility(min(max(position, 0), 1), of: backButton)
-        setVisibility(min(max(lastIndex - position, 0), 1), of: skipButton)
+        let entrance = footerEntranceVisibility
+        setVisibility(min(max(position, 0), 1) * entrance, of: backButton)
+        setVisibility(min(max(lastIndex - position, 0), 1) * entrance, of: skipButton)
+        updatePageIndicatorPosition()
+    }
+
+    /// Slides the page indicator between Back's place and its own as Back fades, following the
+    /// pages' scroll position so it moves in step with a swipe or an animated transition.
+    private func updatePageIndicatorPosition() {
+        guard let slide = pageIndicatorSlide else { return }
+        let progress = min(max(pagePosition(), 0), 1)
+        let x = slide.withoutBack.minX + (slide.withBack.minX - slide.withoutBack.minX) * progress
+        let footerOrigin = footerView.frame.origin
+        pageControl.frame = CGRect(x: x - footerOrigin.x, y: slide.withBack.minY - footerOrigin.y,
+                                   width: slide.withBack.width, height: slide.withBack.height)
     }
 
     /// Sets a navigation button's opacity, removing it from hit testing and VoiceOver once it's invisible.
@@ -1047,6 +1108,9 @@ public final class WelcomeViewController: UIViewController {
         primaryButton.alpha = alpha
         footerEntranceVisibility = alpha
         updateFooterBackground()
+
+        // Back and Skip fade in with the primary button, rather than appearing before it.
+        updateNavigationButtonVisibility()
     }
 
     /// Shows the footer's background only while page content flows beneath it. Mid-swipe, it
