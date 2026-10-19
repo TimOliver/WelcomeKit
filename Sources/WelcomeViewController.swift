@@ -192,6 +192,140 @@ public final class WelcomeViewController: UIViewController {
         presentationController?.delegate = presentationAdapter
     }
 
+    // MARK: - Sheet Sizing
+
+    /// UIKit's default form sheet size, which the flow never shrinks below.
+    private static let defaultSheetSize = CGSize(width: 540, height: 620)
+
+    /// The screen height below which no sheet can be tall enough for a stacked page, as on an
+    /// iPad mini in landscape. The sheet then goes wide and lays its pages out side by side,
+    /// keeping Back, Skip, and the primary button where they are.
+    private static let shortSheetScreenHeight: CGFloat = 800
+
+    /// The sheet's width on a short screen, which gives the side-by-side pages room for both
+    /// columns. UIKit clamps it to the screen.
+    private static let wideSheetWidth: CGFloat = 736
+
+    /// Whether the sheet is on a short screen, so it's wide with side-by-side pages. Set during
+    /// layout, once the presentation's container is known.
+    private var isWideSheet = false
+
+    /// Whether the host set a preferred content size of its own, which then takes precedence
+    /// over the size measured from the pages.
+    private var hasHostPreferredContentSize = false
+
+    /// Distinguishes the flow applying its measured size from the host setting one.
+    private var isApplyingMeasuredSheetSize = false
+
+    /// Whether the sheet should be measured again on the next layout pass, once a trait change
+    /// has reached every page's text.
+    private var needsSheetSizeUpdate = false
+
+    /// The flow's size when presented as a sheet. The flow measures this from its pages, so
+    /// set it before presenting only to override that.
+    public override var preferredContentSize: CGSize {
+        get { super.preferredContentSize }
+        set {
+            super.preferredContentSize = newValue
+            if !isApplyingMeasuredSheetSize {
+                hasHostPreferredContentSize = true
+            }
+        }
+    }
+
+    /// A sheet has no safe area, but the measurement follows it wherever the flow is laid out.
+    public override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        setNeedsSheetSizeUpdate()
+    }
+
+    /// Sizes the sheet to the flow unless the host chose a size: as wide as the content and its
+    /// margins, and exactly tall enough for the tallest page between the controls, so no page
+    /// scrolls where the screen allows that height. UIKit clamps the result to the screen.
+    private func updateSheetSize() {
+        guard !hasHostPreferredContentSize else { return }
+        isApplyingMeasuredSheetSize = true
+        preferredContentSize = measuredSheetSize()
+        isApplyingMeasuredSheetSize = false
+    }
+
+    /// Measures the sheet on the next layout pass rather than immediately. Labels rescale their
+    /// fonts for their own traits, so measuring during a trait change would still see the old
+    /// sizes until the change has reached every page.
+    private func setNeedsSheetSizeUpdate() {
+        needsSheetSizeUpdate = true
+        view.setNeedsLayout()
+    }
+
+    /// Whether the screen is too short for a sheet to fit a stacked page, so the sheet goes wide.
+    /// Only the flow's own sizing goes wide; a host that chose a size keeps it.
+    private var shouldUseWideSheet: Bool {
+        guard isPresentedAsSheet, !hasHostPreferredContentSize, let height = sheetScreenHeight else {
+            return false
+        }
+        return height < Self.shortSheetScreenHeight
+    }
+
+    /// The height of the screen, or window, the sheet is presented in, once that's known. Before
+    /// the presentation begins, the presenting controller's window stands in for the container.
+    private var sheetScreenHeight: CGFloat? {
+        if let container = presentationController?.containerView {
+            return container.bounds.height
+        }
+        return (view.window ?? presentingViewController?.view.window)?.bounds.height
+    }
+
+    /// Switches the sheet between stacked and wide when the screen's height crosses the threshold.
+    private func updateWideSheetIfNeeded() {
+        let wide = shouldUseWideSheet
+        guard wide != isWideSheet else { return }
+        isWideSheet = wide
+        setNeedsSheetSizeUpdate()
+    }
+
+    /// Measures the sheet from the tallest page and the controls the sheet layout keeps around it.
+    /// - Returns: The sheet's size, never smaller than the system's default form sheet unless the
+    ///   sheet is wide, when it's exactly as tall as its side-by-side pages need.
+    private func measuredSheetSize() -> CGSize {
+        let width: CGFloat
+        let contentWidth: CGFloat
+        let tallestPage: CGFloat
+        if isWideSheet {
+            width = Self.wideSheetWidth
+            contentWidth = min(width - WelcomePageContentView.horizontalMargin * 2,
+                               WelcomePageContentView.maximumSideBySideWidth)
+            let stackedWidth = min(max(1, appearance.maximumContentWidth), contentWidth)
+            tallestPage = contentViews.map {
+                pageArrangement == .sideBySide
+                    ? $0.sideBySideHeight(forWidth: contentWidth)
+                    : $0.stackedHeight(forWidth: stackedWidth)
+            }.max() ?? 0
+        } else {
+            contentWidth = max(1, appearance.maximumContentWidth)
+            width = contentWidth + WelcomePageContentView.horizontalMargin * 2
+            tallestPage = contentViews.map { $0.stackedHeight(forWidth: contentWidth) }.max() ?? 0
+        }
+
+        // The same room the sheet layout keeps for Back and Skip above the page, and for the
+        // page indicator and primary button below it, matching standardFrames(in:).
+        let rowHeight = max(44, navigationButtonSize(backButton).height, navigationButtonSize(skipButton).height)
+        let top = view.safeAreaInsets.top + Self.sheetCornerInset + rowHeight + 8
+        let controlWidth = min(max(200, contentWidth), max(0, width - Self.footerEdgeMargin * 2))
+        let progressHeight = ceil(pageControl.sizeThatFits(
+            CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).height)
+        let bottom = Self.footerEdgeMargin + primaryButtonHeight(for: controlWidth) + 4 + progressHeight + 8
+
+        let height = ceil(top + WelcomePageContentView.scrollingPadding * 2 + tallestPage + bottom)
+
+        // A short screen can't grant the stacked height, so the sheet goes wide for side-by-side
+        // pages instead, and only as tall as they need. UIKit clamps it to what the screen allows.
+        if isWideSheet {
+            return CGSize(width: width, height: height)
+        }
+        return CGSize(width: max(width, Self.defaultSheetSize.width),
+                      height: max(height, Self.defaultSheetSize.height))
+    }
+
     // MARK: - Presentation
 
     /// Decides how the flow adapts to the size of the screen it's presented on.
@@ -229,6 +363,8 @@ public final class WelcomeViewController: UIViewController {
         configureNavigationButtons()
         configureControls()
         updateControls()
+        updateWideSheetIfNeeded()
+        updateSheetSize()
     }
 
     /// Restores the current page and activates its media once the controller is visible.
@@ -265,7 +401,15 @@ public final class WelcomeViewController: UIViewController {
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
 
+        // The sheet's container is known by now, so the sheet can tell whether the screen is short.
+        updateWideSheetIfNeeded()
         layoutControls()
+
+        // A trait change has reached every page by now, so a deferred measurement sees the real text.
+        if needsSheetSizeUpdate {
+            needsSheetSizeUpdate = false
+            updateSheetSize()
+        }
 
         let size = pagingScrollView.bounds.size
         guard size.width > 0, size.height > 0, size != previousViewportSize else { return }
@@ -298,6 +442,7 @@ public final class WelcomeViewController: UIViewController {
 
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             configurePrimaryButtonFont()
+            setNeedsSheetSizeUpdate()
         }
 
         // Rotating a phone changes its vertical size class, which moves the controls and rearranges
@@ -331,10 +476,11 @@ public final class WelcomeViewController: UIViewController {
     /// primary button's margin from the bottom corners. Tune it here if the corners change.
     private static let sheetCornerInset: CGFloat = 24
 
-    /// How pages arrange their media and text. Short screens place them side by side, except at
-    /// accessibility text sizes, where the text keeps the full width and the page scrolls instead.
+    /// How pages arrange their media and text. Short screens and wide sheets place them side by
+    /// side, except at accessibility text sizes, where the text keeps the full width and the page
+    /// scrolls instead.
     private var pageArrangement: WelcomePageContentView.Arrangement {
-        usesBottomBar && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        (usesBottomBar || isWideSheet) && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory
             ? .sideBySide : .stacked
     }
 
@@ -410,9 +556,17 @@ public final class WelcomeViewController: UIViewController {
                                   bottom: max(0, view.bounds.maxY - footerTop + 4),
                                   right: max(0, view.bounds.maxX - pageBounds.maxX))
         let arrangement = pageArrangement
+
+        // Back and Skip float over the page, so a page that needs the height may lay out into
+        // their row, keeping clear of the buttons themselves. In a gutter or the bottom bar the
+        // buttons are off the top of the page, so there's nothing to reclaim.
+        let navigationReserve = placement == nil && !usesBottomBar ? max(0, frames.contentTop - safeBounds.minY) : 0
+        let navigationObstacles = navigationReserve > 0 ? [frames.back, frames.skip] : []
         for content in contentViews {
             content.contentInsets = insets
             content.arrangement = arrangement
+            content.navigationReserve = navigationReserve
+            content.navigationObstacles = navigationObstacles
         }
         updateFooterBackground()
     }

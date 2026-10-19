@@ -35,6 +35,13 @@ public protocol WelcomeMediaView: UIView {
     /// The default implementation returns the height of `sizeThatFits(_:)` for the supplied width.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat
 
+    /// Returns the view's width when it sits above the page's text, in points.
+    /// - Parameter width: The page's width, which is the widest the view may be.
+    /// - Returns: The view's preferred width. WelcomeKit centers a narrower view in the page,
+    ///   which keeps it clear of Back and Skip should a scrolling page lay out into their row.
+    ///   The default implementation uses the full width.
+    func preferredWidth(fitting width: CGFloat) -> CGFloat
+
     /// Returns the view's size when it sits beside the page's text, as on a phone in landscape.
     /// - Parameter size: The widest the view may be, and the height available without scrolling.
     /// - Returns: The view's preferred size. WelcomeKit caps the width at `size.width` and centers
@@ -63,6 +70,10 @@ public extension WelcomeMediaView {
     /// Measures the view with an unbounded height at the supplied width.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
         sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    }
+
+    func preferredWidth(fitting width: CGFloat) -> CGFloat {
+        width
     }
 
     func preferredSize(fitting size: CGSize) -> CGSize {

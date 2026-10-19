@@ -416,6 +416,17 @@ final class SampleCardsView: UIView, WelcomeMediaView {
     private let frontCard = SampleCardView(title: "SPARK", subtitle: "Start something new",
                                             colors: [.systemOrange, .systemRed], symbol: "sparkles")
 
+    // MARK: - Layout Constants
+
+    /// The share of the media height the cards use, leaving room for the rear cards' tilt.
+    private static let cardHeightShare: CGFloat = 0.9
+
+    /// Each card's width as a share of its height: tall and narrow, so they read as cards.
+    private static let cardAspectRatio: CGFloat = 0.56
+
+    /// The fan's width as a multiple of a card's height, covering the rear cards' offset and tilt.
+    private static let fanWidthRatio: CGFloat = 1.45
+
     // MARK: - View Creation
 
     /// Installs the cards in display order and describes them as one illustration.
@@ -440,8 +451,8 @@ final class SampleCardsView: UIView, WelcomeMediaView {
 
         // Preserve the card aspect ratio as the available media size changes. The cards are
         // tall and narrow, so they read as cards rather than tiles on wide layouts.
-        let height = min(bounds.height * 0.9, bounds.width * 0.62)
-        let width = height * 0.56
+        let height = min(bounds.height * Self.cardHeightShare, bounds.width / Self.fanWidthRatio)
+        let width = height * Self.cardAspectRatio
 
         for card in [left, right, frontCard] {
             card.bounds = CGRect(x: 0, y: 0, width: width, height: height)
@@ -456,7 +467,20 @@ final class SampleCardsView: UIView, WelcomeMediaView {
 
     /// Reserves a region proportional to the page width, capped on wide layouts.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-        min(width * 0.72, 300)
+        min(width * 0.72, 240)
+    }
+
+    /// The fan is narrower than the page, so it reports its own width and the page centers it.
+    /// That lets a page that would otherwise scroll lay out beside Back and Skip instead of below them.
+    func preferredWidth(fitting width: CGFloat) -> CGFloat {
+        min(ceil(preferredHeight(forWidth: width) * Self.cardHeightShare * Self.fanWidthRatio), width)
+    }
+
+    /// Beside the text, the fan fits the column's height as well as its width.
+    func preferredSize(fitting size: CGSize) -> CGSize {
+        let height = min(preferredHeight(forWidth: size.width), size.height)
+        let fanWidth = ceil(height * Self.cardHeightShare * Self.fanWidthRatio)
+        return CGSize(width: min(fanWidth, size.width), height: height)
     }
 }
 

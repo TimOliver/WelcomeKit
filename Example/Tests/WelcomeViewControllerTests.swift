@@ -1415,9 +1415,12 @@ final class WelcomeViewControllerTests: XCTestCase {
         let lastOption: UIControl = try find("welcome.option.choices.analytics", in: controller.view)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
 
-        // At the top, the heading starts below Back and Skip.
+        // At the top, the heading keeps clear of Back and Skip. A page that must scroll may use
+        // their row's height, but never sits under either button.
         let headingFrame = heading.convert(heading.bounds, to: controller.view)
-        XCTAssertGreaterThanOrEqual(headingFrame.minY, skip.frame.maxY)
+        let back = try navigationButton("welcome.back", in: controller)
+        XCTAssertFalse(headingFrame.intersects(back.frame))
+        XCTAssertFalse(headingFrame.intersects(skip.frame))
 
         // At the bottom, the last option is fully visible above the footer.
         scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
@@ -1463,6 +1466,267 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(min(back.frame.minY, skip.frame.minY), safeTop + 24, accuracy: 0.5)
         XCTAssertEqual(back.frame.minX, 24, accuracy: 0.5)
         XCTAssertEqual(skip.frame.maxX, width - 24, accuracy: 0.5)
+    }
+
+    // MARK: - Sheet Sizing
+
+    @MainActor
+    func testSheetSizeFitsTheTallestPageExactly() async throws {
+        guard #available(iOS 17.0, *) else {
+            throw XCTSkip("Overriding the presenting controller's size class needs iOS 17.")
+        }
+        let media = WelcomeMedia {
+            let view = LifecycleMediaView()
+            view.height = { _ in 300 }
+            return view
+        }
+        let controller = WelcomeViewController(pages: [
+            informationPage("short"),
+            WelcomePage(id: "tall", title: "A taller page", body: "With media, a body, and options.",
+                        media: media, options: [
+                            WelcomeOption(id: "one", title: "First option"),
+                            WelcomeOption(id: "two", title: "Second option")
+                        ])
+        ], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller, forcingFullScreen: false)
+        host.presenter.traitOverrides.horizontalSizeClass = .regular
+        host.presenter.updateTraitsIfNeeded()
+
+        // The sheet is as wide as the content and its margins, and exactly as tall as the tallest
+        // page needs between the controls, so nothing scrolls where the screen allows that height.
+        let size = controller.preferredContentSize
+        XCTAssertEqual(size.width, WelcomeAppearance().maximumContentWidth + 64, accuracy: 0.5)
+        controller.view.frame.size = size
+        layout(controller)
+        let scroll: UIScrollView = try find("welcome.content.tall", in: controller.view)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 1)
+
+        // And no taller than needed: the content ends exactly one padding above the footer, rather
+        // than floating up into spare room.
+        let page = try XCTUnwrap(scroll.superview as? WelcomePageContentView)
+        XCTAssertEqual(page.contentDepthBeneathFooter, -WelcomePageContentView.scrollingPadding, accuracy: 1)
+    }
+
+    @MainActor
+    func testSheetSizeNeverShrinksBelowTheSystemDefault() {
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        controller.loadViewIfNeeded()
+
+        XCTAssertEqual(controller.preferredContentSize.height, 620)
+        XCTAssertGreaterThanOrEqual(controller.preferredContentSize.width, 540)
+    }
+
+    @MainActor
+    func testHostPreferredContentSizeTakesPrecedence() {
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        controller.preferredContentSize = CGSize(width: 700, height: 900)
+        controller.loadViewIfNeeded()
+
+        XCTAssertEqual(controller.preferredContentSize, CGSize(width: 700, height: 900))
+    }
+
+    @MainActor
+    func testSheetSizeGrowsWithTheTextSize() throws {
+        guard #available(iOS 17.0, *) else {
+            throw XCTSkip("Trait overrides need iOS 17.")
+        }
+        let controller = WelcomeViewController(pages: [
+            WelcomePage(id: "wordy", title: "A title that wraps onto more lines as the text grows",
+                        body: .plain(String(repeating: "Body text that wraps across the page. ", count: 40)),
+                        options: [WelcomeOption(id: "one", title: "An option")])
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        let standardHeight = controller.preferredContentSize.height
+        XCTAssertGreaterThan(standardHeight, 620)
+
+        setContentSizeCategory(.accessibilityLarge, on: controller, in: host)
+        layout(controller)
+
+        XCTAssertGreaterThan(controller.preferredContentSize.height, standardHeight)
+    }
+
+    // MARK: - Navigation Row Reclaim
+
+    @MainActor
+    func testSheetGoesWideWithSideBySidePagesOnAShortScreen() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let media = WelcomeMedia {
+            let view = LifecycleMediaView()
+            view.height = { _ in 200 }
+            return view
+        }
+        let controller = WelcomeViewController(pages: [
+            WelcomePage(id: "first", title: "A page with media", body: "And a body beneath it.", media: media),
+            informationPage("second")
+        ], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        let screenHeight = host.window.bounds.height
+        await host.present(controller, forcingFullScreen: false)
+        host.presenter.traitOverrides.horizontalSizeClass = .regular
+        host.presenter.updateTraitsIfNeeded()
+        layout(controller)
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        let mediaView = try XCTUnwrap(descendants(scroll).first { $0 is LifecycleMediaView })
+        let title: UIView = try find("welcome.title.first", in: controller.view)
+        func frame(_ view: UIView) -> CGRect { view.convert(view.bounds, to: controller.view) }
+
+        // On a tall screen the sheet is as wide as the content, with the media above the text.
+        let stackedWidth = controller.preferredContentSize.width
+        XCTAssertLessThan(stackedWidth, 736)
+        XCTAssertLessThanOrEqual(frame(mediaView).maxY, frame(title).minY)
+
+        // A screen shorter than 800 points can't fit a tall sheet, so the sheet goes wide and the
+        // media moves beside the text, while Back stays at the top and the primary button below.
+        host.window.frame.size.height = 700
+        host.window.layoutIfNeeded()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        layout(controller)
+        XCTAssertEqual(controller.preferredContentSize.width, 736)
+        XCTAssertGreaterThanOrEqual(frame(mediaView).minX, frame(title).maxX)
+
+        // The text and media sit one gap apart as a pair centered in the page.
+        XCTAssertEqual(frame(title).minX, controller.view.bounds.width - frame(mediaView).maxX, accuracy: 1)
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        XCTAssertEqual(min(back.frame.minY, skip.frame.minY), controller.view.safeAreaInsets.top + 24, accuracy: 0.5)
+        XCTAssertEqual(back.frame.minX, 24, accuracy: 0.5)
+        XCTAssertGreaterThan(frame(primary).minY, frame(mediaView).maxY)
+
+        // A tall screen again restores the stacked sheet.
+        host.window.frame.size.height = screenHeight
+        host.window.layoutIfNeeded()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        layout(controller)
+        XCTAssertEqual(controller.preferredContentSize.width, stackedWidth)
+        XCTAssertLessThanOrEqual(frame(mediaView).maxY, frame(title).minY)
+    }
+
+    @MainActor
+    func testHostSizedSheetStaysStackedOnAShortScreen() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let media = WelcomeMedia {
+            let view = LifecycleMediaView()
+            view.height = { _ in 200 }
+            return view
+        }
+        let controller = WelcomeViewController(pages: [
+            WelcomePage(id: "first", title: "A page with media", body: "And a body beneath it.", media: media)
+        ], entrance: nil)
+        controller.preferredContentSize = CGSize(width: 700, height: 500)
+        let host = try ModalHost()
+        defer { host.close() }
+        host.window.frame.size.height = 700
+        await host.present(controller, forcingFullScreen: false)
+        host.presenter.traitOverrides.horizontalSizeClass = .regular
+        host.presenter.updateTraitsIfNeeded()
+        layout(controller)
+
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        let mediaView = try XCTUnwrap(descendants(scroll).first { $0 is LifecycleMediaView })
+        let title: UIView = try find("welcome.title.first", in: controller.view)
+        XCTAssertEqual(controller.preferredContentSize, CGSize(width: 700, height: 500))
+        XCTAssertLessThanOrEqual(mediaView.convert(mediaView.bounds, to: controller.view).maxY,
+                                 title.convert(title.bounds, to: controller.view).minY)
+    }
+
+    @MainActor
+    func testStackedMediaKeepsTheFullWidthUnlessItAsksForLess() throws {
+        let fullWidth = LifecycleMediaView()
+        let narrow = LifecycleMediaView()
+        narrow.width = { _ in 200 }
+        let controller = WelcomeViewController(pages: [
+            informationPage("full", media: WelcomeMedia { fullWidth }),
+            informationPage("narrow", media: WelcomeMedia { narrow })
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        // Media takes the page's width by default, aligned with the text, so it can place its
+        // own content; media that asks for less sits centered.
+        let fullScroll: UIScrollView = try find("welcome.content.full", in: controller.view)
+        let fullTitle: UIView = try find("welcome.title.full", in: controller.view)
+        let fullFrame = fullWidth.convert(fullWidth.bounds, to: fullScroll)
+        let fullTitleFrame = fullTitle.convert(fullTitle.bounds, to: fullScroll)
+        XCTAssertEqual(fullFrame.minX, fullTitleFrame.minX, accuracy: 0.5)
+        XCTAssertEqual(fullFrame.width, fullTitleFrame.width, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(fullWidth.measuredWidths.last), fullTitleFrame.width, accuracy: 0.5)
+
+        let narrowScroll: UIScrollView = try find("welcome.content.narrow", in: controller.view)
+        let narrowTitle: UIView = try find("welcome.title.narrow", in: controller.view)
+        let narrowFrame = narrow.convert(narrow.bounds, to: narrowScroll)
+        let narrowTitleFrame = narrowTitle.convert(narrowTitle.bounds, to: narrowScroll)
+        XCTAssertEqual(narrowFrame.width, 200, accuracy: 0.5)
+        XCTAssertEqual(narrowFrame.midX, narrowTitleFrame.midX, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(narrow.measuredWidths.last), 200, accuracy: 0.5)
+    }
+
+    /// A sheet whose single page only fits if the page may use the navigation row's height.
+    @available(iOS 17.0, *)
+    @MainActor
+    private func presentTightSheet(mediaWidth: CGFloat) async throws -> (ModalHost, WelcomeViewController) {
+        let media = WelcomeMedia {
+            let view = LifecycleMediaView()
+            view.height = { _ in 300 }
+            view.width = { min(mediaWidth, $0) }
+            return view
+        }
+        let controller = WelcomeViewController(pages: [
+            WelcomePage(id: "first", title: "A page with media", body: "And a body beneath it.", media: media),
+            informationPage("second")
+        ], entrance: nil)
+        let host = try ModalHost()
+        await host.present(controller, forcingFullScreen: false)
+        host.presenter.traitOverrides.horizontalSizeClass = .regular
+        host.presenter.updateTraitsIfNeeded()
+        layout(controller)
+
+        // The row's reserve is everything above the content: the row and its gap, clear of the safe area.
+        let back = try navigationButton("welcome.back", in: controller)
+        let reserve = back.frame.maxY + 8 - controller.view.safeAreaInsets.top
+        var size = controller.preferredContentSize
+        size.height -= reserve
+        controller.view.frame.size = size
+        layout(controller)
+        return (host, controller)
+    }
+
+    @MainActor
+    func testPageUsesTheNavigationRowWhenItsMediaClearsBackAndSkip() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let (host, controller) = try await presentTightSheet(mediaWidth: 200)
+        defer { host.close() }
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        let media = try XCTUnwrap(descendants(scroll).first { $0 is LifecycleMediaView })
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
+
+        // Narrow media rises between Back and Skip, so the page fits without scrolling.
+        let mediaFrame = media.convert(media.bounds, to: controller.view)
+        XCTAssertLessThan(mediaFrame.minY, back.frame.maxY)
+        XCTAssertFalse(mediaFrame.intersects(back.frame))
+        XCTAssertFalse(mediaFrame.intersects(skip.frame))
+        XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 0.5)
+    }
+
+    @MainActor
+    func testPageKeepsTheNavigationRowWhenItsMediaWouldMeetBackOrSkip() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let (host, controller) = try await presentTightSheet(mediaWidth: .greatestFiniteMagnitude)
+        defer { host.close() }
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        let media = try XCTUnwrap(descendants(scroll).first { $0 is LifecycleMediaView })
+        let back = try navigationButton("welcome.back", in: controller)
+
+        // Full-width media would run into the buttons, so the page stays below the row and scrolls.
+        let mediaFrame = media.convert(media.bounds, to: controller.view)
+        XCTAssertGreaterThanOrEqual(mediaFrame.minY, back.frame.maxY)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
     }
 
     // MARK: - Page Fixtures
@@ -1645,9 +1909,23 @@ private final class LifecycleMediaView: UIView, WelcomeMediaView {
     private(set) var isActive = false
     private(set) var measuredWidths: [CGFloat] = []
 
+    /// The width to report above the text, or `nil` for the default of the full width.
+    var width: ((CGFloat) -> CGFloat)?
+
+    /// The size to report beside the text, or `nil` for the default of the full width.
+    var size: ((CGSize) -> CGSize)?
+
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
         measuredWidths.append(width)
         return height(width)
+    }
+
+    func preferredWidth(fitting width: CGFloat) -> CGFloat {
+        self.width?(width) ?? width
+    }
+
+    func preferredSize(fitting fitting: CGSize) -> CGSize {
+        size?(fitting) ?? CGSize(width: fitting.width, height: preferredHeight(forWidth: fitting.width))
     }
 
     func didBecomeActive() {
@@ -1810,3 +2088,4 @@ private final class ViewHost {
         window.rootViewController = nil
     }
 }
+
