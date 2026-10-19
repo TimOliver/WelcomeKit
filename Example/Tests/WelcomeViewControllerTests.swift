@@ -753,24 +753,88 @@ final class WelcomeViewControllerTests: XCTestCase {
         let line: UILabel = try find("welcome.title.first.0", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
-        let blurs = { self.descendants(page).filter { $0 is UIVisualEffectView } }
 
-        // Before the page settles, its elements are hidden beneath the blur, and the footer is hidden.
+        // Before the page settles, each element is transparent and blurred, and the footer is hidden.
         XCTAssertEqual(line.alpha, 0)
-        XCTAssertEqual(blurs().count, UIAccessibility.isReduceMotionEnabled ? 0 : 1)
+        XCTAssertEqual(isBlurred(line), !UIAccessibility.isReduceMotionEnabled)
+        XCTAssertFalse(descendants(page).contains { $0 is UIVisualEffectView })
         XCTAssertEqual(primary.alpha, 0)
         XCTAssertEqual(progress.alpha, 0)
 
-        // Once it settles, every element returns to rest, the blur is removed, and the footer appears.
+        // Once it settles, every element returns to rest, its blur is removed, and the footer appears.
         appear(controller)
-        for _ in 0..<40 where !blurs().isEmpty || line.alpha < 1 || primary.alpha < 1 {
+        for _ in 0..<40 where isBlurred(line) || line.alpha < 1 || primary.alpha < 1 {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         XCTAssertEqual(line.alpha, 1)
         XCTAssertEqual(line.transform, .identity)
-        XCTAssertTrue(blurs().isEmpty)
+        XCTAssertFalse(isBlurred(line))
+        XCTAssertTrue(line.layer.filters?.isEmpty ?? true)
         XCTAssertEqual(primary.alpha, 1)
         XCTAssertEqual(progress.alpha, 1)
+    }
+
+    @MainActor
+    func testEntranceBlursEachElementOnItsOwnLayer() throws {
+        guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("The entrance blur is skipped while VoiceOver or Reduce Motion is on.")
+        }
+        let controller = WelcomeViewController(
+            pages: [WelcomePage(id: "first", title: "Welcome to\nWelcomeKit", body: "Make yourself at home.")],
+            entrance: WelcomeEntrance(duration: 5)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        let first: UILabel = try find("welcome.title.first.0", in: controller.view)
+        let second: UILabel = try find("welcome.title.first.1", in: controller.view)
+        let body = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UILabel }
+            .first { $0.text == "Make yourself at home." })
+        for element in [first, second, body] {
+            XCTAssertTrue(isBlurred(element))
+        }
+        XCTAssertFalse(isBlurred(try XCTUnwrap(first.superview)))
+    }
+
+    @MainActor
+    func testEntranceWithoutABlurRadiusLeavesElementsSharp() throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("The entrance animation is skipped while VoiceOver is running.")
+        }
+        let controller = WelcomeViewController(
+            pages: [informationPage("first")],
+            entrance: WelcomeEntrance(duration: 5, blurRadius: 0)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        XCTAssertEqual(line.alpha, 0)
+        XCTAssertFalse(isBlurred(line))
+    }
+
+    @MainActor
+    func testLeavingTheFirstPageDuringItsEntranceRemovesItsBlur() throws {
+        guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("The entrance blur is skipped while VoiceOver or Reduce Motion is on.")
+        }
+        let controller = WelcomeViewController(
+            pages: [informationPage("first"), informationPage("second")],
+            entrance: WelcomeEntrance(duration: 5)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        appear(controller)
+        let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        XCTAssertTrue(isBlurred(line))
+
+        disappear(controller)
+        XCTAssertFalse(isBlurred(line))
+        XCTAssertTrue(line.layer.filters?.isEmpty ?? true)
+        XCTAssertEqual(line.alpha, 1)
     }
 
     @MainActor
@@ -809,7 +873,14 @@ final class WelcomeViewControllerTests: XCTestCase {
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         XCTAssertEqual(line.alpha, 1)
         XCTAssertEqual(primary.alpha, 1)
+        XCTAssertFalse(isBlurred(line))
         XCTAssertFalse(descendants(page).contains { $0 is UIVisualEffectView })
+    }
+
+    /// Whether a view carries a layer filter, which is how the entrance blurs each element.
+    @MainActor
+    private func isBlurred(_ view: UIView) -> Bool {
+        !(view.layer.filters ?? []).isEmpty
     }
 
     // MARK: - Media Sizing & Dynamic Type

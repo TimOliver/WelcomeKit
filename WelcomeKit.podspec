@@ -17,7 +17,8 @@ Pod::Spec.new do |spec|
   spec.resource_bundles = {
     'WelcomeKitResources' => 'Sources/Resources/**/*.strings'
   }
-  spec.frameworks = 'UIKit', 'CoreImage'
+  spec.frameworks = 'UIKit'
+  spec.dependency 'BlurUIKit', '~> 1.7'
 
   spec.test_spec 'Localization' do |tests|
     tests.source_files = 'Tests/WelcomeStringsTests.swift'

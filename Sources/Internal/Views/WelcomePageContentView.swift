@@ -133,11 +133,8 @@ internal final class WelcomePageContentView: UIView {
     /// The running entrance animations, retained so they can be interrupted.
     private var entranceAnimators: [UIViewPropertyAnimator] = []
 
-    /// The elements the entrance has hidden or moved, restored when it ends.
+    /// The elements the entrance has hidden, blurred, or moved, restored when it ends.
     private var entranceElements: [UIView] = []
-
-    /// A live blur over the page that clears during the entrance.
-    private var entranceBlur: WelcomeEntranceBlurView?
 
     /// Called when the page scrolls vertically or lays out, so the controller can show a
     /// background behind its footer only while content flows beneath it.
@@ -294,7 +291,6 @@ internal final class WelcomePageContentView: UIView {
             endEntranceAnimation()
         }
         composition.frame = compositionFrame
-        entranceBlur?.frame = bounds
         scrollView.contentSize = contentContainer.bounds.size
 
         // Keep a previous scroll position valid after rotation or a smaller text setting.
@@ -566,7 +562,7 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Welcome Entrance Animation
 
-    /// Hides the page's elements beneath a blur, ready for the entrance to reveal them.
+    /// Hides, blurs, and lowers the page's elements, ready for the entrance to reveal them.
     /// - Parameter entrance: The entrance to play when the page activates.
     private func prepareEntrance(_ entrance: WelcomeEntrance) {
         // VoiceOver focuses the heading as the page settles, which fails while it's transparent.
@@ -577,28 +573,23 @@ internal final class WelcomePageContentView: UIView {
         pendingEntrance = entrance
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
 
-        // Each element starts transparent and, unless motion is reduced, below its resting place.
+        // Each element starts transparent and, unless motion is reduced, blurred and below its resting place.
         entranceElements = entranceElementViews()
         for element in entranceElements {
             element.alpha = 0
             element.transform = reducesMotion ? .identity : CGAffineTransform(translationX: 0, y: entrance.travel)
-        }
-
-        // The blur sits above the scroll view, so it covers the page but not the controller's controls.
-        if entrance.blursContent && !reducesMotion {
-            let blur = WelcomeEntranceBlurView()
-            blur.frame = bounds
-            addSubview(blur)
-            entranceBlur = blur
+            if entrance.blurRadius > 0, !reducesMotion {
+                element.prepareEntranceBlur(radius: entrance.blurRadius)
+            }
         }
     }
 
-    /// Fades each element in over its duration while a longer spring raises it into place,
-    /// in reading order while the blur clears.
+    /// Fades and sharpens each element over its duration while a longer spring raises it
+    /// into place, in reading order.
     /// Reduce Motion replaces this with a short fade of every element together.
     /// - Parameter entrance: The timing and travel of the animation.
     /// - Returns: How long the fades run, from the first element starting to the last becoming
-    ///   legible. The rises settle shortly after, and the blur and footer follow the fades.
+    ///   legible. The rises settle shortly after, and the footer follows the fades.
     private func animateEntrance(_ entrance: WelcomeEntrance) -> TimeInterval {
         pendingEntrance = nil
 
@@ -625,6 +616,9 @@ internal final class WelcomePageContentView: UIView {
             fade.startAnimation(afterDelay: delay)
             entranceAnimators.append(fade)
 
+            // The blur clears over the same linear span, so legibility arrives as one change.
+            element.clearEntranceBlur(over: duration, after: delay)
+
             // The rise is a spring that outlasts the fade, so the element is still drifting
             // into place after it has become legible.
             guard !reducesMotion else { continue }
@@ -636,16 +630,8 @@ internal final class WelcomePageContentView: UIView {
             entranceAnimators.append(rise)
         }
 
-        // Clear the blur over the same span, so it sharpens as the last element settles.
-        if let blur = entranceBlur {
-            let animator = UIViewPropertyAnimator(duration: span, curve: .linear) {
-                blur.clear()
-            }
-            animator.startAnimation()
-            entranceAnimators.append(animator)
-        }
-
-        // Tidy up once every animation has finished on its own.
+        // Tidy up once every animation has finished on its own. Each blur clears within its
+        // element's fade, so it is finished by the time the fades complete.
         var remaining = entranceAnimators.count
         for animator in entranceAnimators {
             animator.addCompletion { [weak self] _ in
@@ -669,12 +655,10 @@ internal final class WelcomePageContentView: UIView {
         }
         entranceAnimators.removeAll()
 
-        entranceBlur?.removeFromSuperview()
-        entranceBlur = nil
-
         for element in entranceElements {
             element.alpha = 1
             element.transform = .identity
+            element.removeEntranceBlur()
         }
         entranceElements.removeAll()
     }

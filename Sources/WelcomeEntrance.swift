@@ -20,13 +20,14 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+
 import UIKit
 
 /// The one-time entrance animation played when the first page of a flow settles.
 ///
 /// Each element of the page — its media, every line of its title, its body, caption, and
-/// options — fades in quickly and rises into place, one after another, while a blur over the
-/// page clears. The page indicator and primary button then fade in as the last elements settle.
+/// options — fades in and sharpens from a blur while rising into place, one after another.
+/// The page indicator and primary button then fade in as the last elements settle.
 /// Break the title with `\n` to animate its lines separately:
 ///
 /// ```swift
@@ -39,8 +40,8 @@ public struct WelcomeEntrance: Equatable, Sendable {
 
     // MARK: - Public Properties
 
-    /// How long each element takes to fade in. Its rise is a spring that settles shortly after
-    /// the fade, so the element is still drifting subtly into place as it becomes legible.
+    /// How long each element takes to fade in and sharpen. Its rise is a spring that settles
+    /// shortly after, so the element is still drifting subtly into place as it becomes legible.
     public var duration: TimeInterval
 
     /// The delay between one element starting its animation and the next.
@@ -49,28 +50,29 @@ public struct WelcomeEntrance: Equatable, Sendable {
     /// How far below its resting position, in points, each element starts.
     public var travel: CGFloat
 
-    /// Whether a blur over the page clears while the elements arrive.
-    public var blursContent: Bool
+    /// The gaussian blur radius, in points, each element starts with and clears as it fades in.
+    /// Zero leaves the elements sharp throughout.
+    public var blurRadius: CGFloat
 
     // MARK: - Creation
 
     /// Creates an entrance animation.
     /// - Parameters:
-    ///   - duration: How long each element takes to fade in; its rise settles shortly after.
+    ///   - duration: How long each element takes to fade in and sharpen; its rise settles shortly after.
     ///     Defaults to 1 second.
     ///   - stagger: The delay between consecutive elements starting. Defaults to 0.12 seconds.
     ///   - travel: How far below its resting position each element starts. Defaults to 128 points.
-    ///   - blursContent: Whether a blur over the page clears during the animation. Defaults to `true`.
+    ///   - blurRadius: The blur radius each element starts with, or zero for none. Defaults to 24 points.
     public init(duration: TimeInterval = 1,
                 stagger: TimeInterval = 0.12,
                 travel: CGFloat = 128,
-                blursContent: Bool = true) {
+                blurRadius: CGFloat = 24) {
         self.duration = duration
         self.stagger = stagger
         self.travel = travel
-        self.blursContent = blursContent
+        self.blurRadius = blurRadius
     }
 
-    /// The default entrance: a staggered fade and rise beneath a clearing blur.
+    /// The default entrance: a staggered fade and rise, with each element sharpening from a blur.
     public static let standard = WelcomeEntrance()
 }
