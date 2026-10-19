@@ -79,7 +79,7 @@ public final class WelcomeViewController: UIViewController {
     /// The bottom of the row containing Back and Skip, which page content stays clear of.
     private var navigationRowMaxY: CGFloat = 0
 
-    /// Whether Skip shows an X icon in place of its title, as it does in the vertical bar's gutter.
+    /// Whether Skip shows an icon in place of its title, as it does in the vertical bar's gutter.
     private var skipButtonShowsIcon = false
 
     /// In the bottom bar, the page indicator's frames in the view without and with Back beside it.
@@ -620,12 +620,15 @@ public final class WelcomeViewController: UIViewController {
         return (top + 8, centerX)
     }
 
-    /// Shows Skip as an X icon, which fits the narrow gutter, or as its title.
+    /// Shows Skip as an icon, which fits the narrow gutter, or as its title. A double chevron
+    /// reads as jumping ahead, pairs with Back's single chevron, and, unlike a close button, isn't
+    /// expected on the final page, where Skip is hidden.
     /// - Parameter showsIcon: Whether to show the icon.
     private func setSkipButtonShowsIcon(_ showsIcon: Bool) {
         guard showsIcon != skipButtonShowsIcon else { return }
         skipButtonShowsIcon = showsIcon
-        let image = showsIcon ? UIImage(systemName: "xmark") : nil
+        // The forward double chevron mirrors automatically in right-to-left interfaces.
+        let image = showsIcon ? UIImage(systemName: "chevron.forward.2") : nil
         skipButton.configuration?.title = showsIcon ? nil : strings.skip
         skipButton.configuration?.image = image
         skipButton.largeContentImage = image
