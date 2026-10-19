@@ -308,7 +308,15 @@ public final class WelcomeViewController: UIViewController {
         // than adding them to the gutter.
         let layoutBounds = placement.map { contentBounds(in: safeBounds, besideGutterColumnAt: $0.centerX) }
             ?? safeBounds
-        var frames = usesBottomBar ? bottomBarFrames(in: layoutBounds) : standardFrames(in: layoutBounds)
+
+        // On short screens the vertical bar is hidden, leaving its strip empty apart from what the
+        // system still occludes, such as the camera. The bottom bar lines up with the camera.
+        let hiddenBarStrip = usesBottomBar ? verticalBarStrip(in: safeBounds) : nil
+        let stripOcclusions = hiddenBarStrip.map { occludedRegions(in: $0) } ?? []
+        let cameraCenterY = stripOcclusions.min(by: { $0.width < $1.width })?.midY
+        var frames = usesBottomBar
+            ? bottomBarFrames(in: layoutBounds, rowCenterY: cameraCenterY)
+            : standardFrames(in: layoutBounds)
         if let placement {
             let gutterFrames = navigationButtonFrames(at: placement, besidePrimary: frames.primary)
             frames.back = gutterFrames.back
@@ -330,11 +338,18 @@ public final class WelcomeViewController: UIViewController {
         // The pages fill the whole view, so content flows beneath the controls.
         layoutPages()
 
+        // The page can extend into the hidden bar's strip as long as everything the system occludes
+        // there sits beside the footer, which page content only scrolls beneath.
+        var pageBounds = layoutBounds
+        if let hiddenBarStrip, stripOcclusions.allSatisfy({ $0.midY >= footerTop }) {
+            pageBounds = pageBounds.union(hiddenBarStrip)
+        }
+
         // Each page scrolls beneath the controls, but keeps its content clear of them.
         let insets = UIEdgeInsets(top: frames.contentTop,
-                                  left: layoutBounds.minX,
+                                  left: pageBounds.minX,
                                   bottom: max(0, view.bounds.maxY - footerTop + 4),
-                                  right: max(0, view.bounds.maxX - layoutBounds.maxX))
+                                  right: max(0, view.bounds.maxX - pageBounds.maxX))
         let arrangement = pageArrangement
         for content in contentViews {
             content.contentInsets = insets
@@ -399,7 +414,7 @@ public final class WelcomeViewController: UIViewController {
     /// and Skip beside a primary button sized to its title, trailing.
     /// - Parameter safeBounds: The view's bounds inside its safe area.
     /// - Returns: The controls' frames.
-    private func bottomBarFrames(in safeBounds: CGRect) -> ControlFrames {
+    private func bottomBarFrames(in safeBounds: CGRect, rowCenterY: CGFloat? = nil) -> ControlFrames {
         let leadingX = safeBounds.minX + 16
         let trailingX = safeBounds.maxX - 16
 
@@ -408,7 +423,10 @@ public final class WelcomeViewController: UIViewController {
         let backSize = navigationButtonSize(backButton)
         let skipSize = navigationButtonSize(skipButton)
         let rowHeight = max(primarySize.height, backSize.height, skipSize.height)
-        let rowMidY = safeBounds.maxY - 8 - rowHeight / 2
+
+        // Beside a camera, the row lines up with it, but never closer than 8 points to the bottom.
+        let rowMidY = rowCenterY.map { min($0, view.bounds.maxY - 8 - rowHeight / 2) }
+            ?? safeBounds.maxY - 8 - rowHeight / 2
 
         func frame(_ size: CGSize, leadingEdge x: CGFloat) -> CGRect {
             CGRect(x: x, y: rowMidY - size.height / 2, width: size.width, height: size.height)
@@ -441,6 +459,19 @@ public final class WelcomeViewController: UIViewController {
     /// - Parameter safeBounds: The view's bounds inside its safe area.
     /// - Returns: The gutter, or `nil` where there's no vertical bar or it leaves too little room.
     private func verticalBarGutter(in safeBounds: CGRect) -> CGRect? {
+        // On short screens the status bar is hidden and the camera can sit at the bottom of the
+        // gutter, so every control stays in the bottom bar, inside the safe area.
+        guard !usesBottomBar, let strip = verticalBarStrip(in: safeBounds) else { return nil }
+
+        // The edge is reported even while the bar is hidden, so also require room for a button.
+        return strip.width >= 44 ? strip : nil
+    }
+
+    /// The strip between the view's edge and its safe area on the side the system reserves for a
+    /// vertical bar, whether or not the bar is currently shown.
+    /// - Parameter safeBounds: The view's bounds inside its safe area.
+    /// - Returns: The strip, or `nil` where the system never places a vertical bar.
+    private func verticalBarStrip(in safeBounds: CGRect) -> CGRect? {
         #if compiler(>=6.4)
         guard #available(iOS 27.1, *) else { return nil }
 
@@ -452,17 +483,27 @@ public final class WelcomeViewController: UIViewController {
         default: return nil
         }
         let bounds = view.bounds
-        let gutter = isOnLeft
+        let strip = isOnLeft
             ? CGRect(x: bounds.minX, y: safeBounds.minY,
                      width: safeBounds.minX - bounds.minX, height: safeBounds.height)
             : CGRect(x: safeBounds.maxX, y: safeBounds.minY,
                      width: bounds.maxX - safeBounds.maxX, height: safeBounds.height)
-
-        // The edge is reported even while the bar is hidden, so also require room for a button.
-        return gutter.width >= 44 ? gutter : nil
+        return strip.width > 0 ? strip : nil
         #else
         return nil
         #endif
+    }
+
+    /// The regions the system occludes within a strip of the view, such as the camera housing.
+    /// - Parameter strip: The part of the view to look in.
+    /// - Returns: Each occluded region's frame, including the margin interactive content should keep.
+    private func occludedRegions(in strip: CGRect) -> [CGRect] {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            return view.reservedRegions(kind: .occlusion).map(\.frame).filter { $0.intersects(strip) }
+        }
+        #endif
+        return []
     }
 
     /// Places Skip at the top of the vertical bar's gutter, below the status bar, and Back at the
