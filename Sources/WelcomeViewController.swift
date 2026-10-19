@@ -79,6 +79,9 @@ public final class WelcomeViewController: UIViewController {
     /// The bottom of the row containing Back and Skip, which page content stays clear of.
     private var navigationRowMaxY: CGFloat = 0
 
+    /// Whether Skip shows an X icon in place of its title, as it does in the vertical bar's gutter.
+    private var skipButtonShowsIcon = false
+
     /// One content view per page for the life of the flow, so media is created once and option
     /// rows keep their own state.
     /// The first page is prepared for the entrance so it never appears before it animates in.
@@ -293,7 +296,18 @@ public final class WelcomeViewController: UIViewController {
     /// Positions the fixed controls inside the safe area and insets each page's content clear of them.
     private func layoutControls() {
         let safeBounds = view.bounds.inset(by: view.safeAreaInsets)
-        let frames = usesBottomBar ? bottomBarFrames(in: safeBounds) : standardFrames(in: safeBounds)
+
+        // Where the system reserves a vertical bar, Back and Skip move into its gutter, giving the
+        // page the full height of the safe area.
+        let gutter = verticalBarGutter(in: safeBounds)
+        setSkipButtonShowsIcon(gutter != nil)
+        var frames = usesBottomBar ? bottomBarFrames(in: safeBounds) : standardFrames(in: safeBounds)
+        if let gutter {
+            let gutterFrames = navigationButtonFrames(inGutter: gutter, besidePrimary: frames.primary)
+            frames.back = gutterFrames.back
+            frames.skip = gutterFrames.skip
+            frames.contentTop = safeBounds.minY + 8
+        }
 
         backButton.frame = frames.back
         skipButton.frame = frames.skip
@@ -406,6 +420,85 @@ public final class WelcomeViewController: UIViewController {
                              contentTop: safeBounds.minY + 8)
     }
 
+    /// The strip between the view's edge and its safe area on the side where the system places a
+    /// vertical bar, as on iPhone Duo.
+    /// - Parameter safeBounds: The view's bounds inside its safe area.
+    /// - Returns: The gutter, or `nil` where there's no vertical bar or it leaves too little room.
+    private func verticalBarGutter(in safeBounds: CGRect) -> CGRect? {
+        #if compiler(>=6.4)
+        guard #available(iOS 27.1, *) else { return nil }
+
+        // The trait resolves to a layout direction, while the safe area is physical.
+        let isOnLeft: Bool
+        switch traitCollection.verticalBarEdge {
+        case .leading: isOnLeft = !isRightToLeft
+        case .trailing: isOnLeft = isRightToLeft
+        default: return nil
+        }
+        let bounds = view.bounds
+        let gutter = isOnLeft
+            ? CGRect(x: bounds.minX, y: safeBounds.minY,
+                     width: safeBounds.minX - bounds.minX, height: safeBounds.height)
+            : CGRect(x: safeBounds.maxX, y: safeBounds.minY,
+                     width: bounds.maxX - safeBounds.maxX, height: safeBounds.height)
+
+        // The edge is reported even while the bar is hidden, so also require room for a button.
+        return gutter.width >= 44 ? gutter : nil
+        #else
+        return nil
+        #endif
+    }
+
+    /// Places Skip at the top of the vertical bar's gutter, below the status bar, and Back at the
+    /// bottom beside the primary button, both centered across its width. Keeping them apart avoids
+    /// tapping one in place of the other.
+    /// - Parameters:
+    ///   - gutter: The gutter beside the safe area.
+    ///   - primary: The primary button's frame, which Back is centered beside.
+    /// - Returns: The frames of Back and Skip.
+    private func navigationButtonFrames(inGutter gutter: CGRect,
+                                        besidePrimary primary: CGRect) -> (back: CGRect, skip: CGRect) {
+        let backSize = navigationButtonSize(backButton)
+        let skipSize = navigationButtonSize(skipButton)
+        let backY = min(primary.midY - backSize.height / 2, gutter.maxY - backSize.height)
+        let back = CGRect(x: gutter.midX - backSize.width / 2, y: backY,
+                          width: backSize.width, height: backSize.height)
+
+        // Never let Skip run into Back, even in a gutter too short to keep them apart.
+        let skipY = min(gutterContentTop(in: gutter), back.minY - 12 - skipSize.height)
+        let skip = CGRect(x: gutter.midX - skipSize.width / 2, y: skipY,
+                          width: skipSize.width, height: skipSize.height)
+        return (back, skip)
+    }
+
+    /// Where controls may begin in the gutter, below anything the system shows at its top, such as
+    /// the status bar.
+    /// - Parameter gutter: The gutter beside the safe area.
+    /// - Returns: The topmost position clear of the system's content.
+    private func gutterContentTop(in gutter: CGRect) -> CGFloat {
+        var top = gutter.minY
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            // Each region's frame already includes the margin interactive content should keep.
+            for region in view.reservedRegions(kind: .occlusion) where region.frame.intersects(gutter) && region.frame.midY < gutter.midY {
+                top = max(top, region.frame.maxY)
+            }
+        }
+        #endif
+        return top + 8
+    }
+
+    /// Shows Skip as an X icon, which fits the narrow gutter, or as its title.
+    /// - Parameter showsIcon: Whether to show the icon.
+    private func setSkipButtonShowsIcon(_ showsIcon: Bool) {
+        guard showsIcon != skipButtonShowsIcon else { return }
+        skipButtonShowsIcon = showsIcon
+        let image = showsIcon ? UIImage(systemName: "xmark") : nil
+        skipButton.configuration?.title = showsIcon ? nil : strings.skip
+        skipButton.configuration?.image = image
+        skipButton.largeContentImage = image
+    }
+
     /// Measures the primary button for its current title at the widest the bottom bar allows.
     /// - Parameter maximumWidth: The widest the button may be.
     /// - Returns: The button's size, never narrower than the standard button is tall.
@@ -501,6 +594,8 @@ public final class WelcomeViewController: UIViewController {
         backConfiguration.image = chevron
         backConfiguration.preferredSymbolConfigurationForImage =
             UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+        skipConfiguration.preferredSymbolConfigurationForImage =
+            backConfiguration.preferredSymbolConfigurationForImage
         skipConfiguration.title = strings.skip
 
         // Like bar items, the titles don't grow with Dynamic Type. The Large Content
