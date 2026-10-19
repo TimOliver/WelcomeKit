@@ -522,9 +522,9 @@ public final class WelcomeViewController: UIViewController {
     /// - Parameter maximumWidth: The widest the button may be.
     /// - Returns: The button's size, never narrower than the standard button is tall.
     private func primaryButtonNaturalSize(maximumWidth: CGFloat) -> CGSize {
-        let font = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
-        let textWidth = ceil((primaryTitle as NSString).size(withAttributes: [.font: font]).width)
-        let width = min(maximumWidth, max(120, textWidth + 48))
+        let naturalWidth = ceil(primaryButton.sizeThatFits(
+            CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width)
+        let width = min(maximumWidth, max(120, naturalWidth))
         return CGSize(width: width, height: primaryButtonHeight(for: width))
     }
 
@@ -536,15 +536,10 @@ public final class WelcomeViewController: UIViewController {
         return CGSize(width: max(44, ceil(size.width)), height: max(44, ceil(size.height)))
     }
 
-    /// Measures the configured title at the button's available text width, including its content padding.
+    /// Measures the button with its configured title wrapped to a width, including its content padding.
+    /// At standard text sizes this is the system's large button height, which Back and Skip share.
     private func primaryButtonHeight(for width: CGFloat) -> CGFloat {
-        let title = primaryTitle
-        let font = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
-        let textBounds = (title as NSString).boundingRect(
-            with: CGSize(width: max(1, width - 48), height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font], context: nil)
-        return max(54, ceil(textBounds.height) + 34)
+        ceil(primaryButton.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
     }
 
     // MARK: - View Configuration
@@ -610,6 +605,9 @@ public final class WelcomeViewController: UIViewController {
             backConfiguration.title = strings.back
             backConfiguration.imagePadding = 4
         }
+        // The system's large size matches the primary button's height, so they line up side by side.
+        backConfiguration.buttonSize = .large
+        skipConfiguration.buttonSize = .large
         backConfiguration.image = chevron
         backConfiguration.preferredSymbolConfigurationForImage =
             UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
@@ -652,7 +650,7 @@ public final class WelcomeViewController: UIViewController {
         // An unset background color lets UIKit use the button's inherited tint.
         configuration.baseForegroundColor = appearance.buttonTextColor
         configuration.cornerStyle = .capsule
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 17, leading: 24, bottom: 17, trailing: 24)
+        configuration.buttonSize = .large
         configuration.titleAlignment = .center
         configuration.titleLineBreakMode = .byWordWrapping
         primaryButton.configuration = configuration
