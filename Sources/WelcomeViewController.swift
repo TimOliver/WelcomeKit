@@ -301,13 +301,19 @@ public final class WelcomeViewController: UIViewController {
         // page the full height of the safe area.
         let gutter = verticalBarGutter(in: safeBounds)
         setSkipButtonShowsIcon(gutter != nil)
-        var frames = usesBottomBar ? bottomBarFrames(in: safeBounds) : standardFrames(in: safeBounds)
-        if let gutter {
-            let gutterFrames = navigationButtonFrames(inGutter: gutter, besidePrimary: frames.primary)
+        let placement = gutter.map { gutterPlacement(in: $0) }
+
+        // The column of Back and Skip then becomes the content's edge on that side, so the controls
+        // and the page keep the same margins from the buttons as from the opposite edge, rather
+        // than adding them to the gutter.
+        let layoutBounds = placement.map { contentBounds(in: safeBounds, besideGutterColumnAt: $0.centerX) }
+            ?? safeBounds
+        var frames = usesBottomBar ? bottomBarFrames(in: layoutBounds) : standardFrames(in: layoutBounds)
+        if let placement {
+            let gutterFrames = navigationButtonFrames(at: placement, besidePrimary: frames.primary)
             frames.back = gutterFrames.back
             frames.skip = gutterFrames.skip
             frames.contentTop = safeBounds.minY + 8
-            extendPrimaryButton(in: &frames, towardBackIn: safeBounds)
         }
 
         backButton.frame = frames.back
@@ -326,9 +332,9 @@ public final class WelcomeViewController: UIViewController {
 
         // Each page scrolls beneath the controls, but keeps its content clear of them.
         let insets = UIEdgeInsets(top: frames.contentTop,
-                                  left: safeBounds.minX,
+                                  left: layoutBounds.minX,
                                   bottom: max(0, view.bounds.maxY - footerTop + 4),
-                                  right: max(0, view.bounds.maxX - safeBounds.maxX))
+                                  right: max(0, view.bounds.maxX - layoutBounds.maxX))
         let arrangement = pageArrangement
         for content in contentViews {
             content.contentInsets = insets
@@ -463,12 +469,11 @@ public final class WelcomeViewController: UIViewController {
     /// bottom beside the primary button, both in line with the status bar. Keeping them apart avoids
     /// tapping one in place of the other.
     /// - Parameters:
-    ///   - gutter: The gutter beside the safe area.
+    ///   - placement: Where controls fit in the gutter beside the safe area.
     ///   - primary: The primary button's frame, which Back is centered beside.
     /// - Returns: The frames of Back and Skip.
-    private func navigationButtonFrames(inGutter gutter: CGRect,
+    private func navigationButtonFrames(at placement: (top: CGFloat, centerX: CGFloat),
                                         besidePrimary primary: CGRect) -> (back: CGRect, skip: CGRect) {
-        let placement = gutterPlacement(in: gutter)
         let backSize = navigationButtonSize(backButton)
         let skipSize = navigationButtonSize(skipButton)
         let back = CGRect(x: placement.centerX - backSize.width / 2, y: primary.midY - backSize.height / 2,
@@ -481,42 +486,22 @@ public final class WelcomeViewController: UIViewController {
         return (back, skip)
     }
 
-    /// Widens a full-width primary button toward Back in the gutter, so the gap between them matches
-    /// the button's margin on its other side rather than adding the gutter to it. A primary button
-    /// held to the maximum content width stays centered.
+    /// The safe area with its edge beside the gutter moved to the column holding Back and Skip.
     /// - Parameters:
-    ///   - frames: The controls' frames, with Back already in the gutter.
     ///   - safeBounds: The view's bounds inside its safe area.
-    private func extendPrimaryButton(in frames: inout ControlFrames, towardBackIn safeBounds: CGRect) {
-        // The bottom bar sizes the primary button to its title instead.
-        guard !usesBottomBar else { return }
-        let margin = Self.footerEdgeMargin
-        var primary = frames.primary
-        if frames.back.minX >= primary.maxX {
-            // The gutter is on the right.
-            guard primary.maxX >= safeBounds.maxX - margin - 0.5 else { return }
-            primary.size.width = frames.back.minX - margin - primary.minX
-        } else if frames.back.maxX <= primary.minX {
-            // The gutter is on the left.
-            guard primary.minX <= safeBounds.minX + margin + 0.5 else { return }
-            let minX = frames.back.maxX + margin
-            primary.size.width = primary.maxX - minX
-            primary.origin.x = minX
+    ///   - centerX: The horizontal center of the column of Back and Skip.
+    /// - Returns: The region the footer and the page lay out their content within.
+    private func contentBounds(in safeBounds: CGRect, besideGutterColumnAt centerX: CGFloat) -> CGRect {
+        let columnWidth = max(navigationButtonSize(backButton).width, navigationButtonSize(skipButton).width)
+        var bounds = safeBounds
+        if centerX > safeBounds.midX {
+            bounds.size.width = max(0, centerX - columnWidth / 2 - safeBounds.minX)
         } else {
-            return
+            let minX = centerX + columnWidth / 2
+            bounds.size.width = max(0, safeBounds.maxX - minX)
+            bounds.origin.x = minX
         }
-
-        // A wider button may need fewer lines for its title, so measure it again at its new width.
-        let height = primaryButtonHeight(for: primary.width)
-        primary.origin.y = primary.maxY - height
-        primary.size.height = height
-        frames.primary = primary
-        frames.back.origin.y = primary.midY - frames.back.height / 2
-
-        // The page indicator stays centered above the button.
-        frames.progress.origin.x = primary.minX
-        frames.progress.size.width = primary.width
-        frames.progress.origin.y = primary.minY - 4 - frames.progress.height
+        return bounds
     }
 
     /// Where controls fit in the gutter around what the system shows at its top, such as the
