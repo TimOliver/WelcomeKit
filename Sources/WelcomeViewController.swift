@@ -445,12 +445,12 @@ public final class WelcomeViewController: UIViewController {
         let progressSize = pageControl.sizeThatFits(CGSize(width: safeBounds.width, height: .greatestFiniteMagnitude))
         let dotInset = pageIndicatorDotInset()
 
-        // The primary button takes two fifths of the bar, so it keeps one width as its title
+        // The primary button takes a third of the bar, so it keeps one width as its title
         // changes, but narrows rather than crowd the page indicator at its widest, beside Back.
         // On the narrowest bars it keeps a usable width regardless.
         let progressMaxX = leadingX + backSize.width + 16 - dotInset + ceil(progressSize.width)
         let roomForPrimary = trailingX - progressMaxX - 16 - skipSize.width - 12
-        let preferredWidth = max(0, floor(safeBounds.width * 0.4))
+        let preferredWidth = max(0, floor(safeBounds.width / 3))
         let primaryWidth = min(preferredWidth, max(roomForPrimary, 120))
         let primarySize = CGSize(width: primaryWidth, height: primaryButtonHeight(for: primaryWidth))
         let rowHeight = max(primarySize.height, backSize.height, skipSize.height)

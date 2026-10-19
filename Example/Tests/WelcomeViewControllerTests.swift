@@ -1053,7 +1053,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let progressFrame = progress.convert(progress.bounds, to: controller.view)
 
         // Every control shares one row along the bottom: Back leading with the dots just after it,
-        // and Skip beside a primary button taking up to two fifths of the bar, trailing.
+        // and Skip beside a primary button taking up to a third of the bar, trailing.
         for frame in [back.frame, skip.frame, primaryFrame, progressFrame] {
             XCTAssertGreaterThan(frame.minY, bounds.midY)
             XCTAssertEqual(frame.midY, primaryFrame.midY, accuracy: 1)
