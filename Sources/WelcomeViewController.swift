@@ -311,6 +311,26 @@ public final class WelcomeViewController: UIViewController {
         traitCollection.verticalSizeClass == .compact
     }
 
+    /// Whether the flow is on screen as a sheet, so its top corners are the sheet's rounded
+    /// corners rather than the screen's safe area. This asks the adapter the question UIKit asks
+    /// it, with the presenting controller's traits, so the answer tracks folding and resizing.
+    /// The presentation controller's own `adaptivePresentationStyle` can't be used: its default
+    /// returns `.none` regardless of what the delegate decided.
+    private var isPresentedAsSheet: Bool {
+        guard let presenting = presentingViewController, let presentation = presentationController else {
+            return false
+        }
+        let style = presentationAdapter.adaptivePresentationStyle(for: presentation,
+                                                                  traitCollection: presenting.traitCollection)
+        return style == .none
+    }
+
+    /// How far Back and Skip sit from the top and sides of a sheet. UIKit doesn't expose the
+    /// sheet's corner radius, so this is a fixed value chosen so a 44-point button sits
+    /// concentric with the corner on the devices the flow is designed for, and it matches the
+    /// primary button's margin from the bottom corners. Tune it here if the corners change.
+    private static let sheetCornerInset: CGFloat = 24
+
     /// How pages arrange their media and text. Short screens place them side by side, except at
     /// accessibility text sizes, where the text keeps the full width and the page scrolls instead.
     private var pageArrangement: WelcomePageContentView.Arrangement {
@@ -419,16 +439,19 @@ public final class WelcomeViewController: UIViewController {
         let controlX = safeBounds.midX - controlWidth / 2
 
         // Back leads and Skip trails in a row at the top of the safe area, inset like bar items.
+        // In a sheet they move in from the top and sides instead, to sit inside its rounded corners.
         let backSize = navigationButtonSize(backButton)
         let skipSize = navigationButtonSize(skipButton)
         let rowHeight = max(44, backSize.height, skipSize.height)
-        let leadingX = safeBounds.minX + 16
-        let trailingX = safeBounds.maxX - 16
+        let sideInset: CGFloat = isPresentedAsSheet ? Self.sheetCornerInset : 16
+        let rowTop = safeBounds.minY + (isPresentedAsSheet ? Self.sheetCornerInset : 0)
+        let leadingX = safeBounds.minX + sideInset
+        let trailingX = safeBounds.maxX - sideInset
         let back = CGRect(x: isRightToLeft ? trailingX - backSize.width : leadingX,
-                          y: safeBounds.minY + (rowHeight - backSize.height) / 2,
+                          y: rowTop + (rowHeight - backSize.height) / 2,
                           width: backSize.width, height: backSize.height)
         let skip = CGRect(x: isRightToLeft ? leadingX : trailingX - skipSize.width,
-                          y: safeBounds.minY + (rowHeight - skipSize.height) / 2,
+                          y: rowTop + (rowHeight - skipSize.height) / 2,
                           width: skipSize.width, height: skipSize.height)
 
         // The primary button grows vertically with its title, keeping the full translation visible.
@@ -446,7 +469,7 @@ public final class WelcomeViewController: UIViewController {
         let progress = CGRect(x: controlX, y: primary.minY - 4 - progressHeight,
                               width: controlWidth, height: progressHeight)
         return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
-                             contentTop: safeBounds.minY + rowHeight + 8)
+                             contentTop: rowTop + rowHeight + 8)
     }
 
     /// The distance from the primary button to the sides and bottom of the screen.

@@ -1433,6 +1433,38 @@ final class WelcomeViewControllerTests: XCTestCase {
                                  optionSwitch.convert(optionSwitch.bounds, to: lastOption).minX)
     }
 
+    @MainActor
+    func testBackAndSkipMoveInsideTheCornersOnlyWhenPresentedAsASheet() async throws {
+        guard #available(iOS 17.0, *) else {
+            throw XCTSkip("Overriding the presenting controller's size class needs iOS 17.")
+        }
+        let controller = WelcomeViewController(
+            pages: [informationPage("first"), informationPage("second")], entrance: nil
+        )
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller, forcingFullScreen: false)
+        layout(controller)
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        let safeTop = controller.view.safeAreaInsets.top
+        let width = controller.view.bounds.width
+
+        // Presented from a compact width the flow covers the screen, so Back and Skip sit at the
+        // top of the safe area like bar items, 16 points from the sides.
+        XCTAssertEqual(min(back.frame.minY, skip.frame.minY), safeTop, accuracy: 0.5)
+        XCTAssertEqual(back.frame.minX, 16, accuracy: 0.5)
+        XCTAssertEqual(skip.frame.maxX, width - 16, accuracy: 0.5)
+
+        // Presented from a regular width it's a sheet, so they move in to sit inside its corners.
+        host.presenter.traitOverrides.horizontalSizeClass = .regular
+        host.presenter.updateTraitsIfNeeded()
+        layout(controller)
+        XCTAssertEqual(min(back.frame.minY, skip.frame.minY), safeTop + 24, accuracy: 0.5)
+        XCTAssertEqual(back.frame.minX, 24, accuracy: 0.5)
+        XCTAssertEqual(skip.frame.maxX, width - 24, accuracy: 0.5)
+    }
+
     // MARK: - Page Fixtures
 
     @MainActor
@@ -1684,14 +1716,18 @@ private final class ModalHost {
         window.rootViewController = presenter
     }
 
-    func present(_ controller: UIViewController) async {
+    /// Presents the controller, covering the screen unless the test wants the controller's own
+    /// adaptive presentation.
+    func present(_ controller: UIViewController, forcingFullScreen: Bool = true) async {
         if window.isHidden {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 presenter.onNextAppearance = { continuation.resume() }
                 window.makeKeyAndVisible()
             }
         }
-        controller.modalPresentationStyle = .fullScreen
+        if forcingFullScreen {
+            controller.modalPresentationStyle = .fullScreen
+        }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             presenter.present(controller, animated: false) { continuation.resume() }
         }

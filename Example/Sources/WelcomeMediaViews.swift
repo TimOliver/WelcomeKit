@@ -438,9 +438,10 @@ final class SampleCardsView: UIView, WelcomeMediaView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        // Preserve the card aspect ratio as the available media size changes.
-        let height = min(bounds.height * 0.82, bounds.width * 0.60)
-        let width = height * 0.66
+        // Preserve the card aspect ratio as the available media size changes. The cards are
+        // tall and narrow, so they read as cards rather than tiles on wide layouts.
+        let height = min(bounds.height * 0.9, bounds.width * 0.62)
+        let width = height * 0.56
 
         for card in [left, right, frontCard] {
             card.bounds = CGRect(x: 0, y: 0, width: width, height: height)
@@ -455,7 +456,7 @@ final class SampleCardsView: UIView, WelcomeMediaView {
 
     /// Reserves a region proportional to the page width, capped on wide layouts.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-        min(width * 0.68, 280)
+        min(width * 0.72, 300)
     }
 }
 
