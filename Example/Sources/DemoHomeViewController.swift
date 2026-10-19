@@ -28,14 +28,19 @@ final class DemoHomeViewController: UIViewController {
 
     // MARK: - View Creation
 
-    /// Creates a summary of the latest outcome without carrying choices over from earlier flows.
-    init(outcome: WelcomeOutcome, onStartOver: @escaping () -> Void) {
+    /// Creates the screen the welcome flow presents over. It shows no result until the first flow finishes.
+    init(onStartOver: @escaping () -> Void) {
         self.onStartOver = onStartOver
         super.init(nibName: nil, bundle: nil)
 
         title = "WelcomeKit"
         navigationItem.largeTitleDisplayMode = .always
+        resultLabel.isHidden = true
+    }
 
+    /// Summarizes the latest outcome without carrying choices over from earlier flows.
+    /// - Parameter outcome: What the most recent welcome flow returned.
+    func show(_ outcome: WelcomeOutcome) {
         switch outcome {
         case .completed(let answers):
             let selected = answers[.addSamples] == true
@@ -43,6 +48,8 @@ final class DemoHomeViewController: UIViewController {
         case .skipped:
             resultLabel.text = "Skipped"
         }
+        resultLabel.isHidden = false
+        view.setNeedsLayout()
     }
 
     required init?(coder: NSCoder) {

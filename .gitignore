@@ -69,3 +69,4 @@ build/
 Pods/
 *.xcuserstate
 *.xcresult/
+/Sources/WelcomeViewController.swift

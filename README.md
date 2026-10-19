@@ -76,6 +76,8 @@ Page and option IDs are typed (`WelcomePage.ID` and `WelcomeOption.ID`) and acce
 
 Page IDs must be unique, and option IDs must be unique across the whole flow. An invalid configuration is a programmer error: the controller stops execution with a message naming the problem rather than throwing. Options may appear on any page, may start checked or unchecked, and never require a choice to continue. Returned answers include every configured option, including `false` values. `answers[id]` returns an option's value, or `nil` if the flow didn't include it. `answers.selectedOptions` is the set of options that were checked.
 
+The controller presents itself as a form sheet where the width is regular, such as on iPad or an unfolded iPhone, so the app stays visible behind it, and full screen where the width is compact, such as on iPhone. It moves between the two if the size class changes while it's on screen. To cover the screen everywhere, set `controller.modalPresentationStyle = .fullScreen` before presenting. The controller adapts its presentation through its presentation controller's delegate, so don't replace that delegate.
+
 Back, Continue, and horizontal swipes preserve selections. Only Get Started completes; scrolling past the final page does nothing. Skip immediately reports `.skipped` without returning pending choices. Each flow reports at most one outcome. The host owns dismissal, persistence, first-run policy, downloads, and imports.
 
 ## Content and appearance

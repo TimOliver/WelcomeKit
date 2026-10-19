@@ -33,12 +33,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.overrideUserInterfaceStyle = .dark
         window.tintColor = ExampleTheme.accent
 
-        // Retain the coordinator before presenting its first screen.
+        // Retain the coordinator, and show the window before it presents the welcome flow.
         let coordinator = ExampleCoordinator(window: window)
         self.window = window
         self.coordinator = coordinator
 
-        coordinator.start()
         window.makeKeyAndVisible()
+        coordinator.start()
     }
 }
