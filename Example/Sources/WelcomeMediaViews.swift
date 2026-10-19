@@ -290,6 +290,10 @@ final class ContentSourcesView: UIView, WelcomeMediaView {
 
     // MARK: - View Sizing & Layout
 
+    /// Widens the rows beside the text so most descriptions fit on one line, while leaving the
+    /// title room to wrap onto just two.
+    var minimumWidthBesideText: CGFloat { 312 }
+
     /// Measures each row independently so longer descriptions can wrap naturally.
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let rowSize = CGSize(width: size.width, height: .greatestFiniteMagnitude)
