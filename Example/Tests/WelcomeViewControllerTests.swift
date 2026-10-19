@@ -1053,7 +1053,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let progressFrame = progress.convert(progress.bounds, to: controller.view)
 
         // Every control shares one row along the bottom: Back leading with the dots just after it,
-        // and Skip beside a primary button sized to its title, trailing.
+        // and Skip beside a primary button taking up to two fifths of the bar, trailing.
         for frame in [back.frame, skip.frame, primaryFrame, progressFrame] {
             XCTAssertGreaterThan(frame.minY, bounds.midY)
             XCTAssertEqual(frame.midY, primaryFrame.midY, accuracy: 1)
@@ -1062,7 +1062,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertLessThan(progressFrame.midX, bounds.midX)
         XCTAssertLessThan(progressFrame.maxX, skip.frame.minX)
         XCTAssertLessThan(skip.frame.maxX, primaryFrame.minX)
-        XCTAssertLessThan(primaryFrame.width, bounds.width / 2)
+        XCTAssertLessThanOrEqual(primaryFrame.width, bounds.width / 2)
+        XCTAssertGreaterThan(primaryFrame.width, bounds.width / 4)
         XCTAssertTrue(isShown(back))
 
         // Back and Skip sit above the footer's background, and stay tappable.

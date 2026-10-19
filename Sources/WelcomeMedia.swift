@@ -42,6 +42,13 @@ public protocol WelcomeMediaView: UIView {
     ///   The default implementation uses the full width and `preferredHeight(forWidth:)`.
     func preferredSize(fitting size: CGSize) -> CGSize
 
+    /// The narrowest the view should be when it sits beside the page's text, in points.
+    /// When the usual split between the columns leaves the media narrower than this, WelcomeKit
+    /// widens the media's column at the text's expense, while keeping the text column readable.
+    /// Use this for media whose content compresses poorly, such as a grid of labeled cards.
+    /// The default implementation returns zero, which keeps the usual split.
+    var minimumWidthBesideText: CGFloat { get }
+
     /// Called after the view's page settles while the controller is visible.
     /// Use this to start playback or animations. The default implementation does nothing.
     func didBecomeActive()
@@ -61,6 +68,8 @@ public extension WelcomeMediaView {
     func preferredSize(fitting size: CGSize) -> CGSize {
         CGSize(width: size.width, height: preferredHeight(forWidth: size.width))
     }
+
+    var minimumWidthBesideText: CGFloat { 0 }
 
     func didBecomeActive() {}
 

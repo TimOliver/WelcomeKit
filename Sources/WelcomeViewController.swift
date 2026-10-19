@@ -105,9 +105,6 @@ public final class WelcomeViewController: UIViewController {
     /// Advances to the next page, or completes the flow on the last page.
     private let primaryButton = UIButton(type: .system)
 
-    /// An off-screen copy of the primary button, which measures its titles without changing it.
-    private let primarySizingButton = UIButton(type: .system)
-
     /// Displays the current position without accepting navigation gestures.
     private let pageControl = UIPageControl()
 
@@ -433,19 +430,29 @@ public final class WelcomeViewController: UIViewController {
     /// The distance from the primary button to the sides and bottom of the screen.
     private static let footerEdgeMargin: CGFloat = 24
 
-    /// Places every control in one bar along the bottom: Back leading, the page indicator centered,
-    /// and Skip beside a primary button sized to its title, trailing.
-    /// - Parameter safeBounds: The view's bounds inside its safe area.
+    /// Places every control in one bar along the bottom: Back leading with the page indicator
+    /// beside it, and Skip beside a wide primary button, trailing.
+    /// - Parameters:
+    ///   - safeBounds: The region the bar lays out within.
+    ///   - rowCenterY: The vertical center to line the row up with, such as a camera's, if any.
     /// - Returns: The controls' frames.
     private func bottomBarFrames(in safeBounds: CGRect, rowCenterY: CGFloat? = nil) -> ControlFrames {
         // Back lines up with the leading edge of the page's content above it.
         let leadingX = safeBounds.minX + WelcomePageContentView.horizontalMargin
         let trailingX = safeBounds.maxX - 16
-
-        // The primary button keeps its usual height but only the width its titles need.
-        let primarySize = primaryButtonNaturalSize(maximumWidth: max(0, safeBounds.width / 2))
         let backSize = navigationButtonSize(backButton)
         let skipSize = navigationButtonSize(skipButton)
+        let progressSize = pageControl.sizeThatFits(CGSize(width: safeBounds.width, height: .greatestFiniteMagnitude))
+        let dotInset = pageIndicatorDotInset()
+
+        // The primary button takes two fifths of the bar, so it keeps one width as its title
+        // changes, but narrows rather than crowd the page indicator at its widest, beside Back.
+        // On the narrowest bars it keeps a usable width regardless.
+        let progressMaxX = leadingX + backSize.width + 16 - dotInset + ceil(progressSize.width)
+        let roomForPrimary = trailingX - progressMaxX - 16 - skipSize.width - 12
+        let preferredWidth = max(0, floor(safeBounds.width * 0.4))
+        let primaryWidth = min(preferredWidth, max(roomForPrimary, 120))
+        let primarySize = CGSize(width: primaryWidth, height: primaryButtonHeight(for: primaryWidth))
         let rowHeight = max(primarySize.height, backSize.height, skipSize.height)
 
         // Beside a camera, the row lines up with it, but never closer than 8 points to the bottom.
@@ -463,8 +470,6 @@ public final class WelcomeViewController: UIViewController {
 
         // The page indicator groups with Back, its first dot just after it. Without Back, the
         // indicator moves into its place, its first dot in line with the page's content.
-        let progressSize = pageControl.sizeThatFits(CGSize(width: safeBounds.width, height: .greatestFiniteMagnitude))
-        let dotInset = pageIndicatorDotInset()
         var progress = frame(CGSize(width: ceil(progressSize.width), height: ceil(progressSize.height)),
                              leadingEdge: back.maxX + 16 - dotInset)
         var progressWithoutBack = progress
@@ -624,21 +629,6 @@ public final class WelcomeViewController: UIViewController {
         skipButton.configuration?.title = showsIcon ? nil : strings.skip
         skipButton.configuration?.image = image
         skipButton.largeContentImage = image
-    }
-
-    /// Measures the primary button for its current title at the widest the bottom bar allows.
-    /// - Parameter maximumWidth: The widest the button may be.
-    /// - Returns: The button's size, never narrower than the standard button is tall.
-    private func primaryButtonNaturalSize(maximumWidth: CGFloat) -> CGSize {
-        // Fit the wider of both titles, so the button keeps one width as it changes between them.
-        let unbounded = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        let naturalWidth = [strings.continue, strings.getStarted].map { title in
-            primarySizingButton.configuration = primaryButton.configuration
-            primarySizingButton.configuration?.title = title
-            return ceil(primarySizingButton.sizeThatFits(unbounded).width)
-        }.max() ?? 0
-        let width = min(maximumWidth, max(120, naturalWidth))
-        return CGSize(width: width, height: primaryButtonHeight(for: width))
     }
 
     /// Measures a navigation button at its natural size, with at least a 44-point touch target.

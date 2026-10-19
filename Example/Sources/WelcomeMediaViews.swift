@@ -148,6 +148,9 @@ final class FeatureGridView: UIView, WelcomeMediaView {
 
     // MARK: - View Sizing & Layout
 
+    /// Keeps each card wide enough beside the text that its title stays on one line.
+    var minimumWidthBesideText: CGFloat { 360 }
+
     /// Measures both rows using the taller card in each pair.
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let heights = rowHeights(for: size.width)

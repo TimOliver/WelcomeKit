@@ -80,6 +80,9 @@ internal final class WelcomePageContentView: UIView {
     /// The text column's share of the width when the columns sit side by side.
     private static let textColumnShare: CGFloat = 0.55
 
+    /// The narrowest the text column becomes when media beside it needs more than its share.
+    private static let minimumTextColumnWidth: CGFloat = 240
+
     /// The widest the two columns grow together, so they don't drift apart on large screens.
     private static let maximumSideBySideWidth: CGFloat = 980
 
@@ -239,7 +242,12 @@ internal final class WelcomePageContentView: UIView {
             // Text leads and media trails, each centered vertically against the taller column.
             // Right-to-left interfaces mirror the columns along with the text.
             width = min(availableWidth, Self.maximumSideBySideWidth)
-            let textWidth = floor(max(0, width - Self.columnGap) * Self.textColumnShare)
+
+            // Media that compresses poorly can claim more than its usual share, but the text
+            // keeps a readable width.
+            let columnsWidth = max(0, width - Self.columnGap)
+            let mediaMinimum = min(mediaView.minimumWidthBesideText, columnsWidth - Self.minimumTextColumnWidth)
+            let textWidth = max(0, min(floor(columnsWidth * Self.textColumnShare), columnsWidth - mediaMinimum))
             let mediaColumnWidth = max(0, width - Self.columnGap - textWidth)
             let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
             let textX = isRightToLeft ? width - textWidth : 0
