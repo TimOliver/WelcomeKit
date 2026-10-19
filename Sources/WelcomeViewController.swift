@@ -351,7 +351,7 @@ public final class WelcomeViewController: UIViewController {
     /// - Returns: The controls' frames.
     private func standardFrames(in safeBounds: CGRect) -> ControlFrames {
         let maximumWidth = max(200, appearance.maximumContentWidth)
-        let controlWidth = min(maximumWidth, max(0, safeBounds.width - 48))
+        let controlWidth = min(maximumWidth, max(0, safeBounds.width - Self.footerEdgeMargin * 2))
         let controlX = safeBounds.midX - controlWidth / 2
 
         // Back leads and Skip trails in a row at the top of the safe area, inset like bar items.
@@ -368,10 +368,11 @@ public final class WelcomeViewController: UIViewController {
                           width: skipSize.width, height: skipSize.height)
 
         // The primary button grows vertically with its title, keeping the full translation visible.
-        // It sits just above the safe area's bottom edge, such as the home indicator, but never
-        // closer than 16 points to the bottom of the view where there's no inset.
+        // It sits as far from the bottom of the screen as from its sides, so the gaps match around
+        // the screen's corners. Most of the home indicator's inset is empty space, and this still
+        // clears the indicator itself.
         let primaryHeight = primaryButtonHeight(for: controlWidth)
-        let primaryMaxY = min(safeBounds.maxY - 4, view.bounds.maxY - 16)
+        let primaryMaxY = view.bounds.maxY - Self.footerEdgeMargin
         let primary = CGRect(x: controlX, y: primaryMaxY - primaryHeight,
                              width: controlWidth, height: primaryHeight)
 
@@ -383,6 +384,9 @@ public final class WelcomeViewController: UIViewController {
         return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
                              contentTop: safeBounds.minY + rowHeight + 8)
     }
+
+    /// The distance from the primary button to the sides and bottom of the screen.
+    private static let footerEdgeMargin: CGFloat = 24
 
     /// Places every control in one bar along the bottom: Back leading, the page indicator centered,
     /// and Skip beside a primary button sized to its title, trailing.
@@ -466,8 +470,7 @@ public final class WelcomeViewController: UIViewController {
         let placement = gutterPlacement(in: gutter)
         let backSize = navigationButtonSize(backButton)
         let skipSize = navigationButtonSize(skipButton)
-        let backY = min(primary.midY - backSize.height / 2, gutter.maxY - backSize.height)
-        let back = CGRect(x: placement.centerX - backSize.width / 2, y: backY,
+        let back = CGRect(x: placement.centerX - backSize.width / 2, y: primary.midY - backSize.height / 2,
                           width: backSize.width, height: backSize.height)
 
         // Never let Skip run into Back, even in a gutter too short to keep them apart.
