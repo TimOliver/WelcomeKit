@@ -197,10 +197,6 @@ public final class WelcomeViewController: UIViewController {
     /// Decides how the flow adapts to the size of the screen it's presented on.
     private let presentationAdapter = WelcomePresentationAdapter()
 
-    /// A hidden view filling the controller's view, whose concentric corners report the radius of
-    /// the screen or sheet around it.
-    private let cornerProbe = UIView()
-
     /// How the flow is presented. Defaults to a form sheet that covers the full screen where the
     /// width is compact, as on a phone. Set `.fullScreen` or `.overFullScreen` to cover the
     /// screen everywhere. Other styles keep the default.
@@ -229,7 +225,6 @@ public final class WelcomeViewController: UIViewController {
             view.tintColor = tintColor
         }
 
-        configureCornerProbe()
         configurePagingScrollView()
         configureNavigationButtons()
         configureControls()
@@ -364,11 +359,6 @@ public final class WelcomeViewController: UIViewController {
             frames.back = gutterFrames.back
             frames.skip = gutterFrames.skip
             frames.contentTop = safeBounds.minY + 8
-        } else if !usesBottomBar {
-            // In a sheet, Back and Skip sit within its rounded top corners, so they follow their curve.
-            frames.back = concentricFrame(frames.back, in: safeBounds)
-            frames.skip = concentricFrame(frames.skip, in: safeBounds)
-            frames.contentTop = max(frames.contentTop, max(frames.back.maxY, frames.skip.maxY) + 8)
         }
 
         backButton.frame = frames.back
@@ -457,40 +447,6 @@ public final class WelcomeViewController: UIViewController {
                               width: controlWidth, height: progressHeight)
         return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
                              contentTop: safeBounds.minY + rowHeight + 8)
-    }
-
-    /// Moves a round-ended button in the top row into the nearest top corner, concentric with that
-    /// corner's curve, where the button sits within it, as in a sheet. Below a status bar or a
-    /// side inset the curve doesn't reach the button, so it keeps its usual frame.
-    /// - Parameters:
-    ///   - frame: The button's usual frame.
-    ///   - safeBounds: The view's bounds inside its safe area.
-    /// - Returns: The button's frame.
-    private func concentricFrame(_ frame: CGRect, in safeBounds: CGRect) -> CGRect {
-        let bounds = view.bounds
-        let isLeft = frame.midX < bounds.midX
-        let radius = containerCornerRadius(isLeft ? .topLeft : .topRight)
-        let inset = radius - frame.height / 2
-        let sideInset = isLeft ? safeBounds.minX - bounds.minX : bounds.maxX - safeBounds.maxX
-        guard inset > 0, safeBounds.minY - bounds.minY <= inset, sideInset <= inset else { return frame }
-
-        var result = frame
-        result.origin.y = bounds.minY + inset
-        result.origin.x = isLeft ? bounds.minX + inset : bounds.maxX - inset - frame.width
-        return result
-    }
-
-    /// The radius of the corner the view is drawn into, such as a sheet's or the screen's, or zero.
-    /// A hidden view filling the controller's view takes on a concentric radius, which is the
-    /// container's own radius because the two corners coincide.
-    /// - Parameter corner: The corner to measure.
-    /// - Returns: The radius in points.
-    private func containerCornerRadius(_ corner: UIRectCorner) -> CGFloat {
-        guard #available(iOS 26.0, *) else { return 0 }
-        if cornerProbe.frame != view.bounds {
-            cornerProbe.frame = view.bounds
-        }
-        return cornerProbe.effectiveRadius(corner: corner)
     }
 
     /// The distance from the primary button to the sides and bottom of the screen.
@@ -715,16 +671,6 @@ public final class WelcomeViewController: UIViewController {
     }
 
     // MARK: - View Configuration
-
-    /// Adds the hidden view that measures the corners of the screen or sheet the flow is shown in.
-    private func configureCornerProbe() {
-        cornerProbe.isHidden = true
-        cornerProbe.isUserInteractionEnabled = false
-        if #available(iOS 26.0, *) {
-            cornerProbe.cornerConfiguration = .corners(radius: .containerConcentric())
-        }
-        view.addSubview(cornerProbe)
-    }
 
     /// Configures edge-to-edge horizontal paging between the fixed navigation and footer, with
     /// every page's content view added once for the life of the flow.
