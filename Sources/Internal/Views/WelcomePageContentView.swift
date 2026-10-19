@@ -74,6 +74,10 @@ internal final class WelcomePageContentView: UIView {
     /// The minimum space above and below content tall enough to scroll.
     private static let scrollingPadding: CGFloat = 24
 
+    /// The least space above and below content that fits without scrolling, which it may shrink
+    /// to rather than scroll by only a few points.
+    private static let minimumFittingPadding: CGFloat = 8
+
     /// The space between the text and media columns when they sit side by side.
     private static let columnGap: CGFloat = 40
 
@@ -162,7 +166,9 @@ internal final class WelcomePageContentView: UIView {
     var contentInsets: UIEdgeInsets = .zero {
         didSet {
             guard contentInsets != oldValue else { return }
-            scrollView.verticalScrollIndicatorInsets = contentInsets
+            // The indicator stays clear of the controls above and below, but sits at the screen's edge.
+            scrollView.verticalScrollIndicatorInsets = UIEdgeInsets(top: contentInsets.top, left: 0,
+                                                                    bottom: contentInsets.bottom, right: 0)
             setNeedsLayout()
         }
     }
@@ -279,8 +285,13 @@ internal final class WelcomePageContentView: UIView {
 
         // A tall composition scrolls with padding above and below it, and can always be
         // scrolled fully clear of the controls that overlap the top and bottom of the page.
+        // Content that fits with a smaller margin gives up some padding instead, so it never
+        // scrolls by only a sliver.
         let verticalInsets = contentInsets.top + contentInsets.bottom
-        let padding = Self.scrollingPadding
+        let fitsWithoutScrolling = contentHeight + Self.minimumFittingPadding * 2 <= visibleBounds.height
+        let padding = fitsWithoutScrolling
+            ? min(Self.scrollingPadding, (visibleBounds.height - contentHeight) / 2)
+            : Self.scrollingPadding
         let containerHeight = max(bounds.height, contentHeight + padding * 2 + verticalInsets)
         contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)
 

@@ -455,7 +455,7 @@ final class SampleCardsView: UIView, WelcomeMediaView {
 
     /// Reserves a region proportional to the page width, capped on wide layouts.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-        min(width * 0.74, 280)
+        min(width * 0.68, 280)
     }
 }
 
