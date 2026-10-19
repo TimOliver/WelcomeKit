@@ -313,7 +313,7 @@ public final class WelcomeViewController: UIViewController {
         skipButton.frame = frames.skip
 
         // The footer spans the full width from just above its controls to the bottom of the screen.
-        let footerTop = min(frames.progress.minY, frames.primary.minY) - 12
+        let footerTop = min(frames.progress.minY, frames.primary.minY) - 4
         footerView.frame = CGRect(x: 0, y: footerTop, width: view.bounds.width,
                                   height: max(0, view.bounds.maxY - footerTop))
         let footerOrigin = footerView.frame.origin
@@ -368,12 +368,17 @@ public final class WelcomeViewController: UIViewController {
                           width: skipSize.width, height: skipSize.height)
 
         // The primary button grows vertically with its title, keeping the full translation visible.
+        // It sits just above the safe area's bottom edge, such as the home indicator, but never
+        // closer than 16 points to the bottom of the view where there's no inset.
         let primaryHeight = primaryButtonHeight(for: controlWidth)
-        let primary = CGRect(x: controlX, y: safeBounds.maxY - 12 - primaryHeight,
+        let primaryMaxY = min(safeBounds.maxY - 4, view.bounds.maxY - 16)
+        let primary = CGRect(x: controlX, y: primaryMaxY - primaryHeight,
                              width: controlWidth, height: primaryHeight)
+
+        // The page indicator's own height already pads its dots, so it needs little extra spacing.
         let progressHeight = ceil(pageControl.sizeThatFits(
             CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).height)
-        let progress = CGRect(x: controlX, y: primary.minY - 12 - progressHeight,
+        let progress = CGRect(x: controlX, y: primary.minY - 4 - progressHeight,
                               width: controlWidth, height: progressHeight)
         return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
                              contentTop: safeBounds.minY + rowHeight + 8)
@@ -450,7 +455,7 @@ public final class WelcomeViewController: UIViewController {
     }
 
     /// Places Skip at the top of the vertical bar's gutter, below the status bar, and Back at the
-    /// bottom beside the primary button, both centered across its width. Keeping them apart avoids
+    /// bottom beside the primary button, both in line with the status bar. Keeping them apart avoids
     /// tapping one in place of the other.
     /// - Parameters:
     ///   - gutter: The gutter beside the safe area.
@@ -458,34 +463,45 @@ public final class WelcomeViewController: UIViewController {
     /// - Returns: The frames of Back and Skip.
     private func navigationButtonFrames(inGutter gutter: CGRect,
                                         besidePrimary primary: CGRect) -> (back: CGRect, skip: CGRect) {
+        let placement = gutterPlacement(in: gutter)
         let backSize = navigationButtonSize(backButton)
         let skipSize = navigationButtonSize(skipButton)
         let backY = min(primary.midY - backSize.height / 2, gutter.maxY - backSize.height)
-        let back = CGRect(x: gutter.midX - backSize.width / 2, y: backY,
+        let back = CGRect(x: placement.centerX - backSize.width / 2, y: backY,
                           width: backSize.width, height: backSize.height)
 
         // Never let Skip run into Back, even in a gutter too short to keep them apart.
-        let skipY = min(gutterContentTop(in: gutter), back.minY - 12 - skipSize.height)
-        let skip = CGRect(x: gutter.midX - skipSize.width / 2, y: skipY,
+        let skipY = min(placement.top, back.minY - 12 - skipSize.height)
+        let skip = CGRect(x: placement.centerX - skipSize.width / 2, y: skipY,
                           width: skipSize.width, height: skipSize.height)
         return (back, skip)
     }
 
-    /// Where controls may begin in the gutter, below anything the system shows at its top, such as
-    /// the status bar.
+    /// Where controls fit in the gutter around what the system shows at its top, such as the
+    /// status bar and the camera housing.
     /// - Parameter gutter: The gutter beside the safe area.
-    /// - Returns: The topmost position clear of the system's content.
-    private func gutterContentTop(in gutter: CGRect) -> CGFloat {
+    /// - Returns: The topmost position clear of the system's content, and the horizontal center
+    ///   the status bar's items share.
+    private func gutterPlacement(in gutter: CGRect) -> (top: CGFloat, centerX: CGFloat) {
         var top = gutter.minY
+        var centerX = gutter.midX
         #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
             // Each region's frame already includes the margin interactive content should keep.
-            for region in view.reservedRegions(kind: .occlusion) where region.frame.intersects(gutter) && region.frame.midY < gutter.midY {
-                top = max(top, region.frame.maxY)
+            let regions = view.reservedRegions(kind: .occlusion).map(\.frame)
+                .filter { $0.intersects(gutter) && $0.midY < gutter.midY }
+            for region in regions {
+                top = max(top, region.maxY)
+            }
+
+            // The status bar spans the gutter but centers its items on the camera housing, the
+            // narrowest region, which needn't sit in the middle of the gutter.
+            if let narrowest = regions.min(by: { $0.width < $1.width }) {
+                centerX = narrowest.midX
             }
         }
         #endif
-        return top + 8
+        return (top + 8, centerX)
     }
 
     /// Shows Skip as an X icon, which fits the narrow gutter, or as its title.

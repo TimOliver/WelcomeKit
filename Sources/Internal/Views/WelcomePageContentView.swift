@@ -439,6 +439,8 @@ internal final class WelcomePageContentView: UIView {
         scrollView.isDirectionalLockEnabled = true
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
+        // The indicator insets already include the safe area, so UIKit mustn't add it a second time.
+        scrollView.automaticallyAdjustsScrollIndicatorInsets = false
         scrollView.accessibilityIdentifier = "welcome.content.\(page.id.rawValue)"
         scrollView.delegate = self
         addSubview(scrollView)
