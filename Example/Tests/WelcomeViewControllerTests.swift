@@ -135,10 +135,11 @@ final class WelcomeViewControllerTests: XCTestCase {
             return presentation.delegate?.adaptivePresentationStyle?(for: presentation, traitCollection: traits)
         }
 
-        // By default the flow supplies its own sheet, which covers the screen where the width is compact.
+        // By default the flow supplies its own sheet, which covers the screen where the width is
+        // compact, over the app so it shows through the flow's fade.
         let controller = WelcomeViewController(pages: [informationPage("only")])
         XCTAssertEqual(controller.modalPresentationStyle, .custom)
-        XCTAssertEqual(try adaptiveStyle(of: controller, for: compact), .fullScreen)
+        XCTAssertEqual(try adaptiveStyle(of: controller, for: compact), .overFullScreen)
         XCTAssertEqual(try adaptiveStyle(of: controller, for: regular), UIModalPresentationStyle.none)
 
         // A host that asks for full screen gets the system's full-screen presentation instead.
@@ -1465,6 +1466,109 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(skip.frame.maxX, width - 24, accuracy: 0.5)
     }
 
+    // MARK: - Sheet Backdrop & Transition
+
+    /// The blur radius a visual effect view is drawing, read from UIKit's backdrop layer.
+    @MainActor
+    private func blurRadius(of effectView: UIVisualEffectView) -> CGFloat {
+        let backdrop = effectView.subviews.first { NSStringFromClass(type(of: $0)).lowercased().contains("backdrop") }
+        return backdrop?.layer.value(forKeyPath: "filters.gaussianBlur.inputRadius") as? CGFloat ?? -1
+    }
+
+    /// Presents the flow as the sheet by giving the whole window a regular width.
+    @available(iOS 17.0, *)
+    @MainActor
+    private func presentSheet(_ controller: WelcomeViewController, animated: Bool) async throws -> ModalHost {
+        let host = try ModalHost()
+        host.window.traitOverrides.horizontalSizeClass = .regular
+        await host.present(controller, forcingFullScreen: false, animated: animated)
+        return host
+    }
+
+    @MainActor
+    func testSheetBlursAndDimsTheAppBehindIt() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let host = try await presentSheet(controller, animated: false)
+        defer { host.close() }
+        let container = try XCTUnwrap(controller.presentationController?.containerView)
+        let blur = try XCTUnwrap(container.subviews.compactMap { $0 as? UIVisualEffectView }.first)
+        let dimming = try XCTUnwrap(container.subviews.first {
+            $0.backgroundColor != nil && !($0 is UIVisualEffectView) && $0 !== controller.view
+        })
+
+        // The blur sits behind the dimming, and both behind the sheet, covering the screen.
+        let order = try [blur, dimming, controller.view].map { try XCTUnwrap(container.subviews.firstIndex(of: $0!)) }
+        XCTAssertEqual(order, order.sorted())
+        XCTAssertEqual(blur.frame, container.bounds)
+        XCTAssertEqual(blurRadius(of: blur), 10, accuracy: 0.5)
+        XCTAssertEqual(dimming.alpha, 1)
+
+        await host.dismiss()
+        XCTAssertNil(blur.superview)
+        XCTAssertNil(dimming.superview)
+    }
+
+    @MainActor
+    func testPresentationAnimationLeavesTheSheetSettled() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let host = try await presentSheet(controller, animated: true)
+        defer { host.close() }
+        let container = try XCTUnwrap(controller.presentationController?.containerView)
+        let blur = try XCTUnwrap(container.subviews.compactMap { $0 as? UIVisualEffectView }.first)
+
+        // Once the zoom and blur-fade finish, the sheet rests sharp, opaque, and at full size,
+        // directly in the container again.
+        XCTAssertTrue(controller.view.superview === container)
+        XCTAssertEqual(controller.view.transform, .identity)
+        XCTAssertEqual(controller.view.alpha, 1)
+        XCTAssertTrue(controller.view.layer.filters?.isEmpty ?? true)
+        XCTAssertEqual(controller.view.frame, controller.presentationController?.frameOfPresentedViewInContainerView)
+        XCTAssertEqual(container.subviews.count, 3, "Only the blur, the dimming, and the sheet remain.")
+        XCTAssertEqual(blurRadius(of: blur), 10, accuracy: 0.5)
+
+        await host.dismiss(animated: true)
+        XCTAssertNil(blur.superview)
+        XCTAssertNil(controller.view.window)
+    }
+
+    @MainActor
+    func testFullScreenPresentationAnimationLeavesOnlyTheFlowBehind() async throws {
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller, forcingFullScreen: false, animated: true)
+        let container = try XCTUnwrap(controller.view.superview)
+
+        // Covering the screen, the flow zooms over a background in its own color that extends past
+        // the screen, and that background leaves with the animation.
+        XCTAssertEqual(controller.view.frame, container.bounds)
+        XCTAssertEqual(controller.view.transform, .identity)
+        XCTAssertEqual(controller.view.alpha, 1)
+        XCTAssertTrue(controller.view.layer.filters?.isEmpty ?? true)
+        XCTAssertFalse(container.subviews.contains { $0 !== controller.view && $0.backgroundColor == controller.view.backgroundColor })
+        XCTAssertFalse(container.subviews.contains { $0 !== controller.view && $0.subviews.isEmpty && $0.backgroundColor == nil },
+                       "The transition's wrapper leaves with the animation.")
+        XCTAssertNotNil(host.presenter.view.window, "The app's view stays beneath the full-screen flow.")
+
+        await host.dismiss(animated: true)
+        XCTAssertNil(controller.view.window)
+    }
+
+    @MainActor
+    func testTransitioningDelegateSuppliesTheZoomAndBlurFade() throws {
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let presenter = UIViewController()
+        let transitioning = try XCTUnwrap(controller.transitioningDelegate)
+        let presenting = transitioning.animationController?(forPresented: controller, presenting: presenter, source: presenter)
+        let dismissing = transitioning.animationController?(forDismissed: controller)
+        XCTAssertNotNil(presenting)
+        XCTAssertNotNil(dismissing)
+        XCTAssertEqual(presenting?.transitionDuration(using: nil), 0.45)
+        XCTAssertEqual(dismissing?.transitionDuration(using: nil), 0.45)
+    }
+
     // MARK: - Sheet Sizing
 
     @MainActor
@@ -2032,7 +2136,7 @@ private final class ModalHost {
 
     /// Presents the controller, covering the screen unless the test wants the controller's own
     /// adaptive presentation.
-    func present(_ controller: UIViewController, forcingFullScreen: Bool = true) async {
+    func present(_ controller: UIViewController, forcingFullScreen: Bool = true, animated: Bool = false) async {
         if window.isHidden {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 presenter.onNextAppearance = { continuation.resume() }
@@ -2043,13 +2147,13 @@ private final class ModalHost {
             controller.modalPresentationStyle = .fullScreen
         }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            presenter.present(controller, animated: false) { continuation.resume() }
+            presenter.present(controller, animated: animated) { continuation.resume() }
         }
     }
 
-    func dismiss() async {
+    func dismiss(animated: Bool = false) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            presenter.dismiss(animated: false) { continuation.resume() }
+            presenter.dismiss(animated: animated) { continuation.resume() }
         }
     }
 
