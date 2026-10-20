@@ -185,16 +185,17 @@ public final class WelcomeViewController: UIViewController {
         // Exiting a modal interactively would otherwise bypass the outcome contract.
         isModalInPresentation = true
 
-        // Present as a form sheet where there's room to show the app behind it, and full screen
-        // where the width is compact. The adaptation must be in place before presentation begins,
-        // which fixes the presentation controller, so later style changes go through the adapter.
-        super.modalPresentationStyle = .formSheet
-        presentationController?.delegate = presentationAdapter
+        // Present as a centered sheet where there's room to show the app behind it, and full screen
+        // where the width is compact. The flow supplies the sheet itself, since the system's form
+        // sheet is attached to the bottom edge on some devices. UIKit holds the delegate weakly.
+        sheetTransitioning.adaptationDelegate = presentationAdapter
+        transitioningDelegate = sheetTransitioning
+        super.modalPresentationStyle = .custom
     }
 
     // MARK: - Sheet Sizing
 
-    /// UIKit's default form sheet size, which the flow never shrinks below.
+    /// The smallest the flow's sheet becomes, the size of the system's default form sheet.
     private static let defaultSheetSize = CGSize(width: 540, height: 620)
 
     /// The screen height below which no sheet can be tall enough for a stacked page, as on an
@@ -203,7 +204,7 @@ public final class WelcomeViewController: UIViewController {
     private static let shortSheetScreenHeight: CGFloat = 800
 
     /// The sheet's width on a short screen, which gives the side-by-side pages room for both
-    /// columns. UIKit clamps it to the screen.
+    /// columns. The sheet presentation limits it to the screen.
     private static let wideSheetWidth: CGFloat = 736
 
     /// Whether the sheet is on a short screen, so it's wide with side-by-side pages. Set during
@@ -241,7 +242,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Sizes the sheet to the flow unless the host chose a size: as wide as the content and its
     /// margins, and exactly tall enough for the tallest page between the controls, so no page
-    /// scrolls where the screen allows that height. UIKit clamps the result to the screen.
+    /// scrolls where the screen allows that height. The sheet presentation limits it to the screen.
     private func updateSheetSize() {
         guard !hasHostPreferredContentSize else { return }
         isApplyingMeasuredSheetSize = true
@@ -284,7 +285,7 @@ public final class WelcomeViewController: UIViewController {
     }
 
     /// Measures the sheet from the tallest page and the controls the sheet layout keeps around it.
-    /// - Returns: The sheet's size, never smaller than the system's default form sheet unless the
+    /// - Returns: The sheet's size, never smaller than the default sheet size unless the
     ///   sheet is wide, when it's exactly as tall as its side-by-side pages need.
     private func measuredSheetSize() -> CGSize {
         let width: CGFloat
@@ -318,7 +319,7 @@ public final class WelcomeViewController: UIViewController {
         let height = ceil(top + WelcomePageContentView.scrollingPadding * 2 + tallestPage + bottom)
 
         // A short screen can't grant the stacked height, so the sheet goes wide for side-by-side
-        // pages instead, and only as tall as they need. UIKit clamps it to what the screen allows.
+        // pages instead, and only as tall as they need. The sheet is limited to what the screen allows.
         if isWideSheet {
             return CGSize(width: width, height: height)
         }
@@ -331,9 +332,12 @@ public final class WelcomeViewController: UIViewController {
     /// Decides how the flow adapts to the size of the screen it's presented on.
     private let presentationAdapter = WelcomePresentationAdapter()
 
-    /// How the flow is presented. Defaults to a form sheet that covers the full screen where the
-    /// width is compact, as on a phone. Set `.fullScreen` or `.overFullScreen` to cover the
-    /// screen everywhere. Other styles keep the default.
+    /// Supplies the centered sheet the flow presents itself in by default.
+    private let sheetTransitioning = WelcomeSheetTransitioningDelegate()
+
+    /// How the flow is presented. Defaults to `.custom`: a sheet centered over the app that
+    /// covers the full screen where the width is compact, as on a phone. Set `.fullScreen` or
+    /// `.overFullScreen` to cover the screen everywhere, or another style to use the system's.
     public override var modalPresentationStyle: UIModalPresentationStyle {
         get { super.modalPresentationStyle }
         set {
@@ -403,6 +407,7 @@ public final class WelcomeViewController: UIViewController {
 
         // The sheet's container is known by now, so the sheet can tell whether the screen is short.
         updateWideSheetIfNeeded()
+        updateSheetCorners()
         layoutControls()
 
         // A trait change has reached every page by now, so a deferred measurement sees the real text.
@@ -462,7 +467,8 @@ public final class WelcomeViewController: UIViewController {
     /// The presentation controller's own `adaptivePresentationStyle` can't be used: its default
     /// returns `.none` regardless of what the delegate decided.
     private var isPresentedAsSheet: Bool {
-        guard let presenting = presentingViewController, let presentation = presentationController else {
+        guard let presenting = presentingViewController,
+              let presentation = presentationController as? WelcomeSheetPresentationController else {
             return false
         }
         let style = presentationAdapter.adaptivePresentationStyle(for: presentation,
@@ -470,11 +476,20 @@ public final class WelcomeViewController: UIViewController {
         return style == .none
     }
 
-    /// How far Back and Skip sit from the top and sides of a sheet. UIKit doesn't expose the
-    /// sheet's corner radius, so this is a fixed value chosen so a 44-point button sits
-    /// concentric with the corner on the devices the flow is designed for, and it matches the
-    /// primary button's margin from the bottom corners. Tune it here if the corners change.
+    /// How far Back and Skip sit from the top and sides of a sheet. It matches the primary
+    /// button's margin from the bottom, and the sheet's corner radius follows from it, so every
+    /// button sits concentric with the corner beside it.
     private static let sheetCornerInset: CGFloat = 24
+
+    /// Rounds the flow's corners while it's a sheet, concentric with the buttons inset in them:
+    /// the inset plus the buttons' own corner radius, half their height.
+    private func updateSheetCorners() {
+        let radius = isPresentedAsSheet ? Self.sheetCornerInset + navigationButtonSize(backButton).height / 2 : 0
+        guard view.layer.cornerRadius != radius else { return }
+        view.layer.cornerRadius = radius
+        view.layer.cornerCurve = .continuous
+        view.layer.masksToBounds = radius > 0
+    }
 
     /// How pages arrange their media and text. Short screens and wide sheets place them side by
     /// side, except at accessibility text sizes, where the text keeps the full width and the page

@@ -46,7 +46,7 @@ final class ExampleCoordinator {
     }
 
     /// Creates fresh pages and unchecked choices on launch or when the user starts over.
-    /// WelcomeKit chooses the presentation: a form sheet on wide screens, full screen on narrow ones.
+    /// WelcomeKit chooses the presentation: a centered sheet on wide screens, full screen on narrow ones.
     /// - Parameter animated: Whether to animate the presentation. The first flow appears at launch
     ///   without animating, so the app opens straight into it.
     private func presentWelcome(animated: Bool) {

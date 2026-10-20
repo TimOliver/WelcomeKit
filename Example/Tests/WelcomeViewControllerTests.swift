@@ -123,28 +123,28 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func testPresentsAsAFormSheetOnWideScreensAndFullScreenOnCompactOnes() throws {
+    func testPresentsAsACenteredSheetOnWideScreensAndFullScreenOnCompactOnes() throws {
         let compact = UITraitCollection(horizontalSizeClass: .compact)
         let regular = UITraitCollection(horizontalSizeClass: .regular)
+        let presenter = UIViewController()
         func adaptiveStyle(of controller: WelcomeViewController,
                            for traits: UITraitCollection) throws -> UIModalPresentationStyle? {
-            let presentation = try XCTUnwrap(controller.presentationController)
+            let transitioning = try XCTUnwrap(controller.transitioningDelegate)
+            let presentation = try XCTUnwrap(transitioning.presentationController?(
+                forPresented: controller, presenting: presenter, source: presenter))
             return presentation.delegate?.adaptivePresentationStyle?(for: presentation, traitCollection: traits)
         }
 
-        // By default the flow is a form sheet, which covers the screen where the width is compact.
+        // By default the flow supplies its own sheet, which covers the screen where the width is compact.
         let controller = WelcomeViewController(pages: [informationPage("only")])
-        XCTAssertEqual(controller.modalPresentationStyle, .formSheet)
+        XCTAssertEqual(controller.modalPresentationStyle, .custom)
         XCTAssertEqual(try adaptiveStyle(of: controller, for: compact), .fullScreen)
         XCTAssertEqual(try adaptiveStyle(of: controller, for: regular), UIModalPresentationStyle.none)
 
-        // A host that asks for full screen gets it everywhere, though the presentation controller
-        // was already created for the default.
+        // A host that asks for full screen gets the system's full-screen presentation instead.
         let fullScreen = WelcomeViewController(pages: [informationPage("only")])
         fullScreen.modalPresentationStyle = .fullScreen
         XCTAssertEqual(fullScreen.modalPresentationStyle, .fullScreen)
-        XCTAssertEqual(try adaptiveStyle(of: fullScreen, for: compact), .fullScreen)
-        XCTAssertEqual(try adaptiveStyle(of: fullScreen, for: regular), .fullScreen)
     }
 
     @MainActor

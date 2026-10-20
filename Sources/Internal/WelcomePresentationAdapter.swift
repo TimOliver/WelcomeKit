@@ -22,16 +22,16 @@
 
 import UIKit
 
-/// Presents the welcome flow as a form sheet where the width is regular, such as on iPad or an
+/// Presents the welcome flow as a centered sheet where the width is regular, such as on iPad or an
 /// unfolded iPhone Duo, and full screen where it's compact, such as on a phone or the Duo's outer
 /// screen. UIKit consults it at presentation and whenever the size class changes, so folding or
 /// resizing while the flow is on screen moves between the two.
 @MainActor
 internal final class WelcomePresentationAdapter: NSObject, UIAdaptivePresentationControllerDelegate {
 
-    /// The style the host set on the controller. The presentation controller is fixed once
-    /// created, so a full-screen request is honored here instead.
-    var requestedStyle: UIModalPresentationStyle = .formSheet
+    /// The style the host set on the controller, which the flow's own sheet defers to when it asks
+    /// to cover the screen.
+    var requestedStyle: UIModalPresentationStyle = .custom
 
     /// Returns the style for the environment the flow is about to be presented in.
     func adaptivePresentationStyle(for controller: UIPresentationController,
