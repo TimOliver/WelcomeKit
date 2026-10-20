@@ -161,7 +161,8 @@ final class FeatureGridView: UIView, WelcomeMediaView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        let width = max(0, (bounds.width - 36) / 2)
+        // The cards fill the width so their outer edges line up with the page's text.
+        let width = max(0, (bounds.width - 12) / 2)
         let heights = rowHeights(for: bounds.width)
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         var y: CGFloat = 0
@@ -169,7 +170,7 @@ final class FeatureGridView: UIView, WelcomeMediaView {
         for row in 0..<2 {
             for column in 0..<2 {
                 let displayedColumn = isRightToLeft ? 1 - column : column
-                let x = 12 + CGFloat(displayedColumn) * (width + 12)
+                let x = CGFloat(displayedColumn) * (width + 12)
                 cards[row * 2 + column].frame = CGRect(x: x, y: y, width: width, height: heights[row])
             }
             y += heights[row] + 12
@@ -178,7 +179,7 @@ final class FeatureGridView: UIView, WelcomeMediaView {
 
     /// Returns the natural height of each row after reserving the outer and column spacing.
     private func rowHeights(for width: CGFloat) -> [CGFloat] {
-        let cardSize = CGSize(width: max(0, (width - 36) / 2), height: .greatestFiniteMagnitude)
+        let cardSize = CGSize(width: max(0, (width - 12) / 2), height: .greatestFiniteMagnitude)
         return (0..<2).map { row in
             max(cards[row * 2].sizeThatFits(cardSize).height,
                 cards[row * 2 + 1].sizeThatFits(cardSize).height)
