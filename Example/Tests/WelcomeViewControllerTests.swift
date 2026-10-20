@@ -1666,6 +1666,34 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(narrow.measuredWidths.last), 200, accuracy: 0.5)
     }
 
+    @MainActor
+    func testPrimaryButtonTitleStaysCenteredAfterRotatingFromLandscape() async throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("Rotating the scene needs iOS 16.") }
+        let host = try ModalHost()
+        defer { host.close() }
+        let scene = try XCTUnwrap(host.window.windowScene)
+        defer { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeLeft))
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        guard host.window.bounds.width > host.window.bounds.height else {
+            throw XCTSkip("The host didn't rotate to landscape.")
+        }
+
+        // Starting in landscape lays the button out at the bottom bar's narrower width.
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        await host.present(controller)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let title = try XCTUnwrap(primary.titleLabel)
+        XCTAssertEqual(title.frame.midX, primary.bounds.midX, accuracy: 1)
+
+        // Rotating to portrait widens the button, and its title must move to the new center.
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        XCTAssertGreaterThan(host.window.bounds.height, host.window.bounds.width)
+        XCTAssertEqual(title.frame.midX, primary.bounds.midX, accuracy: 1)
+    }
+
     /// A sheet whose single page only fits if the page may use the navigation row's height.
     @available(iOS 17.0, *)
     @MainActor

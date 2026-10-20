@@ -105,6 +105,9 @@ public final class WelcomeViewController: UIViewController {
     /// Advances to the next page, or completes the flow on the last page.
     private let primaryButton = UIButton(type: .system)
 
+    /// The primary button's width at its last layout, to notice when it changes.
+    private var lastPrimaryButtonWidth: CGFloat = 0
+
     /// Displays the current position without accepting navigation gestures.
     private let pageControl = UIPageControl()
 
@@ -551,6 +554,15 @@ public final class WelcomeViewController: UIViewController {
                                   height: max(0, view.bounds.maxY - footerTop))
         let footerOrigin = footerView.frame.origin
         primaryButton.frame = frames.primary.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
+
+        // Resizing the button inside a rotation's animation doesn't always reach its own layout,
+        // which would leave the title where the old width centered it, so a button that changes
+        // width lays out its title here, within the same animation.
+        if abs(primaryButton.bounds.width - lastPrimaryButtonWidth) > 0.5 {
+            lastPrimaryButtonWidth = primaryButton.bounds.width
+            primaryButton.setNeedsLayout()
+            primaryButton.layoutIfNeeded()
+        }
         pageIndicatorSlide = frames.progressWithoutBack.map { (withoutBack: $0, withBack: frames.progress) }
         pageControl.frame = frames.progress.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
         updatePageIndicatorPosition()
