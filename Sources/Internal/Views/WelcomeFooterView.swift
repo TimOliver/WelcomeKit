@@ -72,7 +72,8 @@ internal final class WelcomeFooterView: UIView {
             background.effect = shows ? blur : nil
         }
         if animated {
-            UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+            UIView.animate(withDuration: 0.25, delay: 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction, .curveLinear],
                            animations: update)
         } else {
             update()

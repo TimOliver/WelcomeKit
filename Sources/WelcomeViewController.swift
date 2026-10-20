@@ -1302,7 +1302,8 @@ public final class WelcomeViewController: UIViewController {
             guard !Task.isCancelled, let self else { return }
             self.footerEntranceTask = nil
 
-            let animator = UIViewPropertyAnimator(duration: fadeDuration, curve: .easeInOut) { [weak self] in
+            // Fades run at a constant rate throughout the flow; easing reads unevenly on opacity.
+            let animator = UIViewPropertyAnimator(duration: fadeDuration, curve: .linear) { [weak self] in
                 self?.setFooterAlpha(1)
             }
             animator.addCompletion { [weak self] _ in
