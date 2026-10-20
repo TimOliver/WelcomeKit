@@ -931,11 +931,17 @@ public final class WelcomeViewController: UIViewController {
             backConfiguration.baseForegroundColor = .label
             skipConfiguration.baseForegroundColor = .label
         } else {
-            // Borderless controls inherit the accent, with the localized title beside the chevron.
+            // Earlier releases draw the same capsules over a blur, since the page scrolls under
+            // them, with the system label color and the chevron alone to match.
             backConfiguration = .plain()
             skipConfiguration = .plain()
-            backConfiguration.title = strings.back
-            backConfiguration.imagePadding = 4
+            for index in [0, 1] {
+                var configuration = index == 0 ? backConfiguration : skipConfiguration
+                configuration.baseForegroundColor = .label
+                configuration.cornerStyle = .capsule
+                configuration.background.visualEffect = UIBlurEffect(style: .systemThinMaterial)
+                if index == 0 { backConfiguration = configuration } else { skipConfiguration = configuration }
+            }
         }
         // The system's large size matches the primary button's height, so they line up side by side.
         backConfiguration.buttonSize = .large

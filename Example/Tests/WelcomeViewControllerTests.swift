@@ -1243,15 +1243,12 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertLessThanOrEqual(primaryFrame.maxY, controller.view.bounds.height)
         try assertPageContentClearsControls("second", in: controller)
 
-        // Like bar items, Back and Skip keep a fixed text size. The complete supplied titles
-        // remain available to VoiceOver and, enlarged, to the Large Content Viewer.
+        // Like bar items, Back and Skip keep a fixed text size, and Back shows only its chevron.
+        // The complete supplied titles remain available to VoiceOver and, enlarged, to the
+        // Large Content Viewer.
         for (button, expectedTitle) in [(back, strings.back), (skip, strings.skip)] {
             let configuration = try XCTUnwrap(button.configuration)
-            if #available(iOS 26.0, *), button === back {
-                XCTAssertNil(configuration.title)
-            } else {
-                XCTAssertEqual(configuration.title, expectedTitle)
-            }
+            XCTAssertEqual(configuration.title, button === back ? nil : expectedTitle)
             XCTAssertEqual(button.accessibilityLabel, expectedTitle)
             XCTAssertTrue(button.showsLargeContentViewer)
             XCTAssertEqual(button.largeContentTitle, expectedTitle)
@@ -1672,10 +1669,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let host = try ModalHost()
         defer { host.close() }
         let scene = try XCTUnwrap(host.window.windowScene)
-        defer { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeLeft))
-        try await Task.sleep(nanoseconds: 1_500_000_000)
-        guard host.window.bounds.width > host.window.bounds.height else {
+        guard await rotate(scene, toLandscape: true, window: host.window) else {
             throw XCTSkip("The host didn't rotate to landscape.")
         }
 
@@ -1688,10 +1682,24 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(title.frame.midX, primary.bounds.midX, accuracy: 1)
 
         // Rotating to portrait widens the button, and its title must move to the new center.
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
-        try await Task.sleep(nanoseconds: 1_500_000_000)
-        XCTAssertGreaterThan(host.window.bounds.height, host.window.bounds.width)
+        // The device stays in portrait for the tests that follow.
+        let restored = await rotate(scene, toLandscape: false, window: host.window)
+        XCTAssertTrue(restored, "The host didn't rotate back to portrait.")
+        try await Task.sleep(nanoseconds: 500_000_000)
         XCTAssertEqual(title.frame.midX, primary.bounds.midX, accuracy: 1)
+    }
+
+    /// Rotates the scene and waits for its window to follow.
+    /// - Returns: Whether the window reached the orientation within a few seconds.
+    @available(iOS 16.0, *)
+    @MainActor
+    private func rotate(_ scene: UIWindowScene, toLandscape landscape: Bool, window: UIWindow) async -> Bool {
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: landscape ? .landscapeLeft : .portrait))
+        for _ in 0..<30 {
+            if (window.bounds.width > window.bounds.height) == landscape { return true }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return (window.bounds.width > window.bounds.height) == landscape
     }
 
     /// A sheet whose single page only fits if the page may use the navigation row's height.
