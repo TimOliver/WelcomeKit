@@ -1518,7 +1518,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let container = try XCTUnwrap(controller.presentationController?.containerView)
         let blur = try XCTUnwrap(container.subviews.compactMap { $0 as? UIVisualEffectView }.first)
 
-        // Once the zoom and blur-fade finish, the sheet rests sharp, opaque, and at full size,
+        // Once the zoom and fade finish, the sheet rests opaque and at full size,
         // directly in the container again.
         XCTAssertTrue(controller.view.superview === container)
         XCTAssertEqual(controller.view.transform, .identity)
@@ -1548,6 +1548,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.view.alpha, 1)
         XCTAssertTrue(controller.view.layer.filters?.isEmpty ?? true)
         XCTAssertFalse(container.subviews.contains { $0 !== controller.view && $0.backgroundColor == controller.view.backgroundColor })
+        XCTAssertFalse(container.subviews.contains { $0 !== controller.view && $0.subviews.contains { $0.backgroundColor == controller.view.backgroundColor } },
+                       "The fading group leaves with the animation.")
         XCTAssertFalse(container.subviews.contains { $0 !== controller.view && $0.subviews.isEmpty && $0.backgroundColor == nil },
                        "The transition's wrapper leaves with the animation.")
         XCTAssertNotNil(host.presenter.view.window, "The app's view stays beneath the full-screen flow.")
@@ -1557,7 +1559,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func testTransitioningDelegateSuppliesTheZoomAndBlurFade() throws {
+    func testTransitioningDelegateSuppliesTheZoomAndFade() throws {
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
         let presenter = UIViewController()
         let transitioning = try XCTUnwrap(controller.transitioningDelegate)
@@ -1566,7 +1568,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertNotNil(presenting)
         XCTAssertNotNil(dismissing)
         XCTAssertEqual(presenting?.transitionDuration(using: nil), 0.45)
-        XCTAssertEqual(dismissing?.transitionDuration(using: nil), 0.45)
+        XCTAssertEqual(dismissing?.transitionDuration(using: nil), 1.0, "A sheet's dismissal lasts while the backdrop clears.")
     }
 
     // MARK: - Sheet Sizing

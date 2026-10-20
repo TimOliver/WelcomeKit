@@ -40,32 +40,33 @@ internal final class WelcomeSheetTransitioningDelegate: NSObject, UIViewControll
         return controller
     }
 
-    /// The flow zooms and sharpens into place as it's presented, whether as a sheet or full screen.
+    /// The flow zooms and fades into place as it's presented, whether as a sheet or full screen.
     func animationController(forPresented presented: UIViewController, presenting: UIViewController,
                              source: UIViewController) -> (any UIViewControllerAnimatedTransitioning)? {
         WelcomeSheetAnimator(isPresenting: true)
     }
 
-    /// The flow shrinks and blurs away as it's dismissed.
+    /// The flow shrinks and fades away as it's dismissed.
     func animationController(forDismissed dismissed: UIViewController) -> (any UIViewControllerAnimatedTransitioning)? {
         WelcomeSheetAnimator(isPresenting: false)
     }
 }
 
-/// Zooms the flow in from slightly smaller, decelerating as it lands, while it fades in and
-/// sharpens from a blur. On dismissal it shrinks and fades at a steady rate while it blurs away.
-/// Reduce Motion keeps only the fade.
+/// Zooms the flow in from slightly smaller, decelerating as it lands, while it fades in. On
+/// dismissal it shrinks and fades at a steady rate, and a sheet's dismissal then lingers while
+/// the app behind it comes back into focus. Reduce Motion keeps only the fade.
 @MainActor
 internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTransitioning {
 
-    /// How long the presentation and dismissal take.
+    /// How long the flow takes to zoom and fade in, and to shrink and fade out.
     static let duration: TimeInterval = 0.45
+
+    /// How long the app behind a dismissed sheet takes to come back into focus. The sheet's own
+    /// shrink and fade finish well within it, so the app is revealed at an unhurried pace.
+    static let backdropClearDuration: TimeInterval = 1.0
 
     /// The scale the flow starts from and shrinks back to.
     private static let restingScale: CGFloat = 0.95
-
-    /// The gaussian blur radius, in points, the flow starts from and blurs back to.
-    private static let blurRadius: CGFloat = 32
 
     /// How far beyond the screen the full-screen flow's background extends while it zooms, as a
     /// share of the screen, so the flow's edges never come into view.
@@ -79,7 +80,13 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
     }
 
     func transitionDuration(using transitionContext: (any UIViewControllerContextTransitioning)?) -> TimeInterval {
-        Self.duration
+        guard !isPresenting else { return Self.duration }
+        // Covering the screen, there's no backdrop to reveal, so the dismissal ends with the flow.
+        if let context = transitionContext, let from = context.viewController(forKey: .from),
+           context.finalFrame(for: from) == context.containerView.bounds {
+            return Self.duration
+        }
+        return Self.backdropClearDuration
     }
 
     func animateTransition(using context: any UIViewControllerContextTransitioning) {
@@ -94,68 +101,79 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         let container = context.containerView
         let finalFrame = context.finalFrame(for: controller)
 
-        // The flow masks its rounded corners, which would cut a blur off at its edges, so the
-        // flow zooms, fades, and blurs inside a wrapper whose unmasked layer carries the filter.
-        // The wrapper's bounds share the container's coordinates, so a layout pass that places
-        // the flow during the transition still lands it in the right place.
-        let wrapper = UIView(frame: finalFrame)
-        wrapper.bounds = finalFrame
         if isPresenting {
-            container.addSubview(wrapper)
             view.frame = finalFrame
-            wrapper.addSubview(view)
-            wrapper.alpha = 0
+            container.addSubview(view)
+            view.alpha = 0
             if !reducesMotion {
-                wrapper.transform = resting
-                wrapper.blurRadius = Self.blurRadius
+                view.transform = resting
             }
-        } else {
-            container.insertSubview(wrapper, aboveSubview: view)
-            wrapper.addSubview(view)
         }
 
         // A full-screen flow would show its edges as it shrinks, so a background in its color,
-        // larger than the screen, sits behind it and fades with it instead of zooming.
-        var background: UIView?
+        // larger than the screen, sits behind it. The two fade as one group, with the background
+        // opaque within it, so the flow's edge doesn't show as a denser region where the two
+        // translucent layers would overlap. The group's bounds share the container's coordinates,
+        // so a layout pass during the transition still lands the flow in the right place.
+        var group: UIView?
         if !reducesMotion, finalFrame == container.bounds {
-            let overflow = UIView(frame: finalFrame.insetBy(dx: -finalFrame.width * Self.fullScreenOverflow,
-                                                            dy: -finalFrame.height * Self.fullScreenOverflow))
-            overflow.backgroundColor = view.backgroundColor
-            overflow.alpha = wrapper.alpha
-            container.insertSubview(overflow, belowSubview: wrapper)
-            background = overflow
+            let groupFrame = finalFrame.insetBy(dx: -finalFrame.width * Self.fullScreenOverflow,
+                                                dy: -finalFrame.height * Self.fullScreenOverflow)
+            let fill = UIView(frame: groupFrame)
+            fill.backgroundColor = view.backgroundColor
+            let wrapper = UIView(frame: groupFrame)
+            wrapper.bounds = groupFrame
+            wrapper.layer.allowsGroupOpacity = true
+            wrapper.alpha = view.alpha
+            container.insertSubview(wrapper, aboveSubview: view)
+            wrapper.addSubview(fill)
+            wrapper.addSubview(view)
+            view.alpha = 1
+            group = wrapper
         }
+        let fading = group ?? view
 
-        // The blur eases with the fade, clearing as the flow arrives and gathering as it leaves.
-        if !reducesMotion {
-            wrapper.setBlurRadiusAnimated(radius: isPresenting ? 0 : Self.blurRadius, duration: Self.duration)
-        }
-        let fadeAnimator = UIViewPropertyAnimator(duration: Self.duration, curve: .linear)
-        fadeAnimator.addAnimations { [isPresenting] in
-            wrapper.alpha = isPresenting ? 1 : 0
-            background?.alpha = isPresenting ? 1 : 0
-        }
-        fadeAnimator.addCompletion { [isPresenting] _ in
-            // Hand the flow back to the container as it rests, with no filter to cost an
-            // offscreen pass. A flow that's leaving goes with the wrapper.
+        let completion = { [isPresenting] in
             let completed = !context.transitionWasCancelled
-            background?.removeFromSuperview()
-            wrapper.blurRadius = 0
-            wrapper.transform = .identity
-            if isPresenting == completed {
-                view.frame = finalFrame
-                container.insertSubview(view, aboveSubview: wrapper)
+            if let group {
+                // Hand the flow back to the container unless it's leaving with the group.
+                if isPresenting == completed {
+                    view.frame = finalFrame
+                    container.insertSubview(view, aboveSubview: group)
+                }
+                group.removeFromSuperview()
             }
-            wrapper.removeFromSuperview()
+            view.transform = .identity
+            view.alpha = 1
             context.completeTransition(completed)
         }
+
+        guard isPresenting else {
+            // Leaving, the flow shrinks and fades at a constant rate, finishing early within a
+            // transition that lasts as long as the backdrop takes to clear behind it.
+            let total = transitionDuration(using: context)
+            UIView.animateKeyframes(withDuration: total, delay: 0, options: [.calculationModeLinear]) {
+                UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: Self.duration / total) {
+                    fading.alpha = 0
+                    if !reducesMotion {
+                        view.transform = resting
+                    }
+                }
+            } completion: { _ in completion() }
+            return
+        }
+
+        let fadeAnimator = UIViewPropertyAnimator(duration: Self.duration, curve: .linear)
+        fadeAnimator.addAnimations {
+            fading.alpha = 1
+        }
+        fadeAnimator.addCompletion { _ in completion() }
         fadeAnimator.startAnimation()
 
-        // Arriving decelerates into place; leaving shrinks at a constant rate.
+        // Arriving decelerates into place.
         if !reducesMotion {
-            UIView.animate(withDuration: Self.duration, delay: 0,
-                           options: isPresenting ? .curveEaseOut : .curveLinear) {
-                wrapper.transform = self.isPresenting ? .identity : resting
+            UIView.animate(withDuration: Self.duration, delay: 0, options: .curveEaseOut) {
+                view.transform = .identity
             }
         }
     }
@@ -244,13 +262,14 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
 
     /// Fades the backdrop over the transition at a constant rate, like the flow's own fade, rather
     /// than with the transition coordinator's easing. BlurUIKit paces the blur's radius itself.
+    /// The coordinator doesn't report the animator's duration from here, so this uses it directly.
     private func animateBackdrop(shown: Bool) {
-        guard let coordinator = presentedViewController.transitionCoordinator,
-              coordinator.transitionDuration > 0 else {
+        guard presentedViewController.transitionCoordinator?.isAnimated == true else {
             setBackdropShown(shown)
             return
         }
-        UIView.animate(withDuration: coordinator.transitionDuration, delay: 0, options: .curveLinear) { [self] in
+        let duration = shown ? WelcomeSheetAnimator.duration : WelcomeSheetAnimator.backdropClearDuration
+        UIView.animate(withDuration: duration, delay: 0, options: .curveLinear) { [self] in
             setBackdropShown(shown)
         }
     }
