@@ -80,7 +80,7 @@ enum ExampleWelcome {
             // Introduce features using a media view that measures its own content.
             WelcomePage(
                 id: "features",
-                title: "Make room for\nyour ideas",
+                title: "Make room for your ideas",
                 body: emphasized(
                     "Gather your thoughts, explore something new, and turn inspiration into your next project. Make it your own, one idea at a time.",
                     phrase: "Make it your own"
@@ -91,7 +91,7 @@ enum ExampleWelcome {
             // Show illustrative content sources and lead into the optional starter projects.
             WelcomePage(
                 id: "content",
-                title: "Bring everything\ntogether",
+                title: "Bring everything together",
                 body: "Your ideas can start anywhere. Keep useful files, favorite photos, and interesting links close at hand.",
                 caption: "These sources illustrate an onboarding page. This example doesn’t import your content.",
                 media: WelcomeMedia { ContentSourcesView() }
@@ -100,7 +100,7 @@ enum ExampleWelcome {
             // Keep the sample choice pending until the user taps Get Started.
             WelcomePage(
                 id: "samples",
-                title: "Start with a\nlittle inspiration",
+                title: "Start with a little inspiration",
                 body: "Explore three starter projects, or begin with a blank slate. The choice is yours.",
                 caption: "These are local demo projects. No files are downloaded in this example.",
                 media: WelcomeMedia { SampleCardsView() },
