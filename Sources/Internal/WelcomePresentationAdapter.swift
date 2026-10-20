@@ -40,7 +40,9 @@ internal final class WelcomePresentationAdapter: NSObject, UIAdaptivePresentatio
         case .fullScreen, .overFullScreen:
             return requestedStyle
         default:
-            return traitCollection.horizontalSizeClass == .compact ? .fullScreen : .none
+            // Over full screen keeps the app's view beneath the flow, so it shows through the
+            // flow's fade as it zooms in and out; a plain full-screen presentation hides it.
+            return traitCollection.horizontalSizeClass == .compact ? .overFullScreen : .none
         }
     }
 }
