@@ -28,54 +28,27 @@ import UIKit
 /// clears it in step with the element's fade, and removes the filter once the entrance ends.
 extension UIView {
 
-    /// The key under which the clearing animation is added to the layer.
-    private static let entranceBlurAnimationKey = "welcome.entranceBlur"
-
-    /// The key path through which BlurUIKit's filter exposes its radius to Core Animation.
-    private static let entranceBlurRadiusKeyPath = "filters.gaussianBlur.inputRadius"
-
-    /// The name BlurUIKit gives its filter, used to remove it without touching any others.
-    private static let entranceBlurFilterName = "gaussianBlur"
-
     /// Blurs the view by the supplied radius, ready for the entrance to clear it.
     /// - Parameter radius: The gaussian blur radius, in points.
     func prepareEntranceBlur(radius: CGFloat) {
         blurRadius = radius
     }
 
-    /// Animates the blur to zero at an even pace, like the fade it accompanies.
-    /// Does nothing if the view was not prepared with a blur.
+    /// Animates the blur to zero at an even pace, like the fade it accompanies, holding the
+    /// blurred start until the delay passes. Does nothing if the view was not prepared with a blur.
+    /// BlurUIKit keeps the filter until the blur has cleared, then drops it.
     /// - Parameters:
     ///   - duration: How long the blur takes to clear.
     ///   - delay: How long to hold the blurred start before it begins clearing.
     func clearEntranceBlur(over duration: TimeInterval, after delay: TimeInterval) {
-        let radius = blurRadius
-        guard radius > 0 else { return }
-
-        // Rest at zero now, and animate the presentation from the blurred start.
-        blurRadius = 0
-        let animation = CABasicAnimation(keyPath: Self.entranceBlurRadiusKeyPath)
-        animation.fromValue = radius
-        animation.toValue = 0
-        animation.duration = duration
-        animation.beginTime = CACurrentMediaTime() + delay
-        animation.fillMode = .backwards
+        guard blurRadius > 0 else { return }
         // BlurUIKit's ease-out spreads the visible sharpening across the fade, where a linear
         // radius would look like it holds and then snaps sharp at the end.
-        animation.timingFunction = .blurEaseOut
-        layer.add(animation, forKey: Self.entranceBlurAnimationKey)
+        setBlurRadiusAnimated(radius: 0, duration: duration, delay: delay, timing: .easeOut)
     }
 
-    /// Removes the blur and its animation. A filter at zero radius would still cost an
-    /// offscreen pass, so the filter itself is dropped, leaving any other filters in place.
+    /// Removes the blur and its animation at once, as when the entrance is interrupted.
     func removeEntranceBlur() {
-        layer.removeAnimation(forKey: Self.entranceBlurAnimationKey)
-
-        guard let filters = layer.filters, !filters.isEmpty else { return }
-        let remaining = filters.filter { filter in
-            guard let object = filter as? NSObject, object.responds(to: Selector(("name"))) else { return true }
-            return object.value(forKey: "name") as? String != Self.entranceBlurFilterName
-        }
-        layer.filters = remaining.isEmpty ? nil : remaining
+        blurRadius = 0
     }
 }
