@@ -1191,13 +1191,16 @@ public final class WelcomeViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    /// Keeps button titles, visibility, and enabled state in sync with the settled flow state.
+    /// Refreshes the controls from the flow state and the visible scroll position.
     private func updateControls() {
         updateNavigationButtonVisibility()
         // The title follows a transition's destination, so it changes when a swipe is released or a
         // button is tapped, rather than when the page lands.
         primaryButton.configuration?.title = primaryTitle
-        pageControl.currentPage = state.index
+
+        // Rapid swipes can interrupt deceleration before any page settles. Keep the indicator
+        // on the visible page when a drag starts or ends, just as it is while scrolling.
+        pageControl.currentPage = nearestPageIndex()
 
         // Every page is in the scroll view, so keep VoiceOver on the current one rather than
         // letting it wander onto pages off screen.

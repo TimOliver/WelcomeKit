@@ -732,6 +732,68 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(progress.currentPage, 0)
     }
 
+    @MainActor
+    func testPageIndicatorDoesNotJumpBackDuringInterruptedSwipes() throws {
+        for direction in [UISemanticContentAttribute.forceLeftToRight, .forceRightToLeft] {
+            let controller = WelcomeViewController(pages: [
+                informationPage("first"), informationPage("second"),
+                informationPage("third"), informationPage("fourth")
+            ], entrance: nil)
+            controller.view.semanticContentAttribute = direction
+            let host = ViewHost(controller)
+            defer { host.close() }
+            layout(controller)
+            appear(controller)
+            let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+            let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+            let isRightToLeft = direction == .forceRightToLeft
+            XCTAssertEqual(controller.view.effectiveUserInterfaceLayoutDirection,
+                           isRightToLeft ? .rightToLeft : .leftToRight)
+
+            func offset(for position: CGFloat) -> CGPoint {
+                CGPoint(x: pages.bounds.width * (isRightToLeft ? 3 - position : position), y: 0)
+            }
+
+            // Each new drag catches the previous swipe before deceleration finishes. The live
+            // page reaches the fourth page while the flow's settled page is still the first.
+            // Then reverse direction and release a short drag back toward the third page.
+            let swipes: [(position: CGFloat, destination: CGFloat)] = [
+                (0.65, 1), (1.65, 2), (2.65, 3), (2.35, 2), (2.2, 2)
+            ]
+            var visibleIndex = 0
+            for swipe in swipes {
+                controller.scrollViewWillBeginDragging(pages)
+                XCTAssertEqual(progress.currentPage, visibleIndex,
+                               "Catching a moving page must not flash the last settled page's dot.")
+
+                pages.contentOffset = offset(for: swipe.position)
+                visibleIndex = Int(swipe.position.rounded())
+                XCTAssertEqual(progress.currentPage, visibleIndex)
+
+                var target = offset(for: swipe.destination)
+                controller.scrollViewWillEndDragging(pages, withVelocity: .zero,
+                                                     targetContentOffset: &target)
+                XCTAssertEqual(progress.currentPage, visibleIndex,
+                               "Releasing a swipe must keep the dot on the visible page.")
+                controller.scrollViewDidEndDragging(pages, willDecelerate: true)
+                XCTAssertEqual(progress.currentPage, visibleIndex)
+                XCTAssertEqual(controller.currentPageID, "first")
+            }
+
+            // Once a swipe is allowed to finish, the settled state catches up without changing
+            // the already-correct dot. A subsequent drag must begin from that same page.
+            pages.contentOffset = offset(for: 2)
+            controller.scrollViewDidEndDecelerating(pages)
+            XCTAssertEqual(controller.currentPageID, "third")
+            XCTAssertEqual(progress.currentPage, 2)
+            controller.scrollViewWillBeginDragging(pages)
+            XCTAssertEqual(progress.currentPage, 2)
+            controller.scrollViewDidEndDragging(pages, willDecelerate: false)
+            XCTAssertEqual(controller.currentPageID, "third")
+            XCTAssertEqual(progress.currentPage, 2)
+        }
+    }
+
     // MARK: - Multiline Titles & Entrance Animation
 
     @MainActor
