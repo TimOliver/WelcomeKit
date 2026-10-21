@@ -1,0 +1,144 @@
+import XCTest
+import UIKit
+@testable import WelcomeKit
+
+/// Exercises physical screen shapes directly, without requiring a particular simulator orientation.
+@MainActor
+final class WelcomeControlsLayoutTests: XCTestCase {
+
+    func testCompactRowsClearBothCameraCornersWithoutReservingASideMargin() {
+        let bounds = CGRect(x: 0, y: 0, width: 678, height: 466)
+        let topCamera = CGRect(x: 29.333, y: 29.333, width: 37, height: 37)
+        let topCorner = CGRect(x: 0, y: 0, width: 84, height: 82)
+        for atTop in [true, false] {
+            let camera = atTop ? topCamera : rotated(topCamera, in: bounds)
+            let corner = atTop ? topCorner : rotated(topCorner, in: bounds)
+            let insets = UIEdgeInsets(top: 0, left: atTop ? 84 : 0,
+                                      bottom: 34, right: atTop ? 0 : 84)
+            let strip = CGRect(x: atTop ? 0 : 594, y: 0, width: 84, height: 432)
+            let layout = measure(bounds: bounds, safeAreaInsets: insets, compact: true,
+                                 strip: strip, occlusions: [camera, corner])
+            XCTAssertEqual(layout.isAtTop, atTop)
+            XCTAssertEqual(layout.background.height, 82, accuracy: 0.001)
+            XCTAssertEqual(layout.contentInsets.left, 0)
+            XCTAssertEqual(layout.contentInsets.right, 0)
+            XCTAssertEqual(layout.navigationReserve, 0)
+            XCTAssertFalse(layout.hasVerticalGutter)
+            let usable = bounds.inset(by: layout.contentInsets)
+            XCTAssertFalse(usable.intersects(camera))
+            XCTAssertFalse(usable.intersects(corner))
+            XCTAssertFalse(usable.intersects(layout.background))
+            for frame in controlFrames(layout) {
+                XCTAssertTrue(bounds.contains(frame))
+                XCTAssertFalse(frame.intersects(camera))
+                XCTAssertEqual(frame.midY, camera.midY, accuracy: 0.001)
+            }
+            if atTop {
+                XCTAssertEqual(layout.background.minY, bounds.minY)
+                XCTAssertEqual(layout.controls.back.minX - camera.maxX, 16, accuracy: 0.001)
+                XCTAssertEqual(bounds.maxX - layout.controls.primary.maxX, 32, accuracy: 0.001)
+            } else {
+                XCTAssertEqual(layout.background.maxY, bounds.maxY)
+                XCTAssertEqual(layout.controls.back.minX - bounds.minX, 32, accuracy: 0.001)
+                XCTAssertEqual(camera.minX - layout.controls.primary.maxX, 16, accuracy: 0.001)
+            }
+        }
+    }
+
+    func testCompactRightToLeftLayoutKeepsTheCameraGapOnItsPhysicalSide() {
+        let bounds = CGRect(x: 0, y: 0, width: 678, height: 466)
+        let camera = CGRect(x: 29.333, y: 29.333, width: 37, height: 37)
+        let corner = CGRect(x: 0, y: 0, width: 84, height: 82)
+        let insets = UIEdgeInsets(top: 0, left: 84, bottom: 34, right: 0)
+        let strip = CGRect(x: 0, y: 0, width: 84, height: 432)
+        let leftToRight = measure(bounds: bounds, safeAreaInsets: insets, compact: true,
+                                  strip: strip, occlusions: [camera, corner])
+        let rightToLeft = measure(bounds: bounds, safeAreaInsets: insets, compact: true,
+                                  rightToLeft: true, strip: strip, occlusions: [camera, corner])
+        XCTAssertLessThan(leftToRight.controls.back.maxX, leftToRight.controls.skip.minX)
+        XCTAssertGreaterThan(rightToLeft.controls.back.minX, rightToLeft.controls.skip.maxX)
+        XCTAssertEqual(rightToLeft.controls.primary.minX - camera.maxX, 16, accuracy: 0.001)
+        XCTAssertEqual(bounds.maxX - rightToLeft.controls.back.maxX, 32, accuracy: 0.001)
+        XCTAssertEqual(rightToLeft.controls.primary.width, leftToRight.controls.primary.width)
+        XCTAssertEqual(rightToLeft.background, leftToRight.background)
+        XCTAssertEqual(rightToLeft.contentInsets, leftToRight.contentInsets)
+        for frame in controlFrames(rightToLeft) {
+            XCTAssertTrue(bounds.contains(frame))
+            XCTAssertFalse(frame.intersects(camera))
+        }
+    }
+
+    func testPortraitGutterAlignsBackWithPrimaryAndClearsSystemContent() {
+        let bounds = CGRect(x: 0, y: 0, width: 466, height: 678)
+        let camera = CGRect(x: 400, y: 28, width: 38, height: 38)
+        let status = CGRect(x: 382, y: 100, width: 84, height: 100)
+        let layout = measure(bounds: bounds,
+                             safeAreaInsets: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 84),
+                             compact: false, strip: CGRect(x: 382, y: 0, width: 84, height: 644),
+                             occlusions: [camera, status])
+        XCTAssertTrue(layout.hasVerticalGutter)
+        XCTAssertEqual(layout.controls.back.midX, camera.midX)
+        XCTAssertEqual(layout.controls.skip.midX, camera.midX)
+        XCTAssertEqual(layout.controls.skip.minY, status.maxY + 8)
+        XCTAssertEqual(layout.controls.back.midY, layout.controls.primary.midY)
+        XCTAssertEqual(bounds.maxY - layout.controls.primary.maxY, 24)
+        XCTAssertEqual(layout.navigationReserve, 8)
+        XCTAssertEqual(layout.contentInsets.top, 8)
+        XCTAssertEqual(bounds.maxX - layout.contentInsets.right, layout.controls.back.minX)
+        for frame in [layout.controls.back, layout.controls.skip] {
+            XCTAssertFalse(frame.intersects(camera))
+            XCTAssertFalse(frame.intersects(status))
+        }
+    }
+
+    func testStandardMarginsPreserveHomeIndicatorAndSquareScreenSpacing() {
+        let bounds = CGRect(x: 0, y: 0, width: 390, height: 844)
+        for bottomInset: CGFloat in [0, 34] {
+            let insets = UIEdgeInsets(top: 44, left: 0, bottom: bottomInset, right: 0)
+            let layout = measure(bounds: bounds, safeAreaInsets: insets, compact: false)
+            let rtl = measure(bounds: bounds, safeAreaInsets: insets, compact: false, rightToLeft: true)
+            XCTAssertEqual(bounds.maxY - layout.controls.primary.maxY, bottomInset == 0 ? 16 : bottomInset + 24)
+            XCTAssertEqual(layout.controls.primary.minX, 24)
+            XCTAssertEqual(bounds.maxX - layout.controls.primary.maxX, 24)
+            XCTAssertEqual(layout.controls.back.minX, 16)
+            XCTAssertEqual(bounds.maxX - rtl.controls.back.maxX, 16)
+            XCTAssertEqual(layout.controls.skip.minX, bounds.maxX - rtl.controls.skip.maxX)
+            XCTAssertEqual(layout.contentInsets, rtl.contentInsets)
+            XCTAssertEqual(layout.controls.primary, rtl.controls.primary)
+            XCTAssertNil(layout.controls.progressWithoutBack)
+            XCTAssertFalse(layout.hasVerticalGutter)
+        }
+
+        let sheet = measure(bounds: bounds, safeAreaInsets: .zero, compact: false, sheet: true)
+        XCTAssertEqual(sheet.controls.back.minX, 24)
+        XCTAssertEqual(sheet.controls.back.minY, 24)
+        XCTAssertEqual(bounds.maxY - sheet.controls.primary.maxY, 24)
+    }
+
+    // MARK: - Fixtures
+
+    private func measure(bounds: CGRect, safeAreaInsets: UIEdgeInsets, compact: Bool, sheet: Bool = false,
+                         rightToLeft: Bool = false, strip: CGRect? = nil,
+                         occlusions: [CGRect] = []) -> WelcomeControlsLayout.Result {
+        let environment = WelcomeControlsLayout.Environment(
+            bounds: bounds, safeAreaInsets: safeAreaInsets, isCompact: compact, isSheet: sheet,
+            isRightToLeft: rightToLeft, verticalBarStrip: strip, occlusions: occlusions
+        )
+        let measurements = WelcomeControlsLayout.Measurements(
+            back: CGSize(width: 44, height: 44), skip: CGSize(width: compact ? 68 : 44, height: 44),
+            progressSize: { _ in CGSize(width: 96, height: 26) },
+            primaryHeight: { _ in compact ? 44 : 56 }, progressDotInset: 16
+        )
+        return WelcomeControlsLayout(environment: environment, maximumContentWidth: 600,
+                                     measurements: measurements).makeLayout()
+    }
+
+    private func controlFrames(_ layout: WelcomeControlsLayout.Result) -> [CGRect] {
+        [layout.controls.back, layout.controls.skip, layout.controls.primary, layout.controls.progress]
+    }
+
+    private func rotated(_ frame: CGRect, in bounds: CGRect) -> CGRect {
+        CGRect(x: bounds.maxX - frame.maxX, y: bounds.maxY - frame.maxY,
+               width: frame.width, height: frame.height)
+    }
+}

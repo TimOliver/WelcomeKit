@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		249B9202D65C4C1AA0923F21 /* WelcomeControlsLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F6A71454E3C40C8811C1A09 /* WelcomeControlsLayoutTests.swift */; };
 		3CA716BA341C13A7E50708F7 /* DemoHomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2934BA2B9869B04DFE62EA1D /* DemoHomeViewController.swift */; };
 		42C01721F7F974CB4EF1980C /* WelcomeKit in Frameworks */ = {isa = PBXBuildFile; productRef = 88355199BB17307053229D48 /* WelcomeKit */; };
 		66DFB1A1F62C7AC7EAACF754 /* WelcomeMediaViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B070BC7787D9013CD21053D /* WelcomeMediaViews.swift */; };
@@ -45,6 +46,7 @@
 		450A5CBB813085D2E5B01469 /* WelcomeKitExampleUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeKitExampleUITests.swift; sourceTree = "<group>"; };
 		537240A0DA6B976D6B7534D1 /* WelcomeKitExampleUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WelcomeKitExampleUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5B070BC7787D9013CD21053D /* WelcomeMediaViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeMediaViews.swift; sourceTree = "<group>"; };
+		5F6A71454E3C40C8811C1A09 /* WelcomeControlsLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeControlsLayoutTests.swift; sourceTree = "<group>"; };
 		5F8FD2D2FDBBD8B7058ABD9B /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		B6B86F659D86471F81660302 /* WelcomeKitExampleTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WelcomeKitExampleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D06449C733F63360DAA4499A /* ExampleWelcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExampleWelcome.swift; sourceTree = "<group>"; };
@@ -113,6 +115,7 @@
 		D67994869F4C118153ED47DD /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				5F6A71454E3C40C8811C1A09 /* WelcomeControlsLayoutTests.swift */,
 				4006624AD6405BE7CB2186A5 /* WelcomeViewControllerTests.swift */,
 			);
 			path = Tests;
@@ -259,6 +262,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				D9A828B7690BEFC6462E4E69 /* WelcomeViewControllerTests.swift in Sources */,
+				249B9202D65C4C1AA0923F21 /* WelcomeControlsLayoutTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

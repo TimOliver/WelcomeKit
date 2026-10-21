@@ -27,17 +27,39 @@ import UIKit
 /// devices, and is attached to the bottom edge on others, such as an unfolded iPhone Duo, so the
 /// flow centers itself instead wherever the width is regular.
 @MainActor
-internal final class WelcomeSheetTransitioningDelegate: NSObject, UIViewControllerTransitioningDelegate {
-
-    /// Decides when the sheet gives way to a full-screen presentation, such as in compact width.
-    weak var adaptationDelegate: UIAdaptivePresentationControllerDelegate?
+internal final class WelcomeSheetTransitioningDelegate: NSObject, UIViewControllerTransitioningDelegate,
+                                                       UIAdaptivePresentationControllerDelegate {
 
     func presentationController(forPresented presented: UIViewController, presenting: UIViewController?,
                                 source: UIViewController) -> UIPresentationController? {
         let controller = WelcomeSheetPresentationController(presentedViewController: presented,
                                                             presenting: presenting)
-        controller.delegate = adaptationDelegate
+        controller.delegate = self
         return controller
+    }
+
+    /// The custom presentation covers compact windows itself, preserving its backdrop. Only an
+    /// explicit system full-screen style adapts away from it.
+    func adaptivePresentationStyle(for controller: UIPresentationController,
+                                   traitCollection: UITraitCollection) -> UIModalPresentationStyle {
+        let style = controller.presentedViewController.modalPresentationStyle
+        switch style {
+        case .fullScreen, .overFullScreen:
+            return style
+        default:
+            return .none
+        }
+    }
+
+    /// Whether the custom presentation floats in the given environment. The host's actual style
+    /// is read directly, so setting a system style needs no separate mirrored state.
+    static func presentsAsSheet(style: UIModalPresentationStyle, traits: UITraitCollection) -> Bool {
+        switch style {
+        case .fullScreen, .overFullScreen:
+            return false
+        default:
+            return traits.horizontalSizeClass != .compact
+        }
     }
 
     /// The flow zooms and fades into place as it's presented, whether as a sheet or full screen.
@@ -206,12 +228,6 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 @MainActor
 internal final class WelcomeSheetPresentationController: UIPresentationController {
 
-    /// The closest the sheet comes to the edges of the safe area.
-    static let screenMargin: CGFloat = 16
-
-    /// The size used until the presented controller reports one of its own.
-    private static let fallbackSize = CGSize(width: 540, height: 620)
-
     /// Dims the app behind the sheet. Taps on it do nothing, since the flow can't be dismissed
     /// without an outcome.
     private let dimmingView: UIView = {
@@ -254,21 +270,9 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         if containerView.traitCollection.horizontalSizeClass == .compact {
             return bounds
         }
-        let available = bounds.inset(by: containerView.safeAreaInsets)
-            .insetBy(dx: Self.screenMargin, dy: Self.screenMargin)
-        var size = presentedViewController.preferredContentSize
-        if size.width <= 0 || size.height <= 0 {
-            size = Self.fallbackSize
-        }
-        size.width = min(size.width, available.width)
-        size.height = min(size.height, available.height)
-
-        func centered(_ length: CGFloat, on center: CGFloat, within minimum: CGFloat, _ maximum: CGFloat) -> CGFloat {
-            min(max(center - length / 2, minimum), maximum - length).rounded()
-        }
-        return CGRect(x: centered(size.width, on: bounds.midX, within: available.minX, available.maxX),
-                      y: centered(size.height, on: bounds.midY, within: available.minY, available.maxY),
-                      width: size.width, height: size.height)
+        let space = WelcomeSheetLayout.Space(bounds: bounds,
+                                            safeBounds: bounds.inset(by: containerView.safeAreaInsets))
+        return space.frame(for: presentedViewController.preferredContentSize)
     }
 
     /// Blurs and dims the app alongside the sheet's arrival.

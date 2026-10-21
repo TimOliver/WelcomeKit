@@ -147,6 +147,17 @@ After onboarding, a native navigation controller shows a large **WelcomeKit** ti
 
 The Xcode project is checked in. If you change its definition, regenerate it with `xcodegen generate --spec Example/project.yml`.
 
+## Internal structure
+
+The public API lives directly under `Sources`. `WelcomeViewController` coordinates the persistent page views, user actions, and media lifecycle. Its internal helpers keep the layout rules and transition state separate:
+
+- `Internal/Layout/WelcomeControlsLayout` calculates control frames and usable page space from safe areas, traits, and occlusions. It also supplies the control spacing used when measuring a sheet.
+- `Internal/Layout/WelcomeSheetLayout` owns floating-sheet proportions, available window space, and centering.
+- `Internal/WelcomePageTransition` represents idle, swiping, and button-driven navigation as mutually exclusive states.
+- `Internal/Views` contains page composition, option rows, text, and the control background. `Internal/WelcomeSheetPresentation` handles modal adaptation and animations.
+
+The layout helpers accept geometry directly, so tests can cover camera corners, vertical gutters, right-to-left controls, and older screen shapes without requiring a specific simulator orientation. Layout remains frame-based throughout.
+
 ## Validation
 
 Run the package's tests against an installed iOS simulator, for example:
@@ -167,7 +178,9 @@ pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization --use
 
 Use an available simulator name on your machine. The package scheme runs flow-state and localization tests. The CocoaPods `Localization` test spec uses the same localization tests to check its built resource bundle. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Example/Tests` rather than the package's hostless test target.
 
-Validated with Xcode 26.3 and iOS 26.2 simulators: 20 flow-state tests, 7 localization tests, 40 hosted UIKit tests, and 4 end-to-end UI tests pass, and `pod lib lint` passes with the `Localization` test spec. UIKit coverage includes safe-area resizing, long button titles at accessibility text sizes, right-to-left navigation and options, inherited and explicit tints, dynamic-color updates, media lifecycle and sizing, content views that persist for the life of the flow, and the per-element entrance blur. Earlier validation also covered the CocoaPods static-library integration and a visual review of the four example screens at the largest accessibility text size in landscape.
+Validated with Xcode 27.1: 20 flow-state tests and 7 localization tests pass through SPM. The 75 hosted UIKit and geometry tests pass on iPhone Air (iOS 27.2), unfolded iPhone Duo (iOS 27.1), and iPhone SE (3rd generation, iOS 18.6), with display-specific tests skipped where their requirements are absent. All 4 end-to-end UI tests pass on the SE, including large text, rotation, and starting over. CocoaPods validation passes with the `Localization` test spec for both frameworks and static libraries.
+
+UIKit coverage includes safe-area resizing, both camera corners, vertical gutters, long button titles at accessibility text sizes, right-to-left navigation and options, inherited and explicit tints, dynamic-color updates, media lifecycle and sizing, interrupted swipes, and presentation and dismissal animations. Geometry tests exercise unusual screen shapes independently of the current device orientation.
 
 Separate consumer apps on iOS 27.1 also verified French and Japanese defaults and partial overrides through SPM, CocoaPods dynamic frameworks, and CocoaPods static libraries. An unsupported Dutch preference fell back to English.
 

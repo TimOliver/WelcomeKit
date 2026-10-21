@@ -55,8 +55,8 @@ internal final class WelcomePageContentView: UIView {
     /// The optional secondary description below the body.
     private let captionLabel = UILabel()
 
-    /// Option controls indexed by identifier so the controller can restore their selections.
-    private var optionRows: [WelcomeOption.ID: WelcomeOptionRow] = [:]
+    /// Persistent option controls in the page's display order.
+    private var optionRows: [WelcomeOptionRow] = []
 
     /// The custom media view created for this page, if one was supplied.
     private var mediaView: (any WelcomeMediaView)?
@@ -137,7 +137,6 @@ internal final class WelcomePageContentView: UIView {
 
 
     /// Whether the controller has activated this page's media lifecycle.
-    /// The controller reads this to reactivate a page whose cell was reloaded.
     private(set) var isActive = false
 
     /// The entrance this page will play when it activates, if it has been prepared for one.
@@ -202,8 +201,8 @@ internal final class WelcomePageContentView: UIView {
         }
     }
 
-    /// The edges of the page covered by the controller's navigation bar, footer, and safe area.
-    /// The page fills its whole cell, but positions and scrolls its content clear of these regions.
+    /// The edges of the page covered by the controller's navigation controls, footer, and safe area.
+    /// The page fills the viewport, but positions and scrolls its content clear of these regions.
     var contentInsets: UIEdgeInsets = .zero {
         didSet {
             guard contentInsets != oldValue else { return }
@@ -256,7 +255,7 @@ internal final class WelcomePageContentView: UIView {
                 onSelectionChanged(option.id, isSelected)
             }
             row.accessibilityIdentifier = "welcome.option.\(page.id.rawValue).\(option.id.rawValue)"
-            optionRows[option.id] = row
+            optionRows.append(row)
             composition.addSubview(row)
         }
 
@@ -467,12 +466,7 @@ internal final class WelcomePageContentView: UIView {
             usedWidth = max(usedWidth, min(width, ceil(size.width)))
         }
 
-        // Read the configuration's order rather than the dictionary's iteration order.
-        for (index, option) in page.options.enumerated() {
-            guard let row = optionRows[option.id] else {
-                continue
-            }
-
+        for (index, row) in optionRows.enumerated() {
             height += index == 0 ? 24 : 12
             let size = row.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
             if let origin {
@@ -550,7 +544,7 @@ internal final class WelcomePageContentView: UIView {
             mediaView.layoutIfNeeded()
             elements.append(mediaView)
         }
-        elements += page.options.compactMap { optionRows[$0.id] }
+        elements += optionRows
         return elements.contains { element in
             let occupiedBounds: CGRect
             if let mediaView, element === mediaView {
@@ -858,7 +852,7 @@ internal final class WelcomePageContentView: UIView {
         }
         views += titleView.lineLabels
         views += [bodyLabel, captionLabel].filter { !$0.isHidden }
-        views += page.options.compactMap { optionRows[$0.id] }
+        views += optionRows
         return views
     }
 }

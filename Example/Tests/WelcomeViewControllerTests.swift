@@ -443,7 +443,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertFalse(isShown(try navigationButton("welcome.back", in: controller)))
         XCTAssertTrue(isShown(try navigationButton("welcome.skip", in: controller)))
 
-        // Resizing may rebuild the page's cell, but the destination ends up active exactly once.
+        // Resizing settles the requested page and activates its media exactly once.
         XCTAssertTrue(try XCTUnwrap(firstPageMedia).isActive)
         XCTAssertEqual(firstPageActivations - firstPageDeactivations, 1)
     }
@@ -734,6 +734,7 @@ final class WelcomeViewControllerTests: XCTestCase {
 
     @MainActor
     func testPageIndicatorDoesNotJumpBackDuringInterruptedSwipes() throws {
+        let strings = WelcomeStrings()
         for direction in [UISemanticContentAttribute.forceLeftToRight, .forceRightToLeft] {
             let controller = WelcomeViewController(pages: [
                 informationPage("first"), informationPage("second"),
@@ -746,6 +747,7 @@ final class WelcomeViewControllerTests: XCTestCase {
             appear(controller)
             let pages: UIScrollView = try find("welcome.pages", in: controller.view)
             let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+            let primary: UIButton = try find("welcome.primary", in: controller.view)
             let isRightToLeft = direction == .forceRightToLeft
             XCTAssertEqual(controller.view.effectiveUserInterfaceLayoutDirection,
                            isRightToLeft ? .rightToLeft : .leftToRight)
@@ -765,6 +767,8 @@ final class WelcomeViewControllerTests: XCTestCase {
                 controller.scrollViewWillBeginDragging(pages)
                 XCTAssertEqual(progress.currentPage, visibleIndex,
                                "Catching a moving page must not flash the last settled page's dot.")
+                XCTAssertEqual(primary.configuration?.title, strings.continue,
+                               "A new drag must discard the previous swipe's destination title.")
 
                 pages.contentOffset = offset(for: swipe.position)
                 visibleIndex = Int(swipe.position.rounded())
@@ -775,6 +779,8 @@ final class WelcomeViewControllerTests: XCTestCase {
                                                      targetContentOffset: &target)
                 XCTAssertEqual(progress.currentPage, visibleIndex,
                                "Releasing a swipe must keep the dot on the visible page.")
+                XCTAssertEqual(primary.configuration?.title,
+                               swipe.destination == 3 ? strings.getStarted : strings.continue)
                 controller.scrollViewDidEndDragging(pages, willDecelerate: true)
                 XCTAssertEqual(progress.currentPage, visibleIndex)
                 XCTAssertEqual(controller.currentPageID, "first")
@@ -843,8 +849,6 @@ final class WelcomeViewControllerTests: XCTestCase {
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let skip = try navigationButton("welcome.skip", in: controller)
-        let blurs = { self.descendants(page).filter { $0 is UIVisualEffectView } }
-
         // Before the page settles, its elements are hidden beneath the blur, and the footer is
         // hidden along with Skip.
         XCTAssertEqual(line.alpha, 0)
@@ -1366,8 +1370,7 @@ final class WelcomeViewControllerTests: XCTestCase {
             optionsPage("choices", choices: [WelcomeOption(id: "samples", title: "Sample content")]),
             informationPage("third")
         ], entrance: nil)
-        // Page content views outlive their cells, so trait changes reach later pages through the
-        // window hierarchy, as in the app, rather than through views created inside the override.
+        // Every page stays in the hierarchy, so trait changes must reach later pages as well.
         let host = ViewHost(controller, attachesToWindow: true)
         defer { host.close() }
 
@@ -1538,13 +1541,14 @@ final class WelcomeViewControllerTests: XCTestCase {
     @MainActor
     func testBackAndSkipMoveInsideTheCornersOnlyWhenPresentedAsASheet() async throws {
         guard #available(iOS 17.0, *) else {
-            throw XCTSkip("Overriding the presenting controller's size class needs iOS 17.")
+            throw XCTSkip("Overriding the window's size class needs iOS 17.")
         }
         let controller = WelcomeViewController(
             pages: [informationPage("first"), informationPage("second")], entrance: nil
         )
         let host = try ModalHost()
         defer { host.close() }
+        host.window.traitOverrides.horizontalSizeClass = .compact
         await host.present(controller, forcingFullScreen: false)
         layout(controller)
         let back = try navigationButton("welcome.back", in: controller)
@@ -1561,8 +1565,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.presentationBackgroundView.frame, controller.view.bounds)
 
         // Presented from a regular width it's a sheet, so they move in to sit inside its corners.
-        host.presenter.traitOverrides.horizontalSizeClass = .regular
-        host.presenter.updateTraitsIfNeeded()
+        host.window.traitOverrides.horizontalSizeClass = .regular
+        host.window.updateTraitsIfNeeded()
         layout(controller)
         XCTAssertEqual(min(back.frame.minY, skip.frame.minY), controller.view.safeAreaInsets.top + 24, accuracy: 0.5)
         XCTAssertEqual(back.frame.minX, 24, accuracy: 0.5)
@@ -1571,8 +1575,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.presentationBackgroundView.layer.cornerRadius, controller.view.layer.cornerRadius)
 
         // Returning to compact width removes the inset corners and fills the entire screen again.
-        host.presenter.traitOverrides.horizontalSizeClass = .compact
-        host.presenter.updateTraitsIfNeeded()
+        host.window.traitOverrides.horizontalSizeClass = .compact
+        host.window.updateTraitsIfNeeded()
         layout(controller)
         XCTAssertEqual(controller.presentationBackgroundView.layer.cornerRadius, 0)
         XCTAssertEqual(controller.view.layer.cornerRadius, 0)
@@ -1729,6 +1733,10 @@ final class WelcomeViewControllerTests: XCTestCase {
         let originalGroupOpacity = contentLayer.allowsGroupOpacity
         let host = try ModalHost()
         defer { host.close() }
+        // Exercise the compact presentation even on an unfolded Duo or iPad.
+        if #available(iOS 17.0, *) {
+            host.window.traitOverrides.horizontalSizeClass = .compact
+        }
         let presentation = Task { await host.present(controller, forcingFullScreen: false, animated: true) }
         try await waitForModalAnimation(controller)
         let container = try XCTUnwrap(controller.view.superview)
@@ -1922,7 +1930,9 @@ final class WelcomeViewControllerTests: XCTestCase {
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let frame = primary.convert(primary.bounds, to: controller.view)
         let bottomInset = controller.view.safeAreaInsets.bottom
-        XCTAssertGreaterThan(bottomInset, 0, "The phone's home indicator insets the bottom.")
+        guard bottomInset > 0 else {
+            throw XCTSkip("This display has no home-indicator inset.")
+        }
         XCTAssertEqual(frame.maxY, controller.view.bounds.maxY - bottomInset - 24, accuracy: 0.5)
     }
 
@@ -2768,7 +2778,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     /// Checks that the current page fills the controller while its heading sits clear of the
-    /// navigation bar, the footer, and the horizontal safe area.
+    /// navigation controls, the footer, and the horizontal safe area.
     @MainActor
     private func assertPageContentClearsControls(_ pageID: WelcomePage.ID, in controller: WelcomeViewController,
                                                  file: StaticString = #filePath, line: UInt = #line) throws {
@@ -2818,7 +2828,6 @@ final class WelcomeViewControllerTests: XCTestCase {
         [root] + root.subviews.flatMap { descendants($0) }
     }
 
-    /// Finds native actions through the navigation bar's public item model.
     /// Finds Back or Skip, which fade with the pages' scroll position.
     @MainActor
     private func navigationButton(_ identifier: String, in controller: WelcomeViewController,
@@ -2922,7 +2931,7 @@ private final class LifecycleMediaView: UIView, WelcomeMediaView {
         self.width?(width) ?? width
     }
 
-    func preferredSize(fitting fitting: CGSize) -> CGSize {
+    func preferredSize(fitting: CGSize) -> CGSize {
         size?(fitting) ?? CGSize(width: fitting.width, height: preferredHeight(forWidth: fitting.width))
     }
 
@@ -2971,7 +2980,7 @@ private final class FittingMediaView: UIView, WelcomeMediaView {
 
 // MARK: - Visible Modal Test Host
 
-/// A real, visible UIKit presentation keeps collection-view animations asynchronous
+/// A real, visible UIKit presentation keeps page animations asynchronous
 /// and provides complete appearance transitions without timers or run-loop sleeps.
 @MainActor
 private final class ModalHost {
