@@ -117,24 +117,19 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             restoredPresenter = destinationView
         }
 
-        // The full-screen background never scales. Its color fades independently of the
+        // The full-screen background never scales. It fades independently of the
         // transparent content, so there is no oversized fill or group-opacity wrapper.
+        let welcomeController = controller as? WelcomeViewController
         let content = frame == container.bounds
-            ? (controller as? WelcomeViewController)?.presentationContentView : nil
+            ? welcomeController?.presentationContentView : nil
+        let background = content != nil ? welcomeController?.presentationBackgroundView : nil
         let animatedView = content ?? view
-        let backgroundColor = view.backgroundColor
-        let transparentBackgroundColor = backgroundColor?.withAlphaComponent(0)
+        let originalBackgroundAlpha = background?.alpha ?? 1
         let originalAlpha = animatedView.alpha
         let originalTransform = animatedView.transform
-        let wasOpaque = view.isOpaque
-        if content != nil {
-            view.isOpaque = false
-        }
         let setVisible = { (visible: Bool) in
             animatedView.alpha = visible ? originalAlpha : 0
-            if content != nil {
-                view.backgroundColor = visible ? backgroundColor : transparentBackgroundColor
-            }
+            background?.alpha = visible ? originalBackgroundAlpha : 0
         }
 
         if isPresenting {
@@ -156,7 +151,6 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             }
             animatedView.transform = originalTransform
             setVisible(true)
-            view.isOpaque = wasOpaque
             context.completeTransition(completed)
         }
 

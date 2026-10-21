@@ -332,7 +332,17 @@ public final class WelcomeViewController: UIViewController {
 
     // MARK: - Presentation
 
-    /// Holds the pages and controls separately from the controller's background. Full-screen
+    /// The shared background behind every page and control. It stays at screen size during a
+    /// full-screen transition, and follows the rounded surface when the flow floats as a sheet.
+    internal let presentationBackgroundView: UIView = {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        view.layer.cornerCurve = .continuous
+        return view
+    }()
+
+    /// Holds the pages and controls separately from the shared background. Full-screen
     /// transitions scale this content while the background continues to cover the screen.
     /// Opacity applies to its contents individually, without flattening the whole screen first.
     internal let presentationContentView: UIView = {
@@ -370,10 +380,13 @@ public final class WelcomeViewController: UIViewController {
         super.viewDidLoad()
 
         // Apply the host's appearance before configuring child views.
-        view.backgroundColor = appearance.backgroundColor
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        presentationBackgroundView.backgroundColor = appearance.backgroundColor
         if let tintColor = appearance.tintColor {
             view.tintColor = tintColor
         }
+        view.addSubview(presentationBackgroundView)
         view.addSubview(presentationContentView)
 
         // Configure and scale all of the views
@@ -421,6 +434,7 @@ public final class WelcomeViewController: UIViewController {
 
         // Bounds and center remain well-defined while the presentation scales the content.
         // All page and control frames still use the root view's coordinates and safe area.
+        presentationBackgroundView.frame = view.bounds
         presentationContentView.bounds = view.bounds
         presentationContentView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
 
@@ -496,10 +510,11 @@ public final class WelcomeViewController: UIViewController {
     /// button sits concentric with the corner beside it.
     private static let sheetCornerInset: CGFloat = 24
 
-    /// Rounds the flow's corners while it's a sheet, concentric with the buttons inset in them:
-    /// the inset plus the buttons' own corner radius, half their height.
+    /// Rounds the shared background and clips its content while floating as a sheet, concentric
+    /// with the inset buttons. Full-screen presentations fill the display without inset corners.
     private func updateSheetCorners() {
         let radius = isPresentedAsSheet ? Self.sheetCornerInset + navigationButtonSize(backButton).height / 2 : 0
+        presentationBackgroundView.layer.cornerRadius = radius
         guard view.layer.cornerRadius != radius else { return }
         view.layer.cornerRadius = radius
         view.layer.cornerCurve = .continuous

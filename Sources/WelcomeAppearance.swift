@@ -35,7 +35,7 @@ public struct WelcomeAppearance {
     /// Back and Skip also use this tint on iOS 18 and earlier, and use the system label color on iOS 26 and later.
     public var tintColor: UIColor? = nil
 
-    /// The background color of the controller and its pages. Defaults to the system background color.
+    /// The shared background color behind every page and control. Defaults to the system background color.
     public var backgroundColor: UIColor = .systemBackground
 
     /// The background color of elevated elements (such as options). Defaults to the secondary system background color.

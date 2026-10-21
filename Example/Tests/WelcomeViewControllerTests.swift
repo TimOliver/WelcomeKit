@@ -1456,6 +1456,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(min(back.frame.minY, skip.frame.minY), safeTop, accuracy: 0.5)
         XCTAssertEqual(back.frame.minX, 16, accuracy: 0.5)
         XCTAssertEqual(skip.frame.maxX, width - 16, accuracy: 0.5)
+        XCTAssertEqual(controller.presentationBackgroundView.layer.cornerRadius, 0)
+        XCTAssertEqual(controller.presentationBackgroundView.frame, controller.view.bounds)
 
         // Presented from a regular width it's a sheet, so they move in to sit inside its corners.
         host.presenter.traitOverrides.horizontalSizeClass = .regular
@@ -1464,6 +1466,18 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(min(back.frame.minY, skip.frame.minY), safeTop + 24, accuracy: 0.5)
         XCTAssertEqual(back.frame.minX, 24, accuracy: 0.5)
         XCTAssertEqual(skip.frame.maxX, width - 24, accuracy: 0.5)
+        XCTAssertGreaterThan(controller.presentationBackgroundView.layer.cornerRadius, 0)
+        XCTAssertEqual(controller.presentationBackgroundView.layer.cornerRadius, controller.view.layer.cornerRadius)
+
+        // Returning to compact width removes the inset corners and fills the entire screen again.
+        host.presenter.traitOverrides.horizontalSizeClass = .compact
+        host.presenter.updateTraitsIfNeeded()
+        layout(controller)
+        XCTAssertEqual(controller.presentationBackgroundView.layer.cornerRadius, 0)
+        XCTAssertEqual(controller.view.layer.cornerRadius, 0)
+        XCTAssertEqual(controller.presentationBackgroundView.frame, controller.view.bounds)
+        XCTAssertEqual(back.frame.minX, 16, accuracy: 0.5)
+        XCTAssertEqual(skip.frame.maxX, controller.view.bounds.width - 16, accuracy: 0.5)
     }
 
     // MARK: - Sheet Backdrop & Transition
@@ -1539,6 +1553,15 @@ final class WelcomeViewControllerTests: XCTestCase {
         }
         XCTAssertEqual(controller.presentationContentView.alpha, 1)
         XCTAssertEqual(controller.presentationContentView.transform, .identity)
+        let background = controller.presentationBackgroundView
+        XCTAssertEqual(background.alpha, 1)
+        XCTAssertEqual(background.transform, .identity)
+        XCTAssertEqual(background.frame, controller.view.bounds)
+        XCTAssertGreaterThan(background.layer.cornerRadius, 0)
+        XCTAssertEqual(background.layer.cornerRadius, controller.view.layer.cornerRadius)
+        XCTAssertTrue(controller.view.subviews.first === background)
+        XCTAssertFalse(background.isUserInteractionEnabled)
+        XCTAssertEqual(controller.view.backgroundColor?.cgColor.alpha ?? 0, 0)
         await presentation.value
         let container = try XCTUnwrap(controller.presentationController?.containerView)
         let blur = try XCTUnwrap(container.subviews.compactMap { $0 as? UIVisualEffectView }.first)
@@ -1562,7 +1585,8 @@ final class WelcomeViewControllerTests: XCTestCase {
     func testFullScreenPresentationAnimationLeavesOnlyTheFlowBehind() async throws {
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
         controller.loadViewIfNeeded()
-        let backgroundColor = controller.view.backgroundColor
+        let background = controller.presentationBackgroundView
+        let backgroundColor = background.backgroundColor
         let host = try ModalHost()
         defer { host.close() }
         let presentation = Task { await host.present(controller, forcingFullScreen: false, animated: true) }
@@ -1574,12 +1598,22 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.view.frame, container.bounds)
         XCTAssertEqual(controller.view.transform, .identity)
         XCTAssertEqual(controller.view.alpha, 1)
+        XCTAssertEqual(controller.view.backgroundColor?.cgColor.alpha ?? 0, 0)
         XCTAssertEqual(container.subviews.count, 3)
         XCTAssertEqual(controller.presentationContentView.bounds, controller.view.bounds)
         XCTAssertFalse(controller.presentationContentView.layer.allowsGroupOpacity)
-        let arrivingBackground = try XCTUnwrap(controller.view.layer.presentation()?.backgroundColor)
-        XCTAssertGreaterThan(arrivingBackground.alpha, 0)
-        XCTAssertLessThan(arrivingBackground.alpha, 1)
+        XCTAssertTrue(controller.view.subviews.first === background)
+        XCTAssertTrue(background.superview === controller.presentationContentView.superview)
+        XCTAssertFalse(background.isUserInteractionEnabled)
+        XCTAssertEqual(background.frame, controller.view.bounds)
+        XCTAssertEqual(background.transform, .identity)
+        XCTAssertEqual(background.layer.cornerRadius, 0)
+        let arrivingBackground = try XCTUnwrap(background.layer.presentation())
+        XCTAssertGreaterThan(arrivingBackground.opacity, 0)
+        XCTAssertLessThan(arrivingBackground.opacity, 1)
+        XCTAssertEqual(arrivingBackground.transform.m11, 1)
+        XCTAssertEqual(arrivingBackground.frame, controller.view.bounds)
+        XCTAssertEqual(background.backgroundColor, backgroundColor)
         let arrivingContent = try XCTUnwrap(controller.presentationContentView.layer.presentation())
         XCTAssertGreaterThan(arrivingContent.opacity, 0)
         XCTAssertLessThan(arrivingContent.opacity, 1)
@@ -1604,7 +1638,9 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.presentationContentView.transform, .identity)
         XCTAssertEqual(controller.presentationContentView.alpha, 1)
         XCTAssertEqual(controller.view.alpha, 1)
-        XCTAssertEqual(controller.view.backgroundColor, backgroundColor)
+        XCTAssertEqual(controller.view.backgroundColor?.cgColor.alpha ?? 0, 0)
+        XCTAssertEqual(background.backgroundColor, backgroundColor)
+        XCTAssertEqual(background.alpha, 1)
         XCTAssertTrue(controller.view.layer.filters?.isEmpty ?? true)
         XCTAssertEqual(container.subviews.count, 3)
         XCTAssertNotNil(host.presenter.view.window, "The app's view stays beneath the full-screen flow.")
@@ -1615,10 +1651,16 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.view.frame, container.bounds)
         XCTAssertEqual(controller.view.transform, .identity)
         XCTAssertEqual(controller.view.alpha, 1)
+        XCTAssertEqual(controller.view.backgroundColor?.cgColor.alpha ?? 0, 0)
         XCTAssertEqual(container.subviews.count, 3)
-        let departingBackground = try XCTUnwrap(controller.view.layer.presentation()?.backgroundColor)
-        XCTAssertGreaterThan(departingBackground.alpha, 0)
-        XCTAssertLessThan(departingBackground.alpha, 1)
+        XCTAssertEqual(background.frame, controller.view.bounds)
+        XCTAssertEqual(background.transform, .identity)
+        let departingBackground = try XCTUnwrap(background.layer.presentation())
+        XCTAssertGreaterThan(departingBackground.opacity, 0)
+        XCTAssertLessThan(departingBackground.opacity, 1)
+        XCTAssertEqual(departingBackground.transform.m11, 1)
+        XCTAssertEqual(departingBackground.frame, controller.view.bounds)
+        XCTAssertEqual(background.backgroundColor, backgroundColor)
         let departingContent = try XCTUnwrap(controller.presentationContentView.layer.presentation())
         XCTAssertGreaterThan(departingContent.opacity, 0)
         XCTAssertLessThan(departingContent.opacity, 1)
@@ -1631,7 +1673,9 @@ final class WelcomeViewControllerTests: XCTestCase {
         await dismissal.value
         XCTAssertNil(controller.view.window)
         XCTAssertEqual(controller.view.alpha, 1)
-        XCTAssertEqual(controller.view.backgroundColor, backgroundColor)
+        XCTAssertEqual(controller.view.backgroundColor?.cgColor.alpha ?? 0, 0)
+        XCTAssertEqual(background.backgroundColor, backgroundColor)
+        XCTAssertEqual(background.alpha, 1)
         XCTAssertEqual(controller.presentationContentView.alpha, 1)
         XCTAssertEqual(controller.presentationContentView.transform, .identity)
     }
