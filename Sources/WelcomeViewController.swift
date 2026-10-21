@@ -621,7 +621,7 @@ public final class WelcomeViewController: UIViewController {
 
         // The background extends from the control row to its screen edge. A compact row at
         // the top needs a header-sized background, leaving the content below it visible.
-        let footerTop = usesCompactBar
+        var footerTop = usesCompactBar
             ? min(frames.back.minY, frames.skip.minY, frames.progress.minY, frames.primary.minY) - 8
             : min(frames.progress.minY, frames.primary.minY) - 4
         if barIsAtTop {
@@ -632,6 +632,12 @@ public final class WelcomeViewController: UIViewController {
             footerView.frame = CGRect(x: 0, y: 0, width: view.bounds.width,
                                       height: max(barBottom, occlusionBottom))
         } else {
+            // Match the top bar's corner clearance when the camera sits below the page.
+            // Cover the whole reserved corner so it does not also need a side margin.
+            if usesCompactBar {
+                let occlusionTop = stripOcclusions.filter { $0.maxY > footerTop }.map(\.minY).min() ?? footerTop
+                footerTop = min(footerTop, occlusionTop)
+            }
             footerView.frame = CGRect(x: 0, y: footerTop, width: view.bounds.width,
                                       height: max(0, view.bounds.maxY - footerTop))
         }

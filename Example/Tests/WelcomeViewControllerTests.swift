@@ -1889,7 +1889,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func testDuoWithItsCameraAtTheTopKeepsControlsAboveThePage() async throws {
+    func testDuoLandscapeKeepsContentClearOfTheCameraAndControlBar() async throws {
         #if compiler(>=6.4)
         guard #available(iOS 27.1, *) else { throw XCTSkip("Camera occlusions need iOS 27.1.") }
         let choices = (0..<12).map {
@@ -1905,7 +1905,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         layout(controller)
 
         // These display properties come from UIKit rather than trait overrides. Run on
-        // the folded Duo in landscape with its camera in the upper half of the screen.
+        // the folded Duo in either landscape orientation to cover both control-bar edges.
         guard controller.traitCollection.verticalSizeClass == .compact,
               controller.traitCollection.verticalBarEdge != .unspecified else {
             throw XCTSkip("This display does not currently have a compact vertical-bar layout.")
@@ -1915,9 +1915,10 @@ final class WelcomeViewControllerTests: XCTestCase {
         let camera = controller.view.reservedRegions(kind: .occlusion).map(\.frame)
             .filter { $0.minX < safeBounds.minX || $0.maxX > safeBounds.maxX }
             .min { $0.width < $1.width }
-        guard let camera, camera.midY < bounds.midY else {
-            throw XCTSkip("The display's camera is not beside the top control row.")
+        guard let camera else {
+            throw XCTSkip("The display has no camera beside its compact control row.")
         }
+        let barIsAtTop = camera.midY < bounds.midY
 
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
@@ -1929,12 +1930,22 @@ final class WelcomeViewControllerTests: XCTestCase {
         let barFrame = bar.convert(bar.bounds, to: controller.view)
         for control in [back, skip, primary, progress] {
             let frame = control.convert(control.bounds, to: controller.view)
-            XCTAssertLessThan(frame.maxY, bounds.midY)
+            if barIsAtTop {
+                XCTAssertLessThan(frame.maxY, bounds.midY)
+            } else {
+                XCTAssertGreaterThan(frame.minY, bounds.midY)
+            }
             XCTAssertEqual(frame.midY, primaryFrame.midY, accuracy: 0.5)
         }
-        XCTAssertEqual(barFrame.minY, bounds.minY, accuracy: 0.5)
-        XCTAssertLessThan(barFrame.maxY, bounds.midY,
-                         "The top bar must not cover the rest of the screen.")
+        if barIsAtTop {
+            XCTAssertEqual(barFrame.minY, bounds.minY, accuracy: 0.5)
+            XCTAssertLessThan(barFrame.maxY, bounds.midY)
+        } else {
+            XCTAssertEqual(barFrame.maxY, bounds.maxY, accuracy: 0.5)
+            XCTAssertGreaterThan(barFrame.minY, bounds.midY)
+        }
+        XCTAssertLessThan(barFrame.height, bounds.height / 2,
+                         "The control bar must not cover the rest of the screen.")
         XCTAssertEqual(background.frame, bar.bounds)
         XCTAssertNil(background.effect)
 
@@ -1946,11 +1957,21 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.currentPageID, "tall")
         let tallScroll: UIScrollView = try find("welcome.content.tall", in: controller.view)
         XCTAssertGreaterThan(tallScroll.contentSize.height, tallScroll.bounds.height)
-        XCTAssertNil(background.effect)
-        tallScroll.contentOffset.y = 64
-        XCTAssertNotNil(background.effect)
-        tallScroll.contentOffset.y = 0
-        XCTAssertNil(background.effect)
+        if barIsAtTop {
+            // The beginning starts below a top bar, then passes beneath it while scrolling.
+            XCTAssertNil(background.effect)
+            tallScroll.contentOffset.y = 64
+            XCTAssertNotNil(background.effect)
+            tallScroll.contentOffset.y = 0
+            XCTAssertNil(background.effect)
+        } else {
+            // A bottom bar covers the overflowing end until the last choice is scrolled clear.
+            XCTAssertNotNil(background.effect)
+            tallScroll.contentOffset.y = tallScroll.contentSize.height - tallScroll.bounds.height
+            XCTAssertNil(background.effect)
+            tallScroll.contentOffset.y = 0
+            XCTAssertNotNil(background.effect)
+        }
 
         try tap("welcome.primary", in: controller)
         for _ in 0..<30 {
@@ -1963,27 +1984,38 @@ final class WelcomeViewControllerTests: XCTestCase {
             .first { descendants($0).contains { $0 === scroll } })
         let title: UIView = try find("welcome.title.samples", in: controller.view)
         let media = try XCTUnwrap(descendants(scroll).compactMap { $0 as? SampleCardsView }.first)
-        // The camera's corner is already above the usable content, so it must not leave
-        // a full-height margin on that side of the page.
+        // The camera's corner is already outside the usable content's height, so it must
+        // not leave a full-height margin on that side of the page in either orientation.
         let cameraIsOnLeft = camera.midX < bounds.midX
         let cameraSideInset = cameraIsOnLeft ? content.contentInsets.left : content.contentInsets.right
         XCTAssertEqual(cameraSideInset, 0, accuracy: 0.5)
         if cameraIsOnLeft {
             XCTAssertLessThan(title.convert(title.bounds, to: controller.view).minX, safeBounds.minX)
         }
-        XCTAssertGreaterThanOrEqual(content.contentInsets.top, barFrame.maxY)
-        XCTAssertLessThan(content.contentInsets.bottom, bounds.height / 4)
-        XCTAssertGreaterThanOrEqual(title.convert(title.bounds, to: controller.view).minY, barFrame.maxY)
-        XCTAssertGreaterThanOrEqual(media.convert(media.contentBounds, to: controller.view).minY, barFrame.maxY)
+        if barIsAtTop {
+            XCTAssertGreaterThanOrEqual(content.contentInsets.top, barFrame.maxY)
+            XCTAssertLessThan(content.contentInsets.bottom, bounds.height / 4)
+        } else {
+            XCTAssertGreaterThanOrEqual(content.contentInsets.bottom, bounds.maxY - barFrame.minY)
+            XCTAssertLessThan(content.contentInsets.top, bounds.height / 4)
+        }
+        let usableTop = barIsAtTop ? barFrame.maxY : safeBounds.minY
+        let usableBottom = barIsAtTop ? safeBounds.maxY : barFrame.minY
+        let titleFrame = title.convert(title.bounds, to: controller.view)
+        let mediaFrame = media.convert(media.contentBounds, to: controller.view)
+        for frame in [titleFrame, mediaFrame] {
+            XCTAssertGreaterThanOrEqual(frame.minY, usableTop)
+            XCTAssertLessThanOrEqual(frame.maxY, usableBottom)
+        }
         XCTAssertNil(background.effect)
 
-        // The actual example's last choice can be reached without a phantom bottom bar
-        // reducing the viewport to the height of the top controls.
+        // The actual example's last choice remains reachable in the space between the
+        // control bar and the opposite safe-area edge.
         scroll.contentOffset.y = max(0, scroll.contentSize.height - scroll.bounds.height)
         let option: UIControl = try find("welcome.option.samples.addSamples", in: controller.view)
         let optionFrame = option.convert(option.bounds, to: controller.view)
-        XCTAssertGreaterThanOrEqual(optionFrame.minY, barFrame.maxY)
-        XCTAssertLessThanOrEqual(optionFrame.maxY, safeBounds.maxY)
+        XCTAssertGreaterThanOrEqual(optionFrame.minY, usableTop)
+        XCTAssertLessThanOrEqual(optionFrame.maxY, usableBottom)
         XCTAssertTrue(controller.view.hitTest(CGPoint(x: optionFrame.midX, y: optionFrame.midY), with: nil)?
             .isDescendant(of: option) == true)
         #else
