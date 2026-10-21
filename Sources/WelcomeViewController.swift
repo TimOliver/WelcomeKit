@@ -655,8 +655,8 @@ public final class WelcomeViewController: UIViewController {
                                   right: max(0, view.bounds.maxX - pageBounds.maxX))
         let arrangement = pageArrangement
 
-        // Each page first tries laying out from the safe area's top, keeping clear of the buttons
-        // at its initial scroll position. A gutter leaves only a small top gap to reclaim, with
+        // A page that would otherwise scroll may reclaim the top navigation spacing, keeping
+        // clear of buttons at its initial scroll position. A gutter leaves a small gap to reclaim, with
         // neither button above the page. Back is hidden on the first page and Skip on the last.
         let navigationReserve = usesBottomBar ? 0 : max(0, frames.contentTop - safeBounds.minY)
         for (index, content) in contentViews.enumerated() {

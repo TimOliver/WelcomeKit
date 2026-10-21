@@ -477,6 +477,14 @@ final class SampleCardsView: UIView, WelcomeMediaView {
         min(width * 0.72, 240)
     }
 
+    /// The fan and its shadows occupy the center of the view. Its empty sides can sit beside
+    /// Back when a tall page needs the space at the top of the safe area.
+    var contentBounds: CGRect {
+        let cards = left.frame.union(right.frame).union(frontCard.frame)
+        let shadows = cards.offsetBy(dx: 0, dy: 10).insetBy(dx: -14, dy: -14)
+        return cards.union(shadows)
+    }
+
     /// Beside the text, the fan fits the column's height as well as its width.
     func preferredSize(fitting size: CGSize) -> CGSize {
         let height = min(preferredHeight(forWidth: size.width), size.height)

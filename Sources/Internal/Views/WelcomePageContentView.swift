@@ -162,8 +162,8 @@ internal final class WelcomePageContentView: UIView {
         titleView
     }
 
-    /// The top navigation spacing a page may use when its initial content placement stays clear
-    /// of `navigationObstacles`. Subtracting this from the top inset reaches the safe area's top.
+    /// The top navigation spacing a page may reclaim when it would otherwise scroll and its
+    /// initial content placement stays clear of `navigationObstacles`.
     var navigationReserve: CGFloat = 0 {
         didSet {
             guard navigationReserve != oldValue else { return }
@@ -377,14 +377,14 @@ internal final class WelcomePageContentView: UIView {
             return (containerHeight, composition)
         }
 
-        // Prefer the full safe area when the initial placement clears Back and Skip. Short pages
-        // keep their balanced position within that area; pages that need the height start near its
-        // top edge. Test the resting element frames, independent of scrolling or entrance animation,
-        // so the layout doesn't jump when an element moves beneath a floating control.
+        // Keep the balanced position below the navigation row when the page fits. Only reclaim
+        // the space above it when it would otherwise scroll, and its initial placement clears
+        // Back and Skip. Resting element frames keep this decision independent of scrolling
+        // and entrance animation.
         var (containerHeight, compositionFrame) = placement(withTopInset: contentInsets.top)
-        if navigationReserve > 0 {
+        if navigationReserve > 0, containerHeight > bounds.height {
             let safeAreaPlacement = placement(withTopInset: max(0, contentInsets.top - navigationReserve),
-                                               pinnedToTop: containerHeight > bounds.height)
+                                               pinnedToTop: true)
             if !elementsIntersectObstacles(at: safeAreaPlacement.composition.origin) {
                 (containerHeight, compositionFrame) = safeAreaPlacement
             }
@@ -517,14 +517,24 @@ internal final class WelcomePageContentView: UIView {
         guard !navigationObstacles.isEmpty else { return false }
         var elements: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
         if let mediaView {
+            // Custom media may contain empty margins. Give it the current layout before asking
+            // which part is occupied, so those margins don't unnecessarily reserve the whole row.
+            mediaView.layoutIfNeeded()
             elements.append(mediaView)
         }
         elements += page.options.compactMap { optionRows[$0.id] }
         return elements.contains { element in
-            // Read the resting frame from bounds and center, which an entrance transform leaves alone.
-            let frame = CGRect(x: element.center.x - element.bounds.width / 2 + origin.x,
-                               y: element.center.y - element.bounds.height / 2 + origin.y,
-                               width: element.bounds.width, height: element.bounds.height)
+            let occupiedBounds: CGRect
+            if let mediaView, element === mediaView {
+                occupiedBounds = mediaView.contentBounds
+            } else {
+                occupiedBounds = element.bounds
+            }
+
+            // Translate local content bounds to the resting position. Using bounds and center
+            // keeps an entrance transform from changing the overlap decision.
+            let frame = occupiedBounds.offsetBy(dx: origin.x + element.center.x - element.bounds.midX,
+                                                dy: origin.y + element.center.y - element.bounds.midY)
             return navigationObstacles.contains { $0.intersects(frame) }
         }
     }

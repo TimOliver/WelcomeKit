@@ -42,6 +42,12 @@ public protocol WelcomeMediaView: UIView {
     ///   into the navigation row. The default implementation uses the full width.
     func preferredWidth(fitting width: CGFloat) -> CGFloat
 
+    /// The region occupied by the artwork or controls, in the view's local coordinates.
+    /// WelcomeKit reads this after layout when checking whether a tall page can move beside
+    /// Back or Skip. The default is `bounds`; override it when the view has empty margins that
+    /// can safely share the navigation row. Include any decoration that needs to stay clear.
+    var contentBounds: CGRect { get }
+
     /// Returns the view's size when it sits beside the page's text, as on a phone in landscape.
     /// - Parameter size: The widest the view may be, and the height available without scrolling.
     /// - Returns: The view's preferred size. WelcomeKit caps the width at `size.width` and centers
@@ -75,6 +81,8 @@ public extension WelcomeMediaView {
     func preferredWidth(fitting width: CGFloat) -> CGFloat {
         width
     }
+
+    var contentBounds: CGRect { bounds }
 
     func preferredSize(fitting size: CGSize) -> CGSize {
         CGSize(width: size.width, height: preferredHeight(forWidth: size.width))

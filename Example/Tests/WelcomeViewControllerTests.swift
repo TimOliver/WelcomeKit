@@ -1,6 +1,7 @@
 import UIKit
 import XCTest
 @testable import WelcomeKit
+@testable import WelcomeKitExample
 
 final class WelcomeViewControllerTests: XCTestCase {
 
@@ -2266,6 +2267,38 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testExampleFinalPageUsesEmptyMediaMarginsToKeepItsOptionAboveTheFooter() throws {
+        let page = try XCTUnwrap(ExampleWelcome.pages().last)
+        let content = WelcomePageContentView(page: page, appearance: ExampleWelcome.appearance()) { _, _ in }
+        content.contentInsets = UIEdgeInsets(top: 76, left: 0, bottom: 112, right: 0)
+        content.navigationReserve = 76
+        let back = CGRect(x: 24, y: 24, width: 44, height: 44)
+        content.navigationObstacles = [back]
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 540, height: 644))
+        defer { host.close() }
+        layout(controller)
+
+        let media = try XCTUnwrap(descendants(content).compactMap { $0 as? SampleCardsView }.first)
+        let scroll: UIScrollView = try find("welcome.content.samples", in: content)
+        let option: UIControl = try find("welcome.option.samples.addSamples", in: content)
+
+        // The fan occupies only the center of its full-width view. Back may overlap an empty
+        // margin, but must remain clear of the cards themselves at the initial scroll position.
+        XCTAssertTrue(media.convert(media.bounds, to: content).intersects(back))
+        XCTAssertFalse(media.contentBounds.isEmpty)
+        XCTAssertFalse(media.convert(media.contentBounds, to: content).intersects(back))
+        XCTAssertEqual(scroll.contentOffset, .zero)
+        XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 0.5)
+
+        let optionFrame = option.convert(option.bounds, to: content)
+        let footerTop = content.bounds.maxY - content.contentInsets.bottom
+        XCTAssertGreaterThanOrEqual(optionFrame.minY, 0)
+        XCTAssertLessThanOrEqual(optionFrame.maxY, footerTop)
+    }
+
+    @MainActor
     func testOverflowingPageUsesClearTopSpaceAndKeepsItsLastOptionReachable() throws {
         let media = LifecycleMediaView()
         media.height = { _ in 600 }
@@ -2300,7 +2333,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func testFittingPageUsesSafeTopUnlessAnElementOverlapsNavigation() throws {
+    func testFittingPageKeepsItsBalancedPositionWhenSafeTopIsClear() throws {
         let media = LifecycleMediaView()
         media.width = { _ in 100 }
         media.height = { _ in 100 }
@@ -2317,33 +2350,12 @@ final class WelcomeViewControllerTests: XCTestCase {
         let reservedTop = media.convert(media.bounds, to: content).minY
         XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
 
-        // Skip sits beside the narrow media. Empty space in the composition can share its row.
-        let skip = CGRect(x: 240, y: 56, width: 44, height: 44)
+        // A page that already fits keeps its balanced position, even with clear space above it.
         content.navigationReserve = 80
-        content.navigationObstacles = [skip]
+        content.navigationObstacles = []
         layout(controller)
-        let safeFrame = media.convert(media.bounds, to: content)
-        XCTAssertLessThan(safeFrame.minY, reservedTop)
-        XCTAssertLessThan(safeFrame.minY, skip.maxY)
-        XCTAssertFalse(safeFrame.intersects(skip))
-        XCTAssertGreaterThan(safeFrame.minY, 20 + 8, "A short page keeps its balanced placement instead of pinning to the top.")
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, reservedTop, accuracy: 0.5)
         XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
-        XCTAssertEqual(scroll.contentOffset, .zero)
-
-        // A visible Back button would overlap the media, so the same page must keep its reserved row.
-        let back = CGRect(x: 32, y: 56, width: 44, height: 44)
-        XCTAssertTrue(safeFrame.intersects(back))
-        content.navigationObstacles = [back, skip]
-        layout(controller)
-        let reservedFrame = media.convert(media.bounds, to: content)
-        XCTAssertEqual(reservedFrame.minY, reservedTop, accuracy: 0.5)
-        XCTAssertFalse(reservedFrame.intersects(back))
-        XCTAssertEqual(scroll.contentOffset, .zero)
-
-        // Hiding Back frees that space again without changing the user's resting scroll position.
-        content.navigationObstacles = [skip]
-        layout(controller)
-        XCTAssertEqual(media.convert(media.bounds, to: content).minY, safeFrame.minY, accuracy: 0.5)
         XCTAssertEqual(scroll.contentOffset, .zero)
     }
 
