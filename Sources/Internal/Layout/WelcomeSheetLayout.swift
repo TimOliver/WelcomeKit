@@ -37,11 +37,21 @@ internal struct WelcomeSheetLayout: Equatable {
         let bounds: CGRect
         let safeBounds: CGRect
 
+        /// The space a sheet may fill. Vertically, the larger of the screen margin and each safe area
+        /// inset applies to both edges, so a tall sheet ends just above a home indicator, reaches as
+        /// far toward the top, and stays centered. Horizontally, it keeps the margin within the safe area.
         var availableBounds: CGRect {
-            safeBounds.insetBy(dx: WelcomeSheetLayout.screenMargin, dy: WelcomeSheetLayout.screenMargin)
+            // A safe area inset already keeps the sheet clear of its edge, so it replaces the margin there.
+            let verticalGap = max(WelcomeSheetLayout.screenMargin,
+                                  safeBounds.minY - bounds.minY, bounds.maxY - safeBounds.maxY)
+
+            let horizontal = safeBounds.insetBy(dx: WelcomeSheetLayout.screenMargin, dy: 0)
+            return CGRect(x: horizontal.minX, y: bounds.minY + verticalGap,
+                          width: max(0, horizontal.width), height: max(0, bounds.height - verticalGap * 2))
         }
 
-        /// Centers on the whole window, shifting only as far as an uneven safe area requires.
+        /// Centers vertically on the whole window, and horizontally too, shifting sideways only as
+        /// far as an uneven safe area requires.
         func frame(for preferredSize: CGSize) -> CGRect {
             // Fall back to the default size before the pages are measured, then fit within the margins.
             let available = availableBounds

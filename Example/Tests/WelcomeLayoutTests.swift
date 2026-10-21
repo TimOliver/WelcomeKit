@@ -116,7 +116,10 @@ final class WelcomeLayoutTests: XCTestCase {
         let firstPageFrame = progress.convert(progress.bounds, to: controller.view)
         XCTAssertLessThan(halfwayFrame.minX, progressFrame.minX)
         XCTAssertLessThan(firstPageFrame.minX, halfwayFrame.minX)
-        XCTAssertLessThan(firstPageFrame.minX, back.frame.minX)
+
+        // On the first page the first dot sits centered where Back was.
+        let dotInset = (progress.size(forNumberOfPages: 1).width - 8) / 2
+        XCTAssertEqual(firstPageFrame.minX + dotInset + 4, back.frame.midX, accuracy: 0.5)
         pages.contentOffset = secondPageOffset
 
         // A page without media stays in one column.

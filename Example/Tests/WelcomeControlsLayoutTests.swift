@@ -163,6 +163,31 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         XCTAssertEqual(bounds.maxY - sheet.controls.primary.maxY, 24)
     }
 
+    func testCompactRowInASheetKeepsTheCornerInsetFromItsEdges() throws {
+        // A landscape sheet, which has no safe area or camera of its own.
+        let bounds = CGRect(x: 0, y: 0, width: 800, height: 366)
+        let layout = measure(bounds: bounds, safeAreaInsets: .zero, compact: true, sheet: true)
+        let rtl = measure(bounds: bounds, safeAreaInsets: .zero, compact: true, sheet: true, rightToLeft: true)
+
+        // The row sits 16 points from the bottom, and the 24-point corner inset from both sides.
+        XCTAssertEqual(bounds.maxY - layout.controls.primary.maxY, 16)
+        XCTAssertEqual(layout.controls.back.minX, 24)
+        XCTAssertEqual(bounds.maxX - layout.controls.primary.maxX, 24)
+        XCTAssertEqual(bounds.maxX - rtl.controls.back.maxX, 24)
+
+        // Every control still shares one row along the bottom.
+        for frame in controlFrames(layout) {
+            XCTAssertEqual(frame.midY, layout.controls.primary.midY, accuracy: 0.001)
+        }
+
+        // The background leaves the same gap above the row, so the controls sit centered in it.
+        XCTAssertEqual(layout.controls.primary.minY - layout.background.minY, 16)
+
+        // Without Back, the first dot sits centered where Back was.
+        let withoutBack = try XCTUnwrap(layout.controls.progressWithoutBack)
+        XCTAssertEqual(withoutBack.minX + 16 + 4, layout.controls.back.midX)
+    }
+
     // MARK: - Fixtures
 
     private func measure(bounds: CGRect, safeAreaInsets: UIEdgeInsets, compact: Bool, sheet: Bool = false,

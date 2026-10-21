@@ -56,21 +56,37 @@ final class WelcomeSheetLayoutTests: XCTestCase {
         XCTAssertEqual(width(of: sheetLayout(window: CGSize(width: 500, height: 951))), 500 - 32)
     }
 
-    func testFrameCentersOnTheWindowAndShiftsOnlyForAnUnevenSafeArea() {
-        // A wide window whose safe area is inset only at the top.
-        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    func testFrameStaysVerticallyCenteredDespiteAnUnevenSafeArea() {
+        // A landscape phone window with a home indicator below and nothing above, like an iPhone Air.
+        let bounds = CGRect(x: 0, y: 0, width: 956, height: 440)
         let space = WelcomeSheetLayout.Space(bounds: bounds,
-                                             safeBounds: bounds.inset(by: UIEdgeInsets(top: 100, left: 0, bottom: 0, right: 0)))
+                                             safeBounds: bounds.inset(by: UIEdgeInsets(top: 0, left: 62, bottom: 21, right: 62)))
 
-        // Before measurement, the default size centers horizontally and moves down just enough
-        // to clear the top inset.
-        let fallback = space.frame(for: .zero)
-        XCTAssertEqual(fallback.size, WelcomeSheetLayout.defaultSize)
-        XCTAssertEqual(fallback.midX, bounds.midX)
-        XCTAssertEqual(fallback.minY, 100 + WelcomeSheetLayout.screenMargin)
+        // A tall sheet ends just above the home indicator and reaches as far toward the top, centered.
+        let frame = space.frame(for: CGSize(width: 700, height: 2000))
+        XCTAssertEqual(frame.midY, bounds.midY)
+        XCTAssertEqual(frame.minY, 21)
+        XCTAssertEqual(bounds.maxY - frame.maxY, 21)
+        XCTAssertEqual(frame.midX, bounds.midX)
+
+        // Sideways, the sheet keeps the usual margin within the safe area.
+        XCTAssertEqual(space.availableBounds.minX, 62 + WelcomeSheetLayout.screenMargin)
 
         // An oversized request fills the available space.
         XCTAssertEqual(space.frame(for: CGSize(width: 2000, height: 2000)), space.availableBounds)
+    }
+
+    func testFrameShiftsSidewaysOnlyAsFarAsAnUnevenSafeAreaRequires() {
+        // A wide window whose safe area is inset only on the left.
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let space = WelcomeSheetLayout.Space(bounds: bounds,
+                                             safeBounds: bounds.inset(by: UIEdgeInsets(top: 0, left: 300, bottom: 0, right: 0)))
+
+        // The default size moves right just enough to clear the inset, and stays centered vertically.
+        let fallback = space.frame(for: .zero)
+        XCTAssertEqual(fallback.size, WelcomeSheetLayout.defaultSize)
+        XCTAssertEqual(fallback.minX, 300 + WelcomeSheetLayout.screenMargin)
+        XCTAssertEqual(fallback.midY, bounds.midY)
     }
 
     // MARK: - Fixtures

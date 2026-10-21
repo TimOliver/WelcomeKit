@@ -162,6 +162,12 @@ internal struct WelcomeControlsLayout {
     let maximumContentWidth: CGFloat
     let measurements: Measurements
 
+    /// The space between a compact row and the screen edge, which its background also leaves on the
+    /// row's other side so the controls sit centered in it. A floating sheet needs a little more room.
+    private var compactRowGap: CGFloat {
+        environment.isSheet ? 16 : 8
+    }
+
     // MARK: - Result
 
     /// Control frames are all in the controller's coordinate space, before footer conversion.
@@ -234,16 +240,17 @@ internal struct WelcomeControlsLayout {
             frames.contentTop = safeBounds.minY + 8
         }
 
-        // The bar's background starts a little above its highest control.
+        // The bar's background starts a little above its highest control, or a full row gap above a
+        // compact row, so the row sits centered between the background's edge and the screen's.
         var footerTop = environment.isCompact
-            ? min(frames.back.minY, frames.skip.minY, frames.progress.minY, frames.primary.minY) - 8
+            ? min(frames.back.minY, frames.skip.minY, frames.progress.minY, frames.primary.minY) - compactRowGap
             : min(frames.progress.minY, frames.primary.minY) - 4
 
         // The background reaches the nearest screen edge and includes the camera's reserved
         // corner. Once that corner is above or below the page, it needs no extra side margin.
         let background: CGRect
         if isAtTop {
-            let barBottom = max(frames.back.maxY, frames.skip.maxY, frames.progress.maxY, frames.primary.maxY) + 8
+            let barBottom = max(frames.back.maxY, frames.skip.maxY, frames.progress.maxY, frames.primary.maxY) + compactRowGap
             let occlusionBottom = occlusions.filter { $0.minY < barBottom }.map(\.maxY).max() ?? 0
             background = CGRect(x: 0, y: 0, width: environment.bounds.width,
                                 height: max(barBottom, occlusionBottom))
@@ -333,8 +340,11 @@ internal struct WelcomeControlsLayout {
         let cameraIsLeading = camera.map {
             environment.isRightToLeft ? $0.midX > safeBounds.midX : $0.midX < safeBounds.midX
         }
-        let leadingInset: CGFloat = cameraIsLeading == true ? 16 : WelcomePageContentView.horizontalMargin
-        let trailingInset: CGFloat = cameraIsLeading == false ? 16 : WelcomePageContentView.horizontalMargin
+
+        // Inside a sheet, the row keeps the corner inset from its edges, concentric with the rounded corners.
+        let edgeInset = environment.isSheet ? Self.sheetCornerInset : WelcomePageContentView.horizontalMargin
+        let leadingInset: CGFloat = cameraIsLeading == true ? 16 : edgeInset
+        let trailingInset: CGFloat = cameraIsLeading == false ? 16 : edgeInset
         let leadingX = safeBounds.minX + leadingInset
         let trailingX = safeBounds.maxX - trailingInset
         let backSize = measurements.back
@@ -354,8 +364,8 @@ internal struct WelcomeControlsLayout {
 
         // Center the row on the camera, or near the top or bottom edge, while keeping it on screen.
         let preferredMidY = camera?.midY ?? (atTop
-            ? safeBounds.minY + 8 + rowHeight / 2
-            : safeBounds.maxY - 8 - rowHeight / 2)
+            ? safeBounds.minY + compactRowGap + rowHeight / 2
+            : safeBounds.maxY - compactRowGap - rowHeight / 2)
         let rowMidY = max(8 + rowHeight / 2,
                          min(preferredMidY, environment.bounds.maxY - 8 - rowHeight / 2))
 
@@ -369,9 +379,9 @@ internal struct WelcomeControlsLayout {
         var progress = frame(CGSize(width: ceil(progressSize.width), height: ceil(progressSize.height)),
                              leadingEdge: back.maxX + 16 - dotInset)
 
-        // On the first page the dots slide into Back's place, aligning the first dot with the edge.
+        // On the first page the dots slide into Back's place, with the first dot centered where Back sits.
         var progressWithoutBack = progress
-        progressWithoutBack.origin.x = leadingX - dotInset
+        progressWithoutBack.origin.x = back.midX - 4 - dotInset
 
         // Mirror every frame across the row for a right-to-left interface.
         if environment.isRightToLeft {
