@@ -22,8 +22,11 @@ final class WelcomeControlsLayoutTests: XCTestCase {
             XCTAssertEqual(layout.background.height, 82, accuracy: 0.001)
             XCTAssertEqual(layout.contentInsets.left, 0)
             XCTAssertEqual(layout.contentInsets.right, 0)
-            XCTAssertEqual(layout.navigationReserve, 0)
+            XCTAssertNil(layout.navigationRowTop)
             XCTAssertFalse(layout.hasVerticalGutter)
+            // Pages show the bar's background as content passes its inner edge.
+            XCTAssertEqual(layout.headerBottom, atTop ? layout.background.maxY : nil)
+            XCTAssertEqual(layout.footerTop, atTop ? nil : layout.background.minY)
             let usable = bounds.inset(by: layout.contentInsets)
             XCTAssertFalse(usable.intersects(camera))
             XCTAssertFalse(usable.intersects(corner))
@@ -82,7 +85,7 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         XCTAssertEqual(layout.controls.skip.minY, status.maxY + 8)
         XCTAssertEqual(layout.controls.back.midY, layout.controls.primary.midY)
         XCTAssertEqual(bounds.maxY - layout.controls.primary.maxY, 24)
-        XCTAssertEqual(layout.navigationReserve, 8)
+        XCTAssertEqual(layout.navigationRowTop, 0)
         XCTAssertEqual(layout.contentInsets.top, 8)
         XCTAssertEqual(bounds.maxX - layout.contentInsets.right, layout.controls.back.minX)
         for frame in [layout.controls.back, layout.controls.skip] {
@@ -97,7 +100,13 @@ final class WelcomeControlsLayoutTests: XCTestCase {
             let insets = UIEdgeInsets(top: 44, left: 0, bottom: bottomInset, right: 0)
             let layout = measure(bounds: bounds, safeAreaInsets: insets, compact: false)
             let rtl = measure(bounds: bounds, safeAreaInsets: insets, compact: false, rightToLeft: true)
-            XCTAssertEqual(bounds.maxY - layout.controls.primary.maxY, bottomInset == 0 ? 16 : bottomInset + 24)
+            let bottomMargin: CGFloat = bottomInset == 0 ? 16 : bottomInset + 24
+            XCTAssertEqual(bounds.maxY - layout.controls.primary.maxY, bottomMargin)
+            // Sheet measurement relies on these clearances: the row and an 8-point gap above the
+            // page; the primary button, 4-point gap, indicator, and 8-point gap below it.
+            XCTAssertEqual(layout.contentInsets.top, 44 + 44 + 8)
+            XCTAssertEqual(layout.contentInsets.bottom, bottomMargin + 56 + 4 + 26 + 8)
+            XCTAssertEqual(layout.navigationRowTop, 44)
             XCTAssertEqual(layout.controls.primary.minX, 24)
             XCTAssertEqual(bounds.maxX - layout.controls.primary.maxX, 24)
             XCTAssertEqual(layout.controls.back.minX, 16)
