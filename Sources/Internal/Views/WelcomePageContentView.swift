@@ -71,11 +71,11 @@ internal final class WelcomePageContentView: UIView {
     /// Less than half places the content slightly above center, where it looks balanced.
     private static let verticalPositionRatio: CGFloat = 1 / 3
 
-    /// The minimum space above and below content tall enough to scroll.
+    /// The usual space above and below content tall enough to scroll.
     static let scrollingPadding: CGFloat = 24
 
-    /// The least space above and below content that fits without scrolling, which it may shrink
-    /// to rather than scroll by only a few points.
+    /// The least space above and below content that fits without scrolling, and above content
+    /// reclaiming navigation space. It avoids scrolling by only a few points when content nearly fits.
     private static let minimumFittingPadding: CGFloat = 8
 
     /// The space between the text and media columns when they sit side by side.
@@ -162,8 +162,8 @@ internal final class WelcomePageContentView: UIView {
         titleView
     }
 
-    /// How much of the top inset belongs to the controller's Back and Skip row. A page that would
-    /// otherwise scroll may lay out into it, as long as nothing then sits under `navigationObstacles`.
+    /// The top navigation spacing a page may use when its initial content placement stays clear
+    /// of `navigationObstacles`. Subtracting this from the top inset reaches the safe area's top.
     var navigationReserve: CGFloat = 0 {
         didSet {
             guard navigationReserve != oldValue else { return }
@@ -362,27 +362,31 @@ internal final class WelcomePageContentView: UIView {
             let padding = fitsWithoutScrolling
                 ? min(Self.scrollingPadding, (visibleHeight - contentHeight) / 2)
                 : Self.scrollingPadding
-            let containerHeight = max(bounds.height, contentHeight + padding * 2 + verticalInsets)
+            let topPadding = pinnedToTop ? Self.minimumFittingPadding : padding
+            let containerHeight = max(bounds.height, contentHeight + topPadding + padding + verticalInsets)
 
             // Shorter content sits above center, without coming closer to the top than scrolling
             // content. Side by side, the columns already fill the short screen's width, so they
-            // sit centered. Content that only fits by using the navigation row sits as high as
-            // it can instead, keeping what room is left below it, clear of the footer.
+            // sit centered. Content reclaiming top navigation spacing starts near the safe edge,
+            // even when it still needs to scroll, leaving more of the page clear of the footer.
             let spareHeight = containerHeight - verticalInsets - contentHeight
-            let offset = pinnedToTop && fitsWithoutScrolling
-                ? Self.minimumFittingPadding
+            let offset = pinnedToTop
+                ? topPadding
                 : max(padding, spareHeight * positionRatio)
             let composition = CGRect(x: compositionX, y: topInset + offset, width: width, height: contentHeight)
             return (containerHeight, composition)
         }
 
-        // A page that would scroll may use the navigation row's height instead, which Back and
-        // Skip merely float over, as long as nothing then sits under either button.
+        // Prefer the full safe area when the initial placement clears Back and Skip. Short pages
+        // keep their balanced position within that area; pages that need the height start near its
+        // top edge. Test the resting element frames, independent of scrolling or entrance animation,
+        // so the layout doesn't jump when an element moves beneath a floating control.
         var (containerHeight, compositionFrame) = placement(withTopInset: contentInsets.top)
-        if navigationReserve > 0, containerHeight > bounds.height {
-            let reclaimed = placement(withTopInset: max(0, contentInsets.top - navigationReserve), pinnedToTop: true)
-            if !elementsIntersectObstacles(at: reclaimed.composition.origin) {
-                (containerHeight, compositionFrame) = reclaimed
+        if navigationReserve > 0 {
+            let safeAreaPlacement = placement(withTopInset: max(0, contentInsets.top - navigationReserve),
+                                               pinnedToTop: containerHeight > bounds.height)
+            if !elementsIntersectObstacles(at: safeAreaPlacement.composition.origin) {
+                (containerHeight, compositionFrame) = safeAreaPlacement
             }
         }
         contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)

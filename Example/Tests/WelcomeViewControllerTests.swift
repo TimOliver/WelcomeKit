@@ -1463,9 +1463,9 @@ final class WelcomeViewControllerTests: XCTestCase {
         host.presenter.traitOverrides.horizontalSizeClass = .regular
         host.presenter.updateTraitsIfNeeded()
         layout(controller)
-        XCTAssertEqual(min(back.frame.minY, skip.frame.minY), safeTop + 24, accuracy: 0.5)
+        XCTAssertEqual(min(back.frame.minY, skip.frame.minY), controller.view.safeAreaInsets.top + 24, accuracy: 0.5)
         XCTAssertEqual(back.frame.minX, 24, accuracy: 0.5)
-        XCTAssertEqual(skip.frame.maxX, width - 24, accuracy: 0.5)
+        XCTAssertEqual(skip.frame.maxX, controller.view.bounds.width - 24, accuracy: 0.5)
         XCTAssertGreaterThan(controller.presentationBackgroundView.layer.cornerRadius, 0)
         XCTAssertEqual(controller.presentationBackgroundView.layer.cornerRadius, controller.view.layer.cornerRadius)
 
@@ -1747,6 +1747,11 @@ final class WelcomeViewControllerTests: XCTestCase {
         defer { host.close() }
         await host.present(controller, forcingFullScreen: false)
         layout(controller)
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *), controller.traitCollection.verticalBarEdge != .unspecified {
+            throw XCTSkip("Vertical-bar displays have their own footer spacing test.")
+        }
+        #endif
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let frame = primary.convert(primary.bounds, to: controller.view)
         let bottomInset = controller.view.safeAreaInsets.bottom
@@ -1767,6 +1772,52 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testVerticalGutterKeepsPrimaryAndBackNearTheBottom() async throws {
+        #if compiler(>=6.4)
+        guard #available(iOS 27.1, *) else { throw XCTSkip("Vertical system bars need iOS 27.1.") }
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("last")
+        ], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller)
+        layout(controller)
+
+        // UIKit computes this property from the actual display; there is no trait override for it.
+        // Run on a portrait display with a vertical system bar, such as the folded iPhone Duo.
+        let edge = controller.traitCollection.verticalBarEdge
+        guard edge != .unspecified, controller.traitCollection.verticalSizeClass != .compact else {
+            throw XCTSkip("This display does not currently have a vertical system bar.")
+        }
+        let isRightToLeft = controller.view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let barIsOnLeft = edge == .leading ? !isRightToLeft : isRightToLeft
+        let inset = barIsOnLeft ? controller.view.safeAreaInsets.left : controller.view.safeAreaInsets.right
+        guard inset >= 44 else { throw XCTSkip("The system bar leaves no active button gutter.") }
+
+        try tap("welcome.primary", in: controller)
+        for _ in 0..<30 {
+            if controller.currentPageID == "last" { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(controller.currentPageID, "last")
+        let back = try navigationButton("welcome.back", in: controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+
+        // Use the display's real direction so its physical safe area and computed bar edge agree.
+        // A local direction override cannot move the system's bar to the opposite screen edge.
+        let primaryFrame = primary.convert(primary.bounds, to: controller.view)
+        let bottomInset = controller.view.safeAreaInsets.bottom
+        let geometry = "Bounds: \(controller.view.bounds), safe area: \(controller.view.safeAreaInsets)"
+        XCTAssertTrue(isShown(back))
+        XCTAssertEqual(back.frame.midY, primaryFrame.midY, accuracy: 0.5, geometry)
+        XCTAssertEqual(controller.view.bounds.maxY - primaryFrame.maxY, max(bottomInset, 24),
+                       accuracy: 0.5, geometry)
+        #else
+        throw XCTSkip("Vertical system bars need an iOS 27.1 SDK.")
+        #endif
+    }
+
+    @MainActor
     func testTransitioningDelegateSuppliesTheZoomAndFade() throws {
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
         let presenter = UIViewController()
@@ -1780,6 +1831,134 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     // MARK: - Sheet Sizing
+
+    @MainActor
+    func testSmallPortraitSheetLeavesRoomAroundTallPagesAndTracksWindowResizing() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let media = LifecycleMediaView()
+        media.height = { _ in 600 }
+        let controller = WelcomeViewController(pages: [
+            WelcomePage(id: "tall", title: "A taller page", media: WelcomeMedia { media },
+                        options: [WelcomeOption(id: "last", title: "The final choice")])
+        ], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        host.window.frame.size = CGSize(width: 669, height: 951)
+        host.presenter.traitOverrides.horizontalSizeClass = .regular
+        await host.present(controller, forcingFullScreen: false)
+        let container = try XCTUnwrap(controller.presentationController?.containerView)
+
+        // The presentation container inherits the simulator's real window traits independently
+        // of the presenter override. Both must represent the mocked regular-width window.
+        container.traitOverrides.horizontalSizeClass = .regular
+        container.updateTraitsIfNeeded()
+        container.setNeedsLayout()
+        container.layoutIfNeeded()
+        layout(controller)
+        func availableBounds() -> CGRect {
+            container.bounds.inset(by: container.safeAreaInsets).insetBy(dx: 16, dy: 16)
+        }
+        XCTAssertEqual(controller.preferredContentSize.width, 540, accuracy: 0.5)
+        XCTAssertEqual(controller.preferredContentSize.height, floor(availableBounds().height * 0.8), accuracy: 0.5)
+        XCTAssertEqual(media.bounds.width, 476, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(media.measuredWidths.last), media.bounds.width, accuracy: 0.5)
+
+        // A capped sheet scrolls its last choice fully above the footer instead of clipping it.
+        let scroll: UIScrollView = try find("welcome.content.tall", in: controller.view)
+        let option: UIControl = try find("welcome.option.tall.last", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        XCTAssertLessThanOrEqual(option.convert(option.bounds, to: controller.view).maxY,
+                                 primary.convert(primary.bounds, to: controller.view).minY)
+
+        // A regular-width resize can cross the small-window threshold without changing traits.
+        host.window.frame.size.width = 820
+        host.window.layoutIfNeeded()
+        container.setNeedsLayout()
+        container.layoutIfNeeded()
+        layout(controller)
+        XCTAssertEqual(controller.preferredContentSize.width, WelcomeAppearance().maximumContentWidth + 64, accuracy: 0.5)
+        XCTAssertGreaterThan(controller.preferredContentSize.height, availableBounds().height * 0.8)
+
+        host.window.frame.size = CGSize(width: 669, height: 880)
+        host.window.layoutIfNeeded()
+        container.setNeedsLayout()
+        container.layoutIfNeeded()
+        layout(controller)
+        XCTAssertEqual(controller.preferredContentSize.width, 540, accuracy: 0.5)
+        XCTAssertEqual(controller.preferredContentSize.height, floor(availableBounds().height * 0.8), accuracy: 0.5)
+
+        // Folding back to compact width restores the full-screen presentation.
+        host.presenter.traitOverrides.horizontalSizeClass = .compact
+        host.presenter.updateTraitsIfNeeded()
+        container.traitOverrides.horizontalSizeClass = .compact
+        container.updateTraitsIfNeeded()
+        container.setNeedsLayout()
+        container.layoutIfNeeded()
+        layout(controller)
+        XCTAssertEqual(controller.view.frame, container.bounds)
+        XCTAssertEqual(controller.presentationBackgroundView.layer.cornerRadius, 0)
+    }
+
+    @MainActor
+    func testSmallPortraitSheetKeepsAccessibilityAndHostSizes() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let media = LifecycleMediaView()
+        media.height = { _ in 600 }
+        let controller = WelcomeViewController(pages: [informationPage("only", media: WelcomeMedia { media })],
+                                               entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        host.window.frame.size = CGSize(width: 669, height: 951)
+        host.presenter.traitOverrides.horizontalSizeClass = .regular
+        await host.present(controller, forcingFullScreen: false)
+        let container = try XCTUnwrap(controller.presentationController?.containerView)
+        container.traitOverrides.horizontalSizeClass = .regular
+        container.updateTraitsIfNeeded()
+        container.setNeedsLayout()
+        container.layoutIfNeeded()
+        layout(controller)
+        let smallerSize = controller.preferredContentSize
+
+        controller.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+        controller.updateTraitsIfNeeded()
+        descendants(controller.view).forEach { $0.updateTraitsIfNeeded() }
+        layout(controller)
+        XCTAssertGreaterThan(controller.preferredContentSize.width, smallerSize.width)
+        XCTAssertGreaterThan(controller.preferredContentSize.height, smallerSize.height)
+
+        // A host's explicit size takes precedence at every text size and window size.
+        controller.preferredContentSize = CGSize(width: 500, height: 800)
+        controller.traitOverrides.preferredContentSizeCategory = .large
+        controller.updateTraitsIfNeeded()
+        descendants(controller.view).forEach { $0.updateTraitsIfNeeded() }
+        layout(controller)
+        XCTAssertEqual(controller.preferredContentSize, CGSize(width: 500, height: 800))
+    }
+
+    @MainActor
+    func testAutomaticSheetMeasuresPagesAtTheWidthTheWindowCanGrant() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let media = LifecycleMediaView()
+        let controller = WelcomeViewController(pages: [informationPage("only", media: WelcomeMedia { media })],
+                                               entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        host.window.frame.size = CGSize(width: 500, height: 951)
+        host.presenter.traitOverrides.horizontalSizeClass = .regular
+        await host.present(controller, forcingFullScreen: false)
+        let container = try XCTUnwrap(controller.presentationController?.containerView)
+        container.traitOverrides.horizontalSizeClass = .regular
+        container.updateTraitsIfNeeded()
+        container.setNeedsLayout()
+        container.layoutIfNeeded()
+        layout(controller)
+        let available = container.bounds.inset(by: container.safeAreaInsets).insetBy(dx: 16, dy: 16)
+        XCTAssertEqual(controller.preferredContentSize.width, available.width, accuracy: 0.5)
+        XCTAssertEqual(media.bounds.width, available.width - 64, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(media.measuredWidths.last), media.bounds.width, accuracy: 0.5)
+    }
 
     @MainActor
     func testSheetSizeFitsTheTallestPageExactly() async throws {
@@ -1801,6 +1980,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         ], entrance: nil)
         let host = try ModalHost()
         defer { host.close() }
+        host.window.frame.size = CGSize(width: 820, height: 1180)
         await host.present(controller, forcingFullScreen: false)
         host.presenter.traitOverrides.horizontalSizeClass = .regular
         host.presenter.updateTraitsIfNeeded()
@@ -1875,6 +2055,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         ], entrance: nil)
         let host = try ModalHost()
         defer { host.close() }
+        host.window.frame.size = CGSize(width: 820, height: 1180)
         let screenHeight = host.window.bounds.height
         await host.present(controller, forcingFullScreen: false)
         host.presenter.traitOverrides.horizontalSizeClass = .regular
@@ -2031,6 +2212,7 @@ final class WelcomeViewControllerTests: XCTestCase {
             informationPage("second")
         ], entrance: nil)
         let host = try ModalHost()
+        host.window.frame.size = CGSize(width: 820, height: 1180)
         await host.present(controller, forcingFullScreen: false)
         host.presenter.traitOverrides.horizontalSizeClass = .regular
         host.presenter.updateTraitsIfNeeded()
@@ -2081,6 +2263,88 @@ final class WelcomeViewControllerTests: XCTestCase {
         let mediaFrame = media.convert(media.bounds, to: controller.view)
         XCTAssertGreaterThanOrEqual(mediaFrame.minY, back.frame.maxY)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+    }
+
+    @MainActor
+    func testOverflowingPageUsesClearTopSpaceAndKeepsItsLastOptionReachable() throws {
+        let media = LifecycleMediaView()
+        media.height = { _ in 600 }
+        let page = WelcomePage(id: "tall", title: "Choose how to begin", media: WelcomeMedia { media },
+                               options: [WelcomeOption(id: "last", title: "Add starter projects")])
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        content.contentInsets = UIEdgeInsets(top: 8, left: 0, bottom: 100, right: 0)
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 400))
+        defer { host.close() }
+        layout(controller)
+        let scroll: UIScrollView = try find("welcome.content.tall", in: content)
+        let originalHeight = scroll.contentSize.height
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 32, accuracy: 0.5)
+
+        // Controls in a side gutter leave the top clear, even when the page still needs to scroll.
+        content.navigationReserve = 8
+        content.navigationObstacles = []
+        layout(controller)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 8, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentSize.height, originalHeight - 24, accuracy: 0.5)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+
+        // Reclaiming the top must preserve the bottom padding that lets the final choice clear the footer.
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        let option: UIControl = try find("welcome.option.tall.last", in: content)
+        let optionFrame = option.convert(option.bounds, to: content)
+        let visibleBounds = content.bounds.inset(by: content.contentInsets)
+        XCTAssertTrue(visibleBounds.contains(optionFrame))
+        XCTAssertEqual(visibleBounds.maxY - optionFrame.maxY, WelcomePageContentView.scrollingPadding, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testFittingPageUsesSafeTopUnlessAnElementOverlapsNavigation() throws {
+        let media = LifecycleMediaView()
+        media.width = { _ in 100 }
+        media.height = { _ in 100 }
+        let content = WelcomePageContentView(page: informationPage("short", media: WelcomeMedia { media }),
+                                             appearance: WelcomeAppearance()) { _, _ in }
+        content.contentInsets = UIEdgeInsets(top: 100, left: 0, bottom: 100, right: 0)
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 500))
+        defer { host.close() }
+        layout(controller)
+
+        let scroll: UIScrollView = try find("welcome.content.short", in: content)
+        let reservedTop = media.convert(media.bounds, to: content).minY
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+
+        // Skip sits beside the narrow media. Empty space in the composition can share its row.
+        let skip = CGRect(x: 240, y: 56, width: 44, height: 44)
+        content.navigationReserve = 80
+        content.navigationObstacles = [skip]
+        layout(controller)
+        let safeFrame = media.convert(media.bounds, to: content)
+        XCTAssertLessThan(safeFrame.minY, reservedTop)
+        XCTAssertLessThan(safeFrame.minY, skip.maxY)
+        XCTAssertFalse(safeFrame.intersects(skip))
+        XCTAssertGreaterThan(safeFrame.minY, 20 + 8, "A short page keeps its balanced placement instead of pinning to the top.")
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentOffset, .zero)
+
+        // A visible Back button would overlap the media, so the same page must keep its reserved row.
+        let back = CGRect(x: 32, y: 56, width: 44, height: 44)
+        XCTAssertTrue(safeFrame.intersects(back))
+        content.navigationObstacles = [back, skip]
+        layout(controller)
+        let reservedFrame = media.convert(media.bounds, to: content)
+        XCTAssertEqual(reservedFrame.minY, reservedTop, accuracy: 0.5)
+        XCTAssertFalse(reservedFrame.intersects(back))
+        XCTAssertEqual(scroll.contentOffset, .zero)
+
+        // Hiding Back frees that space again without changing the user's resting scroll position.
+        content.navigationObstacles = [skip]
+        layout(controller)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, safeFrame.minY, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentOffset, .zero)
     }
 
     // MARK: - Page Fixtures

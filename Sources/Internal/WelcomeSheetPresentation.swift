@@ -192,7 +192,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 internal final class WelcomeSheetPresentationController: UIPresentationController {
 
     /// The closest the sheet comes to the edges of the safe area.
-    private static let screenMargin: CGFloat = 16
+    static let screenMargin: CGFloat = 16
 
     /// The size used until the presented controller reports one of its own.
     private static let fallbackSize = CGSize(width: 540, height: 620)
@@ -316,6 +316,8 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         blurView.frame = containerView.bounds
         dimmingView.frame = containerView.bounds
         presentedView?.frame = frameOfPresentedViewInContainerView
+        // Window-relative sizing can change even while the sheet still fits its old frame.
+        presentedView?.setNeedsLayout()
     }
 
     /// Resizes the sheet when the flow measures a new size, such as after a text size change.
