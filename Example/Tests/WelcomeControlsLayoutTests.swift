@@ -7,10 +7,13 @@ import UIKit
 final class WelcomeControlsLayoutTests: XCTestCase {
 
     func testCompactRowsClearBothCameraCornersWithoutReservingASideMargin() {
+        // A landscape screen with the camera near its top-left corner, inside an 84 by 82-point reserved corner.
         let bounds = CGRect(x: 0, y: 0, width: 678, height: 466)
         let topCamera = CGRect(x: 29.333, y: 29.333, width: 37, height: 37)
         let topCorner = CGRect(x: 0, y: 0, width: 84, height: 82)
+
         for atTop in [true, false] {
+            // Keep the camera top left, or rotate it to bottom right, with the bar's strip on its side.
             let camera = atTop ? topCamera : rotated(topCamera, in: bounds)
             let corner = atTop ? topCorner : rotated(topCorner, in: bounds)
             let insets = UIEdgeInsets(top: 0, left: atTop ? 84 : 0,
@@ -18,24 +21,33 @@ final class WelcomeControlsLayoutTests: XCTestCase {
             let strip = CGRect(x: atTop ? 0 : 594, y: 0, width: 84, height: 432)
             let layout = measure(bounds: bounds, safeAreaInsets: insets, compact: true,
                                  strip: strip, occlusions: [camera, corner])
+
+            // The bar follows the camera's edge, as tall as its corner, and the page needs no side margin.
             XCTAssertEqual(layout.isAtTop, atTop)
             XCTAssertEqual(layout.background.height, 82, accuracy: 0.001)
             XCTAssertEqual(layout.contentInsets.left, 0)
             XCTAssertEqual(layout.contentInsets.right, 0)
             XCTAssertNil(layout.navigationRowTop)
             XCTAssertFalse(layout.hasVerticalGutter)
+
             // Pages show the bar's background as content passes its inner edge.
             XCTAssertEqual(layout.headerBottom, atTop ? layout.background.maxY : nil)
             XCTAssertEqual(layout.footerTop, atTop ? nil : layout.background.minY)
+
+            // The usable page area avoids the camera, its corner, and the bar's background.
             let usable = bounds.inset(by: layout.contentInsets)
             XCTAssertFalse(usable.intersects(camera))
             XCTAssertFalse(usable.intersects(corner))
             XCTAssertFalse(usable.intersects(layout.background))
+
+            // Every control stays on screen, centered on the camera's height without overlapping it.
             for frame in controlFrames(layout) {
                 XCTAssertTrue(bounds.contains(frame))
                 XCTAssertFalse(frame.intersects(camera))
                 XCTAssertEqual(frame.midY, camera.midY, accuracy: 0.001)
             }
+
+            // The bar meets the camera's screen edge, 16 points from the camera and 32 from the far edge.
             if atTop {
                 XCTAssertEqual(layout.background.minY, bounds.minY)
                 XCTAssertEqual(layout.controls.back.minX - camera.maxX, 16, accuracy: 0.001)
@@ -49,22 +61,31 @@ final class WelcomeControlsLayoutTests: XCTestCase {
     }
 
     func testCompactRightToLeftLayoutKeepsTheCameraGapOnItsPhysicalSide() {
+        // A landscape screen with the camera top left, in its reserved corner above the system bar's left strip.
         let bounds = CGRect(x: 0, y: 0, width: 678, height: 466)
         let camera = CGRect(x: 29.333, y: 29.333, width: 37, height: 37)
         let corner = CGRect(x: 0, y: 0, width: 84, height: 82)
         let insets = UIEdgeInsets(top: 0, left: 84, bottom: 34, right: 0)
         let strip = CGRect(x: 0, y: 0, width: 84, height: 432)
+
+        // Lay out the same compact row in each reading direction.
         let leftToRight = measure(bounds: bounds, safeAreaInsets: insets, compact: true,
                                   strip: strip, occlusions: [camera, corner])
         let rightToLeft = measure(bounds: bounds, safeAreaInsets: insets, compact: true,
                                   rightToLeft: true, strip: strip, occlusions: [camera, corner])
+
+        // Back and Skip swap sides for a right-to-left interface.
         XCTAssertLessThan(leftToRight.controls.back.maxX, leftToRight.controls.skip.minX)
         XCTAssertGreaterThan(rightToLeft.controls.back.minX, rightToLeft.controls.skip.maxX)
+
+        // The 16-point gap stays beside the camera, now next to the primary button, and nothing else changes size.
         XCTAssertEqual(rightToLeft.controls.primary.minX - camera.maxX, 16, accuracy: 0.001)
         XCTAssertEqual(bounds.maxX - rightToLeft.controls.back.maxX, 32, accuracy: 0.001)
         XCTAssertEqual(rightToLeft.controls.primary.width, leftToRight.controls.primary.width)
         XCTAssertEqual(rightToLeft.background, leftToRight.background)
         XCTAssertEqual(rightToLeft.contentInsets, leftToRight.contentInsets)
+
+        // Every mirrored control stays on screen and clear of the camera.
         for frame in controlFrames(rightToLeft) {
             XCTAssertTrue(bounds.contains(frame))
             XCTAssertFalse(frame.intersects(camera))

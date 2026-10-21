@@ -6,6 +6,7 @@ import XCTest
 final class WelcomeSheetLayoutTests: XCTestCase {
 
     func testSmallPortraitWindowsLeaveRoomAroundTheSheet() {
+        // A small portrait window keeps the sheet stacked, at the default width.
         let layout = sheetLayout(window: CGSize(width: 669, height: 951))
         XCTAssertFalse(layout.isWide)
         XCTAssertEqual(width(of: layout), 540)
@@ -25,6 +26,7 @@ final class WelcomeSheetLayoutTests: XCTestCase {
     }
 
     func testLargerWindowsFitTheContentWidthAndTallestPage() {
+        // A larger window fits the content and its margins, and grows to the tallest page.
         let layout = sheetLayout(window: CGSize(width: 820, height: 1180))
         XCTAssertFalse(layout.isWide)
         XCTAssertEqual(width(of: layout), 600 + 64)
@@ -35,13 +37,16 @@ final class WelcomeSheetLayoutTests: XCTestCase {
     }
 
     func testShortWindowsGoWideUnlessTheHostChoseASize() {
+        // A window shorter than 800 points puts the pages side by side in a fixed-width sheet.
         let window = CGSize(width: 820, height: 700)
         let wide = sheetLayout(window: window)
         XCTAssertTrue(wide.isWide)
         XCTAssertEqual(width(of: wide), 736)
+
         // Side-by-side pages are short, so the sheet fits them without the default minimum.
         XCTAssertEqual(wide.size(width: 736, fittingHeight: 400).height, 400)
 
+        // A host-chosen size keeps the stacked layout at the content's width instead.
         let hostSized = sheetLayout(window: window, hostSize: true)
         XCTAssertFalse(hostSized.isWide)
         XCTAssertEqual(width(of: hostSized), 664)
@@ -52,6 +57,7 @@ final class WelcomeSheetLayoutTests: XCTestCase {
     }
 
     func testFrameCentersOnTheWindowAndShiftsOnlyForAnUnevenSafeArea() {
+        // A wide window whose safe area is inset only at the top.
         let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let space = WelcomeSheetLayout.Space(bounds: bounds,
                                              safeBounds: bounds.inset(by: UIEdgeInsets(top: 100, left: 0, bottom: 0, right: 0)))

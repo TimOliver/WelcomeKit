@@ -8,6 +8,8 @@ final class WelcomeSheetSizingTests: XCTestCase {
     @MainActor
     func testSmallPortraitSheetLeavesRoomAroundTallPagesAndTracksWindowResizing() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+
+        // Present a page with very tall media as a sheet in a small, portrait, regular-width window.
         let media = LifecycleMediaView()
         media.height = { _ in 600 }
         let controller = WelcomeViewController(pages: [
@@ -28,9 +30,13 @@ final class WelcomeSheetSizingTests: XCTestCase {
         container.setNeedsLayout()
         container.layoutIfNeeded()
         layout(controller)
+
+        // The room a sheet may occupy, inset from the container's safe area.
         func availableBounds() -> CGRect {
             container.bounds.inset(by: container.safeAreaInsets).insetBy(dx: 16, dy: 16)
         }
+
+        // The sheet takes the minimum width and 80% of that height, and the media fills the content width.
         XCTAssertEqual(controller.preferredContentSize.width, 540, accuracy: 0.5)
         XCTAssertEqual(controller.preferredContentSize.height, floor(availableBounds().height * 0.8), accuracy: 0.5)
         XCTAssertEqual(media.bounds.width, 476, accuracy: 0.5)
@@ -54,6 +60,7 @@ final class WelcomeSheetSizingTests: XCTestCase {
         XCTAssertEqual(controller.preferredContentSize.width, WelcomeAppearance().maximumContentWidth + 64, accuracy: 0.5)
         XCTAssertGreaterThan(controller.preferredContentSize.height, availableBounds().height * 0.8)
 
+        // Shrinking back to a small window returns the sheet to the minimum width and the 80% height cap.
         host.window.frame.size = CGSize(width: 669, height: 880)
         host.window.layoutIfNeeded()
         container.setNeedsLayout()
@@ -79,6 +86,8 @@ final class WelcomeSheetSizingTests: XCTestCase {
         guard #available(iOS 17.0, *) else {
             throw XCTSkip("Overriding the presenting controller's size class needs iOS 17.")
         }
+
+        // Present a short page and a tall one, with media, a body, and options, as a regular-width sheet.
         let media = WelcomeMedia {
             let view = LifecycleMediaView()
             view.height = { _ in 300 }
@@ -137,6 +146,8 @@ final class WelcomeSheetSizingTests: XCTestCase {
         guard #available(iOS 17.0, *) else {
             throw XCTSkip("Trait overrides need iOS 17.")
         }
+
+        // Host a page of long, wrapping text at the standard text size.
         let controller = WelcomeViewController(pages: [
             WelcomePage(id: "wordy", title: "A title that wraps onto more lines as the text grows",
                         body: .plain(String(repeating: "Body text that wraps across the page. ", count: 40)),
@@ -144,18 +155,24 @@ final class WelcomeSheetSizingTests: XCTestCase {
         ], entrance: nil)
         let host = ViewHost(controller)
         defer { host.close() }
+
+        // Even at the standard size, the page needs more than the default sheet height.
         let standardHeight = controller.preferredContentSize.height
         XCTAssertGreaterThan(standardHeight, 620)
 
+        // Switch to an accessibility text size.
         setContentSizeCategory(.accessibilityLarge, on: controller, in: host)
         layout(controller)
 
+        // The sheet grows taller to fit the larger text.
         XCTAssertGreaterThan(controller.preferredContentSize.height, standardHeight)
     }
 
     @MainActor
     func testSheetGoesWideWithSideBySidePagesOnAShortScreen() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+
+        // Present a page with media as a sheet in a tall, regular-width window.
         let media = WelcomeMedia {
             let view = LifecycleMediaView()
             view.height = { _ in 200 }
@@ -173,6 +190,8 @@ final class WelcomeSheetSizingTests: XCTestCase {
         host.presenter.traitOverrides.horizontalSizeClass = .regular
         host.presenter.updateTraitsIfNeeded()
         layout(controller)
+
+        // Find the page's media and title, measured in the controller's coordinate space.
         let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
         let mediaView = try XCTUnwrap(descendants(scroll).first { $0 is LifecycleMediaView })
         let title: UIView = try find("welcome.title.first", in: controller.view)
@@ -194,6 +213,8 @@ final class WelcomeSheetSizingTests: XCTestCase {
 
         // The text and media sit one gap apart as a pair centered in the page.
         XCTAssertEqual(frame(title).minX, controller.view.bounds.width - frame(mediaView).maxX, accuracy: 1)
+
+        // Back and Skip stay inside the sheet's top corners, with the primary button below the media.
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
         let primary: UIButton = try find("welcome.primary", in: controller.view)

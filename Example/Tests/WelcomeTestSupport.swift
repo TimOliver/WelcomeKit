@@ -24,6 +24,7 @@ extension XCTestCase {
     func assertAccent(_ expected: UIColor, for optionID: String,
                               in controller: WelcomeViewController,
                               file: StaticString = #filePath, line: UInt = #line) throws {
+        // Find the primary button, the page indicator, and the option with its switch.
         let primary: UIButton = try find("welcome.primary", in: controller.view, file: file, line: line)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view, file: file, line: line)
         let option: UIControl = try find(optionID, in: controller.view, file: file, line: line)
@@ -31,14 +32,20 @@ extension XCTestCase {
                                          file: file, line: line)
         let configuration = try XCTUnwrap(primary.configuration, file: file, line: line)
 
+        // The controller and the primary button take the accent directly.
         XCTAssertEqual(controller.view.tintColor, expected, file: file, line: line)
         XCTAssertEqual(primary.tintColor, expected, file: file, line: line)
+
+        // The primary button's fill is derived from its tint rather than set as a fixed color.
         XCTAssertNil(configuration.baseBackgroundColor, file: file, line: line)
         XCTAssertEqual(configuration.background.resolvedBackgroundColor(for: primary.tintColor)
             .resolvedColor(with: primary.traitCollection), expected.resolvedColor(with: primary.traitCollection),
                        file: file, line: line)
+
         // The page indicator follows the title color rather than the accent.
         XCTAssertEqual(progress.currentPageIndicatorTintColor, WelcomeAppearance().titleColor, file: file, line: line)
+
+        // The option and its switch use the accent, while the row keeps the secondary background.
         XCTAssertEqual(option.tintColor, expected, file: file, line: line)
         XCTAssertEqual(optionSwitch.onTintColor, expected, file: file, line: line)
         XCTAssertEqual(optionSwitch.isOn, option.isSelected, file: file, line: line)
@@ -50,20 +57,26 @@ extension XCTestCase {
     @MainActor
     func assertPageContentClearsControls(_ pageID: WelcomePage.ID, in controller: WelcomeViewController,
                                                  file: StaticString = #filePath, line: UInt = #line) throws {
+        // Find the pages, the controls around them, and the current page's heading.
         let collection: UIScrollView = try find("welcome.pages", in: controller.view, file: file, line: line)
         let back = try navigationButton("welcome.back", in: controller, file: file, line: line)
         let skip = try navigationButton("welcome.skip", in: controller, file: file, line: line)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view, file: file, line: line)
         let heading: UIView = try find("welcome.title.\(pageID.rawValue)", in: controller.view,
                                         file: file, line: line)
+
+        // Compare everything in the controller's coordinate space.
         let safeBounds = controller.view.bounds.inset(by: controller.view.safeAreaInsets)
         let headingFrame = heading.convert(heading.bounds, to: controller.view)
 
+        // The pages fill the controller, and the visible heading sits between the top row and the footer.
         XCTAssertEqual(collection.frame, controller.view.bounds, file: file, line: line)
         XCTAssertGreaterThan(headingFrame.height, 0, file: file, line: line)
         XCTAssertGreaterThanOrEqual(headingFrame.minY, max(back.frame.maxY, skip.frame.maxY), file: file, line: line)
         XCTAssertLessThanOrEqual(headingFrame.maxY, progress.convert(progress.bounds, to: controller.view).minY,
                                  file: file, line: line)
+
+        // The heading also stays within the horizontal safe area.
         XCTAssertGreaterThanOrEqual(headingFrame.minX, safeBounds.minX, file: file, line: line)
         XCTAssertLessThanOrEqual(headingFrame.maxX, safeBounds.maxX, file: file, line: line)
     }
@@ -148,11 +161,13 @@ extension XCTestCase {
 
     @MainActor
     func layout(_ controller: UIViewController) {
+        // Lay out the controller, then the paging scroll view inside it.
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
         for pages in descendants(controller.view) where pages.accessibilityIdentifier == "welcome.pages" {
             pages.layoutIfNeeded()
         }
+
         // Width-dependent media heights are updated during the first layout pass.
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
@@ -272,12 +287,15 @@ final class ModalHost {
     /// Presents the controller, covering the screen unless the test wants the controller's own
     /// adaptive presentation.
     func present(_ controller: UIViewController, forcingFullScreen: Bool = true, animated: Bool = false) async {
+        // Show the window first, waiting until its presenter has fully appeared.
         if window.isHidden {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 presenter.onNextAppearance = { continuation.resume() }
                 window.makeKeyAndVisible()
             }
         }
+
+        // Present the controller, waiting until UIKit reports the presentation complete.
         if forcingFullScreen {
             controller.modalPresentationStyle = .fullScreen
         }
@@ -293,10 +311,12 @@ final class ModalHost {
     }
 
     func close() {
+        // Hide the temporary window and release its presenter.
         let shouldRestoreKeyWindow = window.isKeyWindow
         window.isHidden = true
         window.rootViewController = nil
 
+        // Return key status to the window that held it before the test.
         if shouldRestoreKeyWindow, let previousKeyWindow, !previousKeyWindow.isHidden {
             previousKeyWindow.makeKey()
         }
@@ -330,6 +350,7 @@ final class ViewHost {
 
     init(_ controller: UIViewController, size: CGSize = CGSize(width: 390, height: 844),
          tintColor: UIColor? = nil, attachesToWindow: Bool = false) {
+        // Build a window of the requested size around a plain container controller.
         self.controller = controller
         window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.tintColor = tintColor

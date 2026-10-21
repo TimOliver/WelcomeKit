@@ -7,6 +7,7 @@ final class WelcomeTintTests: XCTestCase {
 
     @MainActor
     func testDefaultTintFollowsTheHostAfterPreloadingAndAcrossPageChanges() throws {
+        // Create two host tints and a flow with no tint of its own.
         let firstTint = UIColor(red: 0.55, green: 0.18, blue: 0.75, alpha: 1)
         let nextTint = UIColor(red: 0.16, green: 0.62, blue: 0.35, alpha: 1)
         let controller = WelcomeViewController(pages: [
@@ -22,10 +23,12 @@ final class WelcomeTintTests: XCTestCase {
         XCTAssertTrue(controller.view.window === host.window)
         try assertAccent(firstTint, for: "welcome.option.first.samples", in: controller)
 
+        // Changing the host's tint updates the visible page.
         host.window.tintColor = nextTint
         layout(controller)
         try assertAccent(nextTint, for: "welcome.option.first.samples", in: controller)
 
+        // Toggling an option keeps the current tint.
         let option: UIControl = try find("welcome.option.first.samples", in: controller.view)
         option.sendActions(for: .touchUpInside)
         XCTAssertFalse(option.isSelected)
@@ -40,6 +43,7 @@ final class WelcomeTintTests: XCTestCase {
 
     @MainActor
     func testExplicitTintOverridesTheHostUntilTheRootViewOverrideIsCleared() throws {
+        // A flow with its own tint uses it, even in a window with a different one.
         let overrideTint = UIColor(red: 0.9, green: 0.42, blue: 0.08, alpha: 1)
         let hostTint = UIColor(red: 0.2, green: 0.65, blue: 0.55, alpha: 1)
         var appearance = WelcomeAppearance()
@@ -55,6 +59,7 @@ final class WelcomeTintTests: XCTestCase {
         defer { host.close() }
         try assertAccent(overrideTint, for: "welcome.option.choices.samples", in: controller)
 
+        // The flow's tint still wins after the host's tint changes.
         host.window.tintColor = hostTint
         layout(controller)
         try assertAccent(overrideTint, for: "welcome.option.choices.samples", in: controller)
@@ -67,6 +72,7 @@ final class WelcomeTintTests: XCTestCase {
 
     @MainActor
     func testDynamicHostTintResolvesTheOptionSwitchWhenTheColorAppearanceChanges() throws {
+        // Host the flow in a window whose tint differs between light and dark appearances.
         let lightTint = UIColor(red: 0.65, green: 0.15, blue: 0.35, alpha: 1)
         let darkTint = UIColor(red: 0.95, green: 0.45, blue: 0.65, alpha: 1)
         let tint = UIColor { traits in
@@ -78,6 +84,7 @@ final class WelcomeTintTests: XCTestCase {
         let host = ViewHost(controller, tintColor: tint)
         defer { host.close() }
 
+        // In light appearance, the option's switch uses the light tint.
         controller.overrideUserInterfaceStyle = .light
         layout(controller)
         try assertAccent(tint, for: "welcome.option.choices.samples", in: controller)
@@ -85,6 +92,7 @@ final class WelcomeTintTests: XCTestCase {
         let optionSwitch = try XCTUnwrap(descendants(option).compactMap { $0 as? UISwitch }.first)
         XCTAssertEqual(optionSwitch.onTintColor?.resolvedColor(with: optionSwitch.traitCollection), lightTint)
 
+        // Switching to dark appearance re-resolves the switch to the dark tint.
         controller.overrideUserInterfaceStyle = .dark
         layout(controller)
         try assertAccent(tint, for: "welcome.option.choices.samples", in: controller)

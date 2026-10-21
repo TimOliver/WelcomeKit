@@ -9,6 +9,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testRenderedAnswersSurviveNavigationAcrossOptionPages() throws {
+        // Host a flow that alternates option pages with information pages.
         let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(pages: [
             optionsPage("preferences", choices: [
@@ -22,11 +23,14 @@ final class WelcomeNavigationTests: XCTestCase {
         controller.delegate = recorder
         let host = ViewHost(controller)
         defer { host.close() }
+
+        // The first page shows Skip but not Back.
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
         XCTAssertFalse(isShown(back))
         XCTAssertTrue(isShown(skip))
 
+        // Toggling options by touch and by VoiceOver updates them without reporting an outcome.
         let initialSync: UIControl = try find("welcome.option.preferences.sync", in: controller.view)
         XCTAssertTrue(initialSync.isSelected)
         initialSync.sendActions(for: .touchUpInside)
@@ -38,6 +42,7 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertTrue(samples.accessibilityTraits.contains(.selected))
         XCTAssertTrue(recorder.outcomes.isEmpty)
 
+        // Continue walks forward to the last page, selecting an option on the way.
         try tap("welcome.primary", in: controller)
         XCTAssertEqual(controller.currentPageID, "information")
         XCTAssertTrue(isShown(back))
@@ -73,17 +78,21 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertTrue(restoredSamples.isSelected)
         restoredSamples.sendActions(for: .touchUpInside)
 
+        // Only the final Continue on the last page reports an outcome.
         try tap("welcome.primary", in: controller)
         try tap("welcome.primary", in: controller)
         try tap("welcome.primary", in: controller)
         XCTAssertTrue(recorder.outcomes.isEmpty)
         try tap("welcome.primary", in: controller)
 
+        // The outcome carries every answer, and the controller stays where the host put it.
         XCTAssertEqual(recorder.outcomes, [.completed(WelcomeAnswers(values: [
             "sync": false, "samples": false, "analytics": true
         ]))])
         XCTAssertTrue(controller.parent === host.container)
         XCTAssertTrue(controller.view.superview === host.container.view)
+
+        // Once finished, the flow ignores further swipes and taps and reports nothing more.
         let pages: UIScrollView = try find("welcome.pages", in: controller.view)
         XCTAssertFalse(pages.isUserInteractionEnabled)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
@@ -97,6 +106,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testSkipDiscardsPendingEditsAndReportsOneOutcome() throws {
+        // Host a two-page flow whose first page has an option.
         let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(pages: [
             optionsPage("privacy", choices: [WelcomeOption(id: "analytics", title: "Analytics")]),
@@ -105,10 +115,13 @@ final class WelcomeNavigationTests: XCTestCase {
         controller.delegate = recorder
         let host = ViewHost(controller)
         defer { host.close() }
+
+        // Find the option and Skip, which starts out enabled.
         let option: UIControl = try find("welcome.option.privacy.analytics", in: controller.view)
         let skip = try navigationButton("welcome.skip", in: controller)
         XCTAssertTrue(skip.isEnabled)
 
+        // Skipping after an edit reports a plain skip, then disables Skip.
         option.sendActions(for: .touchUpInside)
         XCTAssertTrue(option.isSelected)
         XCTAssertTrue(recorder.outcomes.isEmpty)
@@ -117,6 +130,7 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertTrue(controller.parent === host.container)
         XCTAssertFalse(skip.isEnabled)
 
+        // Later taps neither move the flow nor report a second outcome.
         try tap("welcome.primary", in: controller)
         try tap("welcome.skip", in: controller)
         XCTAssertEqual(controller.currentPageID, "privacy")
@@ -125,6 +139,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testSinglePageUsesHostStringsAndLeavesModalDismissalToTheHost() async throws {
+        // Present a single-page flow modally with custom button titles.
         let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(
             pages: [informationPage("only")],
@@ -136,6 +151,8 @@ final class WelcomeNavigationTests: XCTestCase {
         await host.present(controller)
         layout(controller)
         XCTAssertTrue(host.presenter.presentedViewController === controller)
+
+        // Find the primary button and page indicator.
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
 
@@ -147,8 +164,10 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertEqual(progress.currentPage, 0)
         XCTAssertTrue(controller.isModalInPresentation)
 
+        // Finishing the flow reports completion.
         primary.sendActions(for: .touchUpInside)
 
+        // The flow stays presented and disabled until the host dismisses it.
         XCTAssertEqual(recorder.outcomes, [.completed(WelcomeAnswers(values: [:]))])
         XCTAssertTrue(host.presenter.presentedViewController === controller)
         XCTAssertFalse(controller.isBeingDismissed)
@@ -160,6 +179,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testMediaActivatesOnlyWhenVisibleAndSettledAndBalancesLifecycleCalls() throws {
+        // Each page's media records when it becomes active or inactive.
         var events: [String] = []
         var createdMedia = 0
         @MainActor func media(_ id: String) -> WelcomeMedia {
@@ -171,6 +191,8 @@ final class WelcomeNavigationTests: XCTestCase {
                 return view
             }
         }
+
+        // Media isn't created until the view loads, and stays inactive until the flow appears.
         let controller = WelcomeViewController(pages: [
             informationPage("first", media: media("first")),
             informationPage("second", media: media("second"))
@@ -182,15 +204,18 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertGreaterThan(createdMedia, 0)
         XCTAssertTrue(events.isEmpty)
 
+        // Appearing and settling activates the first page's media.
         appear(controller)
         controller.scrollViewDidEndDecelerating(collection)
         XCTAssertEqual(events, ["active:first"])
 
+        // Starting a drag deactivates it.
         controller.scrollViewWillBeginDragging(collection)
         collection.setContentOffset(CGPoint(x: collection.bounds.width * 0.4, y: 0), animated: false)
         layout(controller)
         XCTAssertEqual(events, ["active:first", "inactive:first"])
 
+        // Settling on the second page activates its media once, even with a repeated callback.
         collection.setContentOffset(CGPoint(x: collection.bounds.width, y: 0), animated: false)
         layout(controller)
         controller.scrollViewDidEndDecelerating(collection)
@@ -198,10 +223,13 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertEqual(controller.currentPageID, "second")
         XCTAssertEqual(events, ["active:first", "inactive:first", "active:second"])
 
+        // Disappearing and reappearing deactivates and reactivates the visible media.
         disappear(controller)
         XCTAssertEqual(events, ["active:first", "inactive:first", "active:second", "inactive:second"])
         appear(controller)
         XCTAssertEqual(events.last, "active:second")
+
+        // Finishing deactivates the media for good, so a later reappearance doesn't restart it.
         try tap("welcome.primary", in: controller)
         XCTAssertEqual(events, [
             "active:first", "inactive:first", "active:second", "inactive:second",
@@ -214,11 +242,14 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testMediaIsCreatedOncePerPageForTheLifeOfTheFlow() throws {
+        // Count each time the shared media factory makes a view.
         var createdMedia = 0
         let media = WelcomeMedia {
             createdMedia += 1
             return LifecycleMediaView()
         }
+
+        // Loading the view creates one media view per page.
         let controller = WelcomeViewController(pages: [
             informationPage("first", media: media), informationPage("second", media: media)
         ])
@@ -240,6 +271,8 @@ final class WelcomeNavigationTests: XCTestCase {
         guard !UIAccessibility.isReduceMotionEnabled else {
             throw XCTSkip("Animated navigation is disabled by the system Reduce Motion setting.")
         }
+
+        // Present a three-page flow modally so its transitions animate in a real window.
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
         ])
@@ -247,6 +280,8 @@ final class WelcomeNavigationTests: XCTestCase {
         defer { host.close() }
         await host.present(controller)
         layout(controller)
+
+        // Find the controls and record the page size before any transition.
         let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
@@ -256,16 +291,19 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertTrue(skip.isEnabled)
         let viewportSize = collection.bounds.size
 
+        // Continue starts an animated transition to the second page.
         primary.sendActions(for: .touchUpInside)
 
         // The buttons stay enabled mid-transition.
         XCTAssertTrue(primary.isEnabled)
         XCTAssertTrue(skip.isEnabled)
         XCTAssertEqual(controller.currentPageID, "first")
+
         // Dismiss before the animation advances from the starting page. Mutating
         // contentOffset here would cancel the animation through a different path.
         await host.dismiss()
 
+        // The interrupted transition lands on its target, which survives a same-size reappearance.
         XCTAssertEqual(controller.currentPageID, "second")
         XCTAssertEqual(collection.contentOffset.x, viewportSize.width, accuracy: 0.5)
         await host.present(controller)
@@ -287,6 +325,8 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertTrue(primary.isEnabled)
         primary.sendActions(for: .touchUpInside)
         back.sendActions(for: .touchUpInside)
+
+        // Interrupting again lands on the last redirected destination, the first page.
         await host.dismiss()
         XCTAssertEqual(controller.currentPageID, "first")
         XCTAssertFalse(isShown(back))
@@ -294,6 +334,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testBackCompletesAfterAViewportResizeInterruptsIt() throws {
+        // The first page's media counts its activations and keeps a reference to itself.
         var firstPageActivations = 0
         var firstPageDeactivations = 0
         var firstPageMedia: LifecycleMediaView?
@@ -305,6 +346,8 @@ final class WelcomeNavigationTests: XCTestCase {
             firstPageMedia = view
             return view
         }
+
+        // Host the flow, move to the second page, then let it appear.
         let controller = WelcomeViewController(pages: [
             informationPage("first", media: media), informationPage("second"), informationPage("third")
         ], entrance: nil)
@@ -323,6 +366,7 @@ final class WelcomeNavigationTests: XCTestCase {
         controller.view.frame.size = CGSize(width: 844, height: 390)
         layout(controller)
 
+        // The flow lands on the first page, with only Skip shown.
         XCTAssertEqual(controller.currentPageID, "first")
         XCTAssertEqual(collection.contentOffset.x, 0, accuracy: 0.5)
         XCTAssertTrue(collection.isScrollEnabled)
@@ -336,11 +380,14 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testBackAndSkipFadeWithTheScrollPosition() throws {
+        // Host a three-page flow.
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
         ], entrance: nil)
         let host = ViewHost(controller)
         defer { host.close() }
+
+        // Find the pages and both navigation buttons once the flow appears.
         let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
@@ -369,11 +416,14 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testPrimaryTitleFollowsTheDestinationBeforeThePageSettles() throws {
+        // Host a two-page flow.
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second")
         ], entrance: nil)
         let host = ViewHost(controller)
         defer { host.close() }
+
+        // The primary button starts as Continue on the first page.
         let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         appear(controller)
@@ -401,6 +451,8 @@ final class WelcomeNavigationTests: XCTestCase {
         guard !UIAccessibility.isReduceMotionEnabled else {
             throw XCTSkip("Button transitions settle immediately when Reduce Motion is enabled.")
         }
+
+        // Present a two-page flow modally so Continue animates.
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second")
         ], entrance: nil)
@@ -423,6 +475,8 @@ final class WelcomeNavigationTests: XCTestCase {
         guard !UIAccessibility.isReduceMotionEnabled else {
             throw XCTSkip("Button transitions settle immediately when Reduce Motion is enabled.")
         }
+
+        // Present a two-page flow modally so Continue animates.
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second")
         ], entrance: nil)
@@ -430,12 +484,15 @@ final class WelcomeNavigationTests: XCTestCase {
         defer { host.close() }
         await host.present(controller)
         layout(controller)
+
+        // Find the scroll view, each page's container, and Back.
         let pages: UIScrollView = try find("welcome.pages", in: controller.view)
         let first = try XCTUnwrap((try find("welcome.content.first", in: controller.view) as UIScrollView).superview)
         let second = try XCTUnwrap((try find("welcome.content.second", in: controller.view) as UIScrollView).superview)
         let back = try navigationButton("welcome.back", in: controller)
         let width = pages.bounds.width
 
+        // Continue starts the transition to the second page.
         try tap("welcome.primary", in: controller)
 
         // Back fades on the same spring as the pages, rather than jumping to its end state.
@@ -452,6 +509,8 @@ final class WelcomeNavigationTests: XCTestCase {
             samples.append(pages.layer.presentation()?.bounds.origin.x ?? pages.contentOffset.x)
             XCTAssertTrue(first.superview === pages && second.superview === pages)
         }
+
+        // The samples pass through intermediate positions, with steps that shrink as it settles.
         XCTAssertEqual(controller.currentPageID, "second")
         let moving = samples.filter { $0 > 0.5 && $0 < width - 0.5 }
         XCTAssertGreaterThan(moving.count, 3, "The page should pass through intermediate positions")
@@ -471,6 +530,8 @@ final class WelcomeNavigationTests: XCTestCase {
         guard !UIAccessibility.isReduceMotionEnabled else {
             throw XCTSkip("Button transitions settle immediately when Reduce Motion is enabled.")
         }
+
+        // Present a four-page flow modally so Continue animates.
         let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third"), informationPage("fourth")
@@ -480,10 +541,13 @@ final class WelcomeNavigationTests: XCTestCase {
         defer { host.close() }
         await host.present(controller)
         layout(controller)
+
+        // Find the scroll view and primary button.
         let pages: UIScrollView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let width = pages.bounds.width
 
+        // Waits for the scroll animation to finish, then a moment longer for its completion.
         func waitToSettle() async throws {
             for _ in 0..<80 where pages.layer.animationKeys()?.isEmpty == false {
                 try await Task.sleep(nanoseconds: 16_000_000)
@@ -516,6 +580,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testLayoutDuringARubberBandDoesNotDisturbTheScrollPosition() throws {
+        // Host a two-page flow in a window, where the scroll view can bounce.
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second")
         ], entrance: nil)
@@ -538,6 +603,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testSkipInterruptsASwipe() throws {
+        // Host a three-page flow that records its outcome.
         let recorder = OutcomeRecorder()
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
@@ -548,30 +614,37 @@ final class WelcomeNavigationTests: XCTestCase {
         let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         appear(controller)
 
+        // Skip stays enabled halfway through a drag and can be tapped.
         controller.scrollViewWillBeginDragging(collection)
         collection.setContentOffset(CGPoint(x: collection.bounds.width * 0.5, y: 0), animated: false)
         XCTAssertTrue(try navigationButton("welcome.skip", in: controller).isEnabled)
         try tap("welcome.skip", in: controller)
 
+        // The skip is reported and the pages stop responding to the swipe.
         XCTAssertEqual(recorder.outcomes, [.skipped])
         XCTAssertFalse(collection.isUserInteractionEnabled)
     }
 
     @MainActor
     func testInterruptedUserDragSnapsToTheNearestPageBeforeReappearing() throws {
+        // Host a two-page flow.
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second")
         ])
         let host = ViewHost(controller)
         defer { host.close() }
+
+        // Find the controls under test once the flow appears.
         let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         appear(controller)
         let width = collection.bounds.width
 
+        // Drag past and short of halfway, each time snapping to the nearer page.
         let expectations: [(Double, Int, WelcomePage.ID)] = [(0.65, 1, "second"), (0.35, 0, "first")]
         for (partialOffset, expectedIndex, expectedID) in expectations {
+            // Leave the drag partway between the pages.
             controller.scrollViewWillBeginDragging(collection)
             collection.setContentOffset(CGPoint(x: width * CGFloat(partialOffset), y: 0), animated: false)
             layout(controller)
@@ -587,6 +660,7 @@ final class WelcomeNavigationTests: XCTestCase {
             appear(controller)
             layout(controller)
 
+            // Reappearing keeps the snapped page, with the indicator and controls ready to use.
             XCTAssertEqual(controller.currentPageID, expectedID)
             XCTAssertEqual(collection.contentOffset.x, width * CGFloat(expectedIndex), accuracy: 0.5)
             XCTAssertEqual(progress.currentPage, expectedIndex)
@@ -597,6 +671,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testPageIndicatorFollowsTheScrollBeforeThePageSettles() throws {
+        // Host a three-page flow and let it appear.
         let controller = WelcomeViewController(pages: [
             informationPage("first"), informationPage("second"), informationPage("third")
         ], entrance: nil)
@@ -604,6 +679,8 @@ final class WelcomeNavigationTests: XCTestCase {
         defer { host.close() }
         layout(controller)
         appear(controller)
+
+        // Find the pages and the page indicator.
         let collection: UIScrollView = try find("welcome.pages", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let width = collection.bounds.width
@@ -620,8 +697,10 @@ final class WelcomeNavigationTests: XCTestCase {
 
     @MainActor
     func testPageIndicatorDoesNotJumpBackDuringInterruptedSwipes() throws {
+        // Run the same swipes in both layout directions.
         let strings = WelcomeStrings()
         for direction in [UISemanticContentAttribute.forceLeftToRight, .forceRightToLeft] {
+            // Host a four-page flow in this direction and let it appear.
             let controller = WelcomeViewController(pages: [
                 informationPage("first"), informationPage("second"),
                 informationPage("third"), informationPage("fourth")
@@ -631,6 +710,8 @@ final class WelcomeNavigationTests: XCTestCase {
             defer { host.close() }
             layout(controller)
             appear(controller)
+
+            // Find the controls under test and confirm the direction took effect.
             let pages: UIScrollView = try find("welcome.pages", in: controller.view)
             let progress: UIPageControl = try find("welcome.progress", in: controller.view)
             let primary: UIButton = try find("welcome.primary", in: controller.view)
@@ -638,6 +719,7 @@ final class WelcomeNavigationTests: XCTestCase {
             XCTAssertEqual(controller.view.effectiveUserInterfaceLayoutDirection,
                            isRightToLeft ? .rightToLeft : .leftToRight)
 
+            // Converts a page position into a content offset, mirrored for right-to-left.
             func offset(for position: CGFloat) -> CGPoint {
                 CGPoint(x: pages.bounds.width * (isRightToLeft ? 3 - position : position), y: 0)
             }
@@ -650,16 +732,19 @@ final class WelcomeNavigationTests: XCTestCase {
             ]
             var visibleIndex = 0
             for swipe in swipes {
+                // Catching the page keeps the visible dot and resets the title to Continue.
                 controller.scrollViewWillBeginDragging(pages)
                 XCTAssertEqual(progress.currentPage, visibleIndex,
                                "Catching a moving page must not flash the last settled page's dot.")
                 XCTAssertEqual(primary.configuration?.title, strings.continue,
                                "A new drag must discard the previous swipe's destination title.")
 
+                // Dragging moves the dot to whichever page is mostly on screen.
                 pages.contentOffset = offset(for: swipe.position)
                 visibleIndex = Int(swipe.position.rounded())
                 XCTAssertEqual(progress.currentPage, visibleIndex)
 
+                // Releasing toward a destination updates the title but leaves the dot and settled page.
                 var target = offset(for: swipe.destination)
                 controller.scrollViewWillEndDragging(pages, withVelocity: .zero,
                                                      targetContentOffset: &target)
