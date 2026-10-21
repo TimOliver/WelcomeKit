@@ -154,7 +154,7 @@ The public API lives directly under `Sources`. `WelcomeViewController` coordinat
 - `Internal/Layout/WelcomeControlsLayout` calculates control frames and usable page space from safe areas, traits, and occlusions. It also supplies the control spacing used when measuring a sheet.
 - `Internal/Layout/WelcomeSheetLayout` owns floating-sheet proportions, available window space, and centering.
 - `Internal/WelcomePageTransition` represents idle, swiping, and button-driven navigation as mutually exclusive states.
-- `Internal/Views` contains page composition, option rows, text, and the control background. `Internal/WelcomeSheetPresentation` handles modal adaptation and animations.
+- `Internal/Views` contains page composition, option rows, text, and the control background. `WelcomePagingView` holds the pages side by side, owns their geometry and right-to-left order, and reports swipes as page-level events. `Internal/WelcomeSheetPresentation` handles modal adaptation and animations.
 
 The layout helpers accept geometry directly, so tests can cover camera corners, vertical gutters, right-to-left controls, and older screen shapes without requiring a specific simulator orientation. Layout remains frame-based throughout.
 

@@ -64,10 +64,6 @@ public final class WelcomeViewController: UIViewController {
     /// The animation the first page plays once per presentation, or `nil` for none.
     private let entrance: WelcomeEntrance?
 
-    /// The horizontally paged container. It holds every page's content view side by side for the
-    /// life of the flow, so nothing is removed mid-animation and each page keeps its own state.
-    private let pagingScrollView = UIScrollView()
-
     /// Returns to the previous page. Hidden on the first page, and fades with the pages' scroll position.
     private let backButton = UIButton(type: .system)
 
@@ -99,6 +95,9 @@ public final class WelcomeViewController: UIViewController {
         }
         return content
     }
+
+    /// Pages horizontally between every page's content view, and owns their geometry.
+    private lazy var pagingView = WelcomePagingView(pages: contentViews)
 
     /// Advances to the next page, or completes the flow on the last page.
     private let primaryButton = UIButton(type: .system)
@@ -337,7 +336,7 @@ public final class WelcomeViewController: UIViewController {
         view.addSubview(presentationContentView)
 
         // Configure and scale all of the views
-        configurePagingScrollView()
+        configurePagingView()
         configureNavigationButtons()
         configureControls()
         updateControls()
@@ -352,7 +351,7 @@ public final class WelcomeViewController: UIViewController {
         // Lay out at the final size, show the current page, and start its media without announcing it.
         isVisible = true
         view.layoutIfNeeded()
-        pagingScrollView.contentOffset = contentOffset(forPage: state.index)
+        pagingView.scroll(toPage: state.index)
         settleOnVisiblePage(announce: false)
     }
 
@@ -365,7 +364,7 @@ public final class WelcomeViewController: UIViewController {
         deactivateContent()
 
         // Resolve an interrupted transition before the next appearance. A swipe snaps to the nearest page.
-        resolveTransition(otherwiseSettlingOn: nearestPageIndex())
+        resolveTransition(otherwiseSettlingOn: pagingView.nearestPage)
     }
 
     // MARK: - View Sizing & Layout
@@ -391,7 +390,7 @@ public final class WelcomeViewController: UIViewController {
         }
 
         // Restore the page only once the viewport has a real size that differs from the last pass.
-        let size = pagingScrollView.bounds.size
+        let size = pagingView.bounds.size
         guard size.width > 0, size.height > 0, size != previousViewportSize else { return }
         previousViewportSize = size
 
@@ -414,12 +413,12 @@ public final class WelcomeViewController: UIViewController {
         // animations alone: rotation lays out inside its own animation, and removing that would
         // snap the scroll view to its new size while the pages still slide into their new places.
         if pageTransition.programmaticDestination != nil {
-            pagingScrollView.layer.removeAllAnimations()
+            pagingView.layer.removeAllAnimations()
         }
 
         // Commit the page, jump straight to it, and end the transition.
         state.move(to: index)
-        pagingScrollView.contentOffset = contentOffset(forPage: state.index)
+        pagingView.scroll(toPage: state.index)
         stopTransition()
     }
 
@@ -512,8 +511,9 @@ public final class WelcomeViewController: UIViewController {
         pageControl.frame = frames.progress.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
         updatePageIndicatorPosition()
 
-        // Resize and reposition the pages for the current viewport.
-        layoutPages()
+        // Resize and reposition the pages for the current viewport and reading direction.
+        pagingView.isRightToLeft = isRightToLeft
+        pagingView.layoutPages(in: view.bounds)
 
         // Only an overflowing page may reclaim the navigation row, and it must still clear
         // whichever buttons are visible on that page. A side gutter has no buttons above it.
@@ -562,50 +562,17 @@ public final class WelcomeViewController: UIViewController {
 
     // MARK: - View Configuration
 
-    /// Configures edge-to-edge horizontal paging between the fixed navigation and footer, with
-    /// every page's content view added once for the life of the flow.
-    private func configurePagingScrollView() {
-        // Each page fills the viewport; vertical scrolling belongs to the page's content view.
-        pagingScrollView.backgroundColor = .clear
-        pagingScrollView.isPagingEnabled = true
-        pagingScrollView.showsHorizontalScrollIndicator = false
-        pagingScrollView.showsVerticalScrollIndicator = false
-        pagingScrollView.alwaysBounceVertical = false
-        pagingScrollView.contentInsetAdjustmentBehavior = .never
-        pagingScrollView.delegate = self
-        pagingScrollView.accessibilityIdentifier = "welcome.pages"
+    /// Adds the pager beneath the controls added after it, and connects its paging events.
+    private func configurePagingView() {
+        pagingView.accessibilityIdentifier = "welcome.pages"
+        pagingView.isRightToLeft = isRightToLeft
+        presentationContentView.addSubview(pagingView)
 
-        // Add every page once, then place the pager beneath the controls added after it.
-        for content in contentViews {
-            pagingScrollView.addSubview(content)
-        }
-        presentationContentView.addSubview(pagingScrollView)
-    }
-
-    /// Places each page side by side in reading order, so the first page is on the right in
-    /// right-to-left interfaces. Keeps the current offset; resizing restores the page separately.
-    private func layoutPages() {
-        // Assign only what has changed. Setting the content size, even to the same value, makes the
-        // scroll view pull its offset back within bounds, which would cut short a rubber-band bounce
-        // or a swipe's deceleration whenever a control update requests layout mid-scroll.
-        if pagingScrollView.frame != view.bounds {
-            pagingScrollView.frame = view.bounds
-        }
-
-        // Size every page to the viewport and place it in its reading-order slot.
-        let size = pagingScrollView.bounds.size
-        for (index, content) in contentViews.enumerated() {
-            let frame = CGRect(origin: CGPoint(x: pageOriginX(forPage: index), y: 0), size: size)
-            if content.frame != frame {
-                content.frame = frame
-            }
-        }
-
-        // Make the scrollable area exactly one viewport per page.
-        let contentSize = CGSize(width: size.width * CGFloat(contentViews.count), height: size.height)
-        if pagingScrollView.contentSize != contentSize {
-            pagingScrollView.contentSize = contentSize
-        }
+        // Route each paging event to the flow, which decides what it means for the current transition.
+        pagingView.onSwipeBegan = { [weak self] in self?.swipeDidBegin() }
+        pagingView.onScroll = { [weak self] in self?.pagesDidScroll() }
+        pagingView.onSwipeTargetChanged = { [weak self] index in self?.swipeWillLand(on: index) }
+        pagingView.onSettle = { [weak self] in self?.pagesDidSettle() }
     }
 
     /// Creates Back and Skip with the same appearance, so they can fade independently with the pages.
@@ -757,7 +724,7 @@ public final class WelcomeViewController: UIViewController {
 
         // Rapid swipes can interrupt deceleration before any page settles. Keep the indicator
         // on the visible page when a drag starts or ends, just as it is while scrolling.
-        pageControl.currentPage = nearestPageIndex()
+        pageControl.currentPage = pagingView.nearestPage
 
         // Every page is in the scroll view, so keep VoiceOver on the current one rather than
         // letting it wander onto pages off screen.
@@ -783,7 +750,7 @@ public final class WelcomeViewController: UIViewController {
     /// scroll position so both change in step with a swipe or an animated transition.
     private func updateNavigationButtonVisibility() {
         // Fade over the first and last page gaps, held back while the footer is still fading in.
-        let position = pagePosition()
+        let position = pagingView.position
         let lastIndex = CGFloat(state.pages.count - 1)
         let entrance = footerEntranceVisibility
         setVisibility(min(max(position, 0), 1) * entrance, of: backButton)
@@ -799,7 +766,7 @@ public final class WelcomeViewController: UIViewController {
         guard let slide = pageIndicatorSlide else { return }
 
         // Interpolate between the two positions, then convert from the view's coordinates to the footer's.
-        let progress = min(max(pagePosition(), 0), 1)
+        let progress = min(max(pagingView.position, 0), 1)
         let x = slide.withoutBack.minX + (slide.withBack.minX - slide.withoutBack.minX) * progress
         let footerOrigin = footerView.frame.origin
         pageControl.frame = CGRect(x: x - footerOrigin.x, y: slide.withBack.minY - footerOrigin.y,
@@ -820,50 +787,9 @@ public final class WelcomeViewController: UIViewController {
         }
     }
 
-    /// The page at the center of the viewport, including how far it is through a transition.
-    /// - Returns: A fractional index in the configured page order, or the settled page before layout.
-    private func pagePosition() -> CGFloat {
-        pagePosition(atContentOffsetX: pagingScrollView.contentOffset.x)
-    }
-
-    /// The page shown at a horizontal content offset, including how far it is between pages.
-    /// - Parameter offsetX: A horizontal content offset of the paging scroll view.
-    /// - Returns: A fractional index in the configured page order, or the settled page before layout.
-    private func pagePosition(atContentOffsetX offsetX: CGFloat) -> CGFloat {
-        let width = pagingScrollView.bounds.width
-        guard width > 0 else { return CGFloat(state.index) }
-
-        // Pages run in reverse in right-to-left interfaces, with the first page at the far end.
-        let position = offsetX / width
-        return isRightToLeft ? CGFloat(state.pages.count - 1) - position : position
-    }
-
-    /// The page closest to the center of the viewport.
-    /// - Parameter offsetX: A horizontal content offset, or the current one when `nil`.
-    /// - Returns: A valid page index.
-    private func nearestPageIndex(atContentOffsetX offsetX: CGFloat? = nil) -> Int {
-        let position = pagePosition(atContentOffsetX: offsetX ?? pagingScrollView.contentOffset.x)
-        return min(max(Int(position.rounded()), 0), state.pages.count - 1)
-    }
-
-    /// Whether pages run from right to left.
+    /// Whether pages and controls run from right to left.
     private var isRightToLeft: Bool {
         view.effectiveUserInterfaceLayoutDirection == .rightToLeft
-    }
-
-    /// The horizontal position of a page within the paging scroll view's content.
-    /// - Parameter index: A page index in the configured order.
-    /// - Returns: The page's leading edge in content coordinates.
-    private func pageOriginX(forPage index: Int) -> CGFloat {
-        let slot = isRightToLeft ? state.pages.count - 1 - index : index
-        return CGFloat(slot) * pagingScrollView.bounds.width
-    }
-
-    /// The content offset that shows a page.
-    /// - Parameter index: A page index in the configured order.
-    /// - Returns: The content offset with that page filling the viewport.
-    private func contentOffset(forPage index: Int) -> CGPoint {
-        CGPoint(x: pageOriginX(forPage: index), y: 0)
     }
 
     /// Advances one page, or returns the final answers when Get Started is tapped.
@@ -918,13 +844,13 @@ public final class WelcomeViewController: UIViewController {
         // Suspend media and swipes until the button transition has finished.
         deactivateContent()
         pageTransition = .programmatic(destination: index)
-        pagingScrollView.isScrollEnabled = false
+        pagingView.isScrollEnabled = false
         updateControls()
 
         // Jump straight to the destination and settle when motion is reduced or the flow is off screen.
-        let destination = contentOffset(forPage: index)
+        let destination = pagingView.offset(forPage: index)
         guard !UIAccessibility.isReduceMotionEnabled, isVisible else {
-            pagingScrollView.contentOffset = destination
+            pagingView.contentOffset = destination
             settleOnVisiblePage(announce: true)
             return
         }
@@ -936,7 +862,7 @@ public final class WelcomeViewController: UIViewController {
         UIView.animate(withDuration: Self.pageChangeDuration, delay: 0, usingSpringWithDamping: 1,
                        initialSpringVelocity: Self.pageChangeInitialVelocity,
                        options: [.allowUserInteraction, .beginFromCurrentState]) {
-            self.pagingScrollView.contentOffset = destination
+            self.pagingView.contentOffset = destination
         } completion: { [weak self] finished in
             // An interrupted transition is resolved by whatever interrupted it.
             guard finished, let self, self.pageTransition.programmaticDestination == index else { return }
@@ -953,8 +879,10 @@ public final class WelcomeViewController: UIViewController {
 
     /// Clears a transition's destination and restores navigation if the flow is still unfinished.
     private func stopTransition() {
+        // Keep the pager's position before layout in step with the page the flow has committed.
         pageTransition = .idle
-        pagingScrollView.isScrollEnabled = !state.isFinished
+        pagingView.settledPage = state.index
+        pagingView.isScrollEnabled = !state.isFinished
         updateControls()
     }
 
@@ -964,7 +892,7 @@ public final class WelcomeViewController: UIViewController {
         guard !state.isFinished else { return }
 
         // Button navigation has an explicit destination; swipes resolve to the nearest page.
-        let index = pageTransition.programmaticDestination ?? nearestPageIndex()
+        let index = pageTransition.programmaticDestination ?? pagingView.nearestPage
         state.move(to: index)
         stopTransition()
         activateCurrentContent()
@@ -980,7 +908,7 @@ public final class WelcomeViewController: UIViewController {
     /// Activates only the settled, visible page and grants the first page its one-time entrance animation.
     private func activateCurrentContent() {
         guard isVisible, pageTransition == .idle, !state.isFinished,
-              pagingScrollView.bounds.width > 0 else { return }
+              pagingView.bounds.width > 0 else { return }
 
         // Only one page may be active at a time.
         let content = contentViews[state.index]
@@ -1092,7 +1020,7 @@ public final class WelcomeViewController: UIViewController {
 
         // Find the two pages on screen and how far the pages are between them.
         let lastIndex = contentViews.count - 1
-        let position = min(max(pagePosition(), 0), CGFloat(lastIndex))
+        let position = min(max(pagingView.position, 0), CGFloat(lastIndex))
         let lower = Int(position.rounded(.down))
         let upper = min(lower + 1, lastIndex)
         let progress = position - CGFloat(lower)
@@ -1120,18 +1048,15 @@ public final class WelcomeViewController: UIViewController {
         stopTransition()
 
         // Freeze pending content even if the host keeps this controller visible.
-        pagingScrollView.isUserInteractionEnabled = false
+        pagingView.isUserInteractionEnabled = false
         delegate?.welcomeViewController(self, didFinishWith: outcome)
     }
-}
 
-// MARK: - Scroll View Delegate
-
-extension WelcomeViewController: UIScrollViewDelegate {
+    // MARK: - Paging Events
 
     /// Suspends media and button navigation while the user is paging horizontally.
-    public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        guard scrollView === pagingScrollView, !state.isFinished else { return }
+    private func swipeDidBegin() {
+        guard !state.isFinished else { return }
 
         // Stop the active page's media while the user swipes.
         deactivateContent()
@@ -1143,15 +1068,15 @@ extension WelcomeViewController: UIScrollViewDelegate {
 
     /// Fades Back and Skip and moves the page indicator with the scroll position, so they follow a
     /// swipe or animated transition live. The flow's current page still changes only on settling.
-    public func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === pagingScrollView, !state.isFinished else { return }
+    private func pagesDidScroll() {
+        guard !state.isFinished else { return }
 
         // Fade Back and Skip, and blend the footer's background, with the scroll position.
         updateNavigationButtonVisibility()
         updateFooterBackground()
 
         // Move the indicator's current dot as soon as a different page is nearest the center.
-        let index = nearestPageIndex()
+        let index = pagingView.nearestPage
         if index != pageControl.currentPage {
             pageControl.currentPage = index
         }
@@ -1159,32 +1084,17 @@ extension WelcomeViewController: UIScrollViewDelegate {
 
     /// Notes where a swipe will land as soon as the user lets go, so the primary button's title
     /// changes while the page decelerates into place.
-    public func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
-                                          targetContentOffset: UnsafeMutablePointer<CGPoint>) {
-        guard scrollView === pagingScrollView, case .swiping = pageTransition, !state.isFinished else { return }
-        pageTransition = .swiping(destination: nearestPageIndex(atContentOffsetX: targetContentOffset.pointee.x))
+    /// - Parameter index: The page the swipe will land on.
+    private func swipeWillLand(on index: Int) {
+        guard case .swiping = pageTransition, !state.isFinished else { return }
+        pageTransition = .swiping(destination: index)
         updateControls()
     }
 
-    /// Settles a swipe immediately when it ends without deceleration.
-    public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        if scrollView === pagingScrollView, !decelerate {
-            settleOnVisiblePage(announce: true)
-        }
-    }
-
-    /// Settles a swipe after its remaining momentum has stopped.
-    public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        if scrollView === pagingScrollView {
-            settleOnVisiblePage(announce: true)
-        }
-    }
-
-    /// Settles a scrolling animation UIKit runs itself, such as VoiceOver's three-finger page scroll.
+    /// Settles a swipe, or a scrolling animation UIKit ran itself, once the pages come to rest.
     /// Continue and Back settle when their own animation completes.
-    public func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        if scrollView === pagingScrollView, pageTransition.programmaticDestination == nil {
-            settleOnVisiblePage(announce: true)
-        }
+    private func pagesDidSettle() {
+        guard pageTransition.programmaticDestination == nil else { return }
+        settleOnVisiblePage(announce: true)
     }
 }

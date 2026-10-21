@@ -93,7 +93,7 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertTrue(controller.view.superview === host.container.view)
 
         // Once finished, the flow ignores further swipes and taps and reports nothing more.
-        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
         XCTAssertFalse(pages.isUserInteractionEnabled)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         XCTAssertFalse(primary.isEnabled)
@@ -200,17 +200,17 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertEqual(createdMedia, 0)
         let host = ViewHost(controller)
         defer { host.close() }
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
         XCTAssertGreaterThan(createdMedia, 0)
         XCTAssertTrue(events.isEmpty)
 
         // Appearing and settling activates the first page's media.
         appear(controller)
-        controller.scrollViewDidEndDecelerating(collection)
+        collection.scrollViewDidEndDecelerating(collection)
         XCTAssertEqual(events, ["active:first"])
 
         // Starting a drag deactivates it.
-        controller.scrollViewWillBeginDragging(collection)
+        collection.scrollViewWillBeginDragging(collection)
         collection.setContentOffset(CGPoint(x: collection.bounds.width * 0.4, y: 0), animated: false)
         layout(controller)
         XCTAssertEqual(events, ["active:first", "inactive:first"])
@@ -218,8 +218,8 @@ final class WelcomeNavigationTests: XCTestCase {
         // Settling on the second page activates its media once, even with a repeated callback.
         collection.setContentOffset(CGPoint(x: collection.bounds.width, y: 0), animated: false)
         layout(controller)
-        controller.scrollViewDidEndDecelerating(collection)
-        controller.scrollViewDidEndDecelerating(collection)
+        collection.scrollViewDidEndDecelerating(collection)
+        collection.scrollViewDidEndDecelerating(collection)
         XCTAssertEqual(controller.currentPageID, "second")
         XCTAssertEqual(events, ["active:first", "inactive:first", "active:second"])
 
@@ -282,7 +282,7 @@ final class WelcomeNavigationTests: XCTestCase {
         layout(controller)
 
         // Find the controls and record the page size before any transition.
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let back = try navigationButton("welcome.back", in: controller)
@@ -361,7 +361,7 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertEqual(controller.currentPageID, "second")
 
         // Resize while Back's transition is still in flight. The resize keeps its destination.
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
         try tap("welcome.back", in: controller)
         controller.view.frame.size = CGSize(width: 844, height: 390)
         layout(controller)
@@ -388,14 +388,14 @@ final class WelcomeNavigationTests: XCTestCase {
         defer { host.close() }
 
         // Find the pages and both navigation buttons once the flow appears.
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
         appear(controller)
         let width = collection.bounds.width
 
         // Back fades in over the swipe away from the first page.
-        controller.scrollViewWillBeginDragging(collection)
+        collection.scrollViewWillBeginDragging(collection)
         collection.contentOffset.x = width * 0.3
         XCTAssertEqual(back.alpha, 0.3, accuracy: 0.01)
         XCTAssertFalse(back.isHidden)
@@ -424,25 +424,25 @@ final class WelcomeNavigationTests: XCTestCase {
         defer { host.close() }
 
         // The primary button starts as Continue on the first page.
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         appear(controller)
         let strings = WelcomeStrings()
         XCTAssertEqual(primary.configuration?.title, strings.continue)
 
         // Releasing a swipe toward the last page shows Get Started while the page decelerates.
-        controller.scrollViewWillBeginDragging(collection)
+        collection.scrollViewWillBeginDragging(collection)
         collection.contentOffset.x = collection.bounds.width * 0.3
         XCTAssertEqual(primary.configuration?.title, strings.continue)
         var target = CGPoint(x: collection.bounds.width, y: 0)
-        controller.scrollViewWillEndDragging(collection, withVelocity: CGPoint(x: 1, y: 0),
+        collection.scrollViewWillEndDragging(collection, withVelocity: CGPoint(x: 1, y: 0),
                                              targetContentOffset: &target)
         XCTAssertEqual(primary.configuration?.title, strings.getStarted)
         XCTAssertEqual(controller.currentPageID, "first")
 
         // A swipe that springs back restores Continue as soon as it's released.
         target = .zero
-        controller.scrollViewWillEndDragging(collection, withVelocity: .zero, targetContentOffset: &target)
+        collection.scrollViewWillEndDragging(collection, withVelocity: .zero, targetContentOffset: &target)
         XCTAssertEqual(primary.configuration?.title, strings.continue)
     }
 
@@ -486,7 +486,7 @@ final class WelcomeNavigationTests: XCTestCase {
         layout(controller)
 
         // Find the scroll view, each page's container, and Back.
-        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let first = try XCTUnwrap((try find("welcome.content.first", in: controller.view) as UIScrollView).superview)
         let second = try XCTUnwrap((try find("welcome.content.second", in: controller.view) as UIScrollView).superview)
         let back = try navigationButton("welcome.back", in: controller)
@@ -543,7 +543,7 @@ final class WelcomeNavigationTests: XCTestCase {
         layout(controller)
 
         // Find the scroll view and primary button.
-        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let width = pages.bounds.width
 
@@ -588,14 +588,14 @@ final class WelcomeNavigationTests: XCTestCase {
         defer { host.close() }
         layout(controller)
         appear(controller)
-        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
 
         // Pulled past the first page, as when the user rubber-bands, a layout pass, such as the one
         // releasing the swipe requests, must leave the scroll position for the scroll view to bounce back.
-        controller.scrollViewWillBeginDragging(pages)
+        pages.scrollViewWillBeginDragging(pages)
         pages.contentOffset.x = -60
         var target = CGPoint.zero
-        controller.scrollViewWillEndDragging(pages, withVelocity: .zero, targetContentOffset: &target)
+        pages.scrollViewWillEndDragging(pages, withVelocity: .zero, targetContentOffset: &target)
         controller.view.layoutIfNeeded()
         XCTAssertEqual(pages.contentOffset.x, -60, accuracy: 0.5)
         XCTAssertEqual(controller.currentPageID, "first")
@@ -611,11 +611,11 @@ final class WelcomeNavigationTests: XCTestCase {
         controller.delegate = recorder
         let host = ViewHost(controller)
         defer { host.close() }
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
         appear(controller)
 
         // Skip stays enabled halfway through a drag and can be tapped.
-        controller.scrollViewWillBeginDragging(collection)
+        collection.scrollViewWillBeginDragging(collection)
         collection.setContentOffset(CGPoint(x: collection.bounds.width * 0.5, y: 0), animated: false)
         XCTAssertTrue(try navigationButton("welcome.skip", in: controller).isEnabled)
         try tap("welcome.skip", in: controller)
@@ -635,7 +635,7 @@ final class WelcomeNavigationTests: XCTestCase {
         defer { host.close() }
 
         // Find the controls under test once the flow appears.
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         appear(controller)
@@ -645,7 +645,7 @@ final class WelcomeNavigationTests: XCTestCase {
         let expectations: [(Double, Int, WelcomePage.ID)] = [(0.65, 1, "second"), (0.35, 0, "first")]
         for (partialOffset, expectedIndex, expectedID) in expectations {
             // Leave the drag partway between the pages.
-            controller.scrollViewWillBeginDragging(collection)
+            collection.scrollViewWillBeginDragging(collection)
             collection.setContentOffset(CGPoint(x: width * CGFloat(partialOffset), y: 0), animated: false)
             layout(controller)
 
@@ -681,7 +681,7 @@ final class WelcomeNavigationTests: XCTestCase {
         appear(controller)
 
         // Find the pages and the page indicator.
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let width = collection.bounds.width
 
@@ -712,7 +712,7 @@ final class WelcomeNavigationTests: XCTestCase {
             appear(controller)
 
             // Find the controls under test and confirm the direction took effect.
-            let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+            let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
             let progress: UIPageControl = try find("welcome.progress", in: controller.view)
             let primary: UIButton = try find("welcome.primary", in: controller.view)
             let isRightToLeft = direction == .forceRightToLeft
@@ -733,7 +733,7 @@ final class WelcomeNavigationTests: XCTestCase {
             var visibleIndex = 0
             for swipe in swipes {
                 // Catching the page keeps the visible dot and resets the title to Continue.
-                controller.scrollViewWillBeginDragging(pages)
+                pages.scrollViewWillBeginDragging(pages)
                 XCTAssertEqual(progress.currentPage, visibleIndex,
                                "Catching a moving page must not flash the last settled page's dot.")
                 XCTAssertEqual(primary.configuration?.title, strings.continue,
@@ -746,13 +746,13 @@ final class WelcomeNavigationTests: XCTestCase {
 
                 // Releasing toward a destination updates the title but leaves the dot and settled page.
                 var target = offset(for: swipe.destination)
-                controller.scrollViewWillEndDragging(pages, withVelocity: .zero,
+                pages.scrollViewWillEndDragging(pages, withVelocity: .zero,
                                                      targetContentOffset: &target)
                 XCTAssertEqual(progress.currentPage, visibleIndex,
                                "Releasing a swipe must keep the dot on the visible page.")
                 XCTAssertEqual(primary.configuration?.title,
                                swipe.destination == 3 ? strings.getStarted : strings.continue)
-                controller.scrollViewDidEndDragging(pages, willDecelerate: true)
+                pages.scrollViewDidEndDragging(pages, willDecelerate: true)
                 XCTAssertEqual(progress.currentPage, visibleIndex)
                 XCTAssertEqual(controller.currentPageID, "first")
             }
@@ -760,12 +760,12 @@ final class WelcomeNavigationTests: XCTestCase {
             // Once a swipe is allowed to finish, the settled state catches up without changing
             // the already-correct dot. A subsequent drag must begin from that same page.
             pages.contentOffset = offset(for: 2)
-            controller.scrollViewDidEndDecelerating(pages)
+            pages.scrollViewDidEndDecelerating(pages)
             XCTAssertEqual(controller.currentPageID, "third")
             XCTAssertEqual(progress.currentPage, 2)
-            controller.scrollViewWillBeginDragging(pages)
+            pages.scrollViewWillBeginDragging(pages)
             XCTAssertEqual(progress.currentPage, 2)
-            controller.scrollViewDidEndDragging(pages, willDecelerate: false)
+            pages.scrollViewDidEndDragging(pages, willDecelerate: false)
             XCTAssertEqual(controller.currentPageID, "third")
             XCTAssertEqual(progress.currentPage, 2)
         }

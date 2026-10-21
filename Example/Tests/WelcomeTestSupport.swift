@@ -58,7 +58,7 @@ extension XCTestCase {
     func assertPageContentClearsControls(_ pageID: WelcomePage.ID, in controller: WelcomeViewController,
                                                  file: StaticString = #filePath, line: UInt = #line) throws {
         // Find the pages, the controls around them, and the current page's heading.
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view, file: file, line: line)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view, file: file, line: line)
         let back = try navigationButton("welcome.back", in: controller, file: file, line: line)
         let skip = try navigationButton("welcome.skip", in: controller, file: file, line: line)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view, file: file, line: line)

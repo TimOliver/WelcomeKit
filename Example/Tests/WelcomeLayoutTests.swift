@@ -24,7 +24,7 @@ final class WelcomeLayoutTests: XCTestCase {
         XCTAssertEqual(controller.currentPageID, "third")
 
         // Find the paging scroll view and the third page's container.
-        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let page = try XCTUnwrap((try find("welcome.content.third", in: controller.view) as UIScrollView).superview)
 
         // Rotation lays out inside the system's animation. The scroll view's offset must animate
@@ -108,7 +108,7 @@ final class WelcomeLayoutTests: XCTestCase {
         XCTAssertLessThan(mediaFrame.maxY, back.frame.minY)
 
         // Scrolling toward the first page slides the dots into Back's place as it fades out.
-        let pages: UIScrollView = try find("welcome.pages", in: controller.view)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let secondPageOffset = pages.contentOffset
         pages.contentOffset.x = secondPageOffset.x - pages.bounds.width / 2
         let halfwayFrame = progress.convert(progress.bounds, to: controller.view)
@@ -266,7 +266,7 @@ final class WelcomeLayoutTests: XCTestCase {
         layout(controller)
 
         // The resize keeps the second page selected in both the flow and the page control.
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let safeBounds = controller.view.bounds.inset(by: controller.view.safeAreaInsets)
@@ -472,8 +472,8 @@ final class WelcomeLayoutTests: XCTestCase {
         // Swiping toward a page whose content fits, the background switches off past halfway.
         scroll.contentOffset.y = 0
         XCTAssertNotNil(background.effect)
-        let collection: UIScrollView = try find("welcome.pages", in: controller.view)
-        controller.scrollViewWillBeginDragging(collection)
+        let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        collection.scrollViewWillBeginDragging(collection)
         collection.contentOffset.x = collection.bounds.width * 0.4
         XCTAssertNotNil(background.effect)
         collection.contentOffset.x = collection.bounds.width * 0.6
