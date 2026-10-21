@@ -117,23 +117,6 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Layout and Presentation State
 
-    /// The space offered to the media in one arrangement, rounded so tiny changes reuse a measurement.
-    private struct MediaSizeKey: Hashable {
-        let arrangement: Arrangement
-        let width: CGFloat
-        let height: CGFloat
-
-        init(_ arrangement: Arrangement, fitting size: CGSize) {
-            self.arrangement = arrangement
-            width = size.width.rounded()
-            height = size.height.rounded()
-        }
-    }
-
-    /// The sizes the media chose for each space it has been offered, so sheet measurement and
-    /// layout share results. Cleared when the text size changes, which may change the media.
-    private var mediaSizes: [MediaSizeKey: CGSize] = [:]
-
     /// Whether the controller has activated this page's media lifecycle.
     private(set) var isActive = false
 
@@ -504,20 +487,15 @@ internal final class WelcomePageContentView: UIView {
         return (height, usedWidth)
     }
 
-    /// Asks the media for its size the first time it's offered a space in an arrangement. Media
-    /// may be narrower than its column; the page then aligns it with the text.
+    /// Asks the media for its size in the space it's offered. Measuring leaves the media's frame
+    /// alone, so the controller can measure pages for the sheet at any time. Media may be narrower
+    /// than its column; the page then aligns it with the text.
     /// - Parameters:
     ///   - arrangement: Whether the media sits above the text or beside it.
     ///   - space: The column's width, and beside the text, the height available without scrolling.
     /// - Returns: The media's size, with its width capped at the column and invalid values replaced.
     private func mediaSize(_ arrangement: Arrangement, fitting space: CGSize) -> CGSize {
         guard let mediaView, space.width > 0 else { return .zero }
-
-        // Reuse the size the media already chose for this space, if it has been asked before.
-        let key = MediaSizeKey(arrangement, fitting: space)
-        if let size = mediaSizes[key] {
-            return size
-        }
 
         // A bad host sizing result must not introduce an invalid view frame.
         func validWidth(_ width: CGFloat) -> CGFloat {
@@ -533,21 +511,12 @@ internal final class WelcomePageContentView: UIView {
             width = validWidth(preferred.width)
             height = preferred.height
         case .stacked:
-            // Give custom media the same width that its measurement receives.
             width = validWidth(mediaView.preferredWidth(fitting: space.width))
-            mediaView.setLayoutFrame(CGRect(x: 0, y: 0, width: width, height: mediaView.bounds.height))
             height = mediaView.preferredHeight(forWidth: width)
         }
 
         // Round up to whole points, using a fallback height when the media returns an invalid one.
-        let size = CGSize(width: ceil(width), height: ceil(height.isFinite ? max(0, height) : 240))
-
-        // Live window resizing offers many widths; only recent ones are worth keeping.
-        if mediaSizes.count >= 16 {
-            mediaSizes.removeAll()
-        }
-        mediaSizes[key] = size
-        return size
+        return CGSize(width: ceil(width), height: ceil(height.isFinite ? max(0, height) : 240))
     }
 
     /// Whether any of the page's elements, with the composition at an origin, would overlap Back
@@ -593,7 +562,6 @@ internal final class WelcomePageContentView: UIView {
 
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             configureText()
-            mediaSizes.removeAll()
             setNeedsLayout()
         }
     }

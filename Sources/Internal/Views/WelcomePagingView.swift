@@ -53,9 +53,6 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
     /// since a semantic override on that view doesn't reach its subviews.
     var isRightToLeft = false
 
-    /// The page reported before layout gives the pages a width, kept in step with the settled page.
-    var settledPage = 0
-
     // MARK: - Initialization
 
     /// Creates the pager with every page added once.
@@ -98,9 +95,9 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
 
     /// The page shown at a horizontal content offset, including how far it is between pages.
     /// - Parameter offsetX: A horizontal content offset.
-    /// - Returns: A fractional index in the configured order, or the settled page before layout.
+    /// - Returns: A fractional index in the configured order, or the first page before layout.
     func position(atOffsetX offsetX: CGFloat) -> CGFloat {
-        guard bounds.width > 0 else { return CGFloat(settledPage) }
+        guard bounds.width > 0 else { return 0 }
 
         // Pages run in reverse in right-to-left interfaces, with the first page at the far end.
         let position = offsetX / bounds.width

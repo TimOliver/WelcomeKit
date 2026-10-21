@@ -132,8 +132,8 @@ final class WelcomeControlsLayoutTests: XCTestCase {
             let layout = measure(bounds: bounds, safeAreaInsets: insets, compact: false)
             let rtl = measure(bounds: bounds, safeAreaInsets: insets, compact: false, rightToLeft: true)
 
-            // A home indicator adds the usual 24-point margin above itself; a square screen uses 16 points.
-            let bottomMargin: CGFloat = bottomInset == 0 ? 16 : bottomInset + 24
+            // A home indicator's zone serves as the margin, at least 24 points; a square screen uses 16 points.
+            let bottomMargin: CGFloat = bottomInset == 0 ? 16 : max(bottomInset, 24)
             XCTAssertEqual(bounds.maxY - layout.controls.primary.maxY, bottomMargin)
 
             // Sheet measurement relies on these clearances: the row and an 8-point gap above the

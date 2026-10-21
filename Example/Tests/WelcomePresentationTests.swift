@@ -25,10 +25,9 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertEqual(presentation.adaptivePresentationStyle(for: compact), UIModalPresentationStyle.none)
         XCTAssertEqual(presentation.adaptivePresentationStyle(for: regular), UIModalPresentationStyle.none)
 
-        // A host that asks for full screen gets the system's full-screen presentation instead.
-        let fullScreen = WelcomeViewController(pages: [informationPage("only")])
-        fullScreen.modalPresentationStyle = .fullScreen
-        XCTAssertEqual(fullScreen.modalPresentationStyle, .fullScreen)
+        // A host can't swap in a system presentation; the flow keeps its own.
+        controller.modalPresentationStyle = .fullScreen
+        XCTAssertEqual(controller.modalPresentationStyle, .custom)
     }
 
     @MainActor
@@ -62,7 +61,7 @@ final class WelcomePresentationTests: XCTestCase {
     private func presentSheet(_ controller: WelcomeViewController, animated: Bool) async throws -> ModalHost {
         let host = try ModalHost()
         host.window.traitOverrides.horizontalSizeClass = .regular
-        await host.present(controller, forcingFullScreen: false, animated: animated)
+        await host.present(controller, animated: animated)
         return host
     }
 
@@ -139,7 +138,7 @@ final class WelcomePresentationTests: XCTestCase {
         let host = try ModalHost()
         defer { host.close() }
         host.window.traitOverrides.horizontalSizeClass = .regular
-        let presentation = Task { await host.present(controller, forcingFullScreen: false, animated: true) }
+        let presentation = Task { await host.present(controller, animated: true) }
         try await waitForModalAnimation(controller)
 
         // A floating sheet still scales as one surface, including its rounded background.
@@ -220,7 +219,7 @@ final class WelcomePresentationTests: XCTestCase {
         if #available(iOS 17.0, *) {
             host.window.traitOverrides.horizontalSizeClass = .compact
         }
-        let presentation = Task { await host.present(controller, forcingFullScreen: false, animated: true) }
+        let presentation = Task { await host.present(controller, animated: true) }
         try await waitForModalAnimation(controller)
         let container = try XCTUnwrap(controller.view.superview)
 
@@ -345,55 +344,6 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertEqual(background.alpha, 1)
         XCTAssertEqual(controller.presentationContentView.alpha, 1)
         XCTAssertEqual(controller.presentationContentView.transform, .identity)
-        XCTAssertEqual(contentLayer.allowsGroupOpacity, originalGroupOpacity)
-        XCTAssertFalse(contentLayer.shouldRasterize)
-    }
-
-    @MainActor
-    func testSystemFullScreenDismissalRestoresThePresentingViewDuringTheFade() async throws {
-        // Begin an animated system full-screen presentation and sample it partway through.
-        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
-        let host = try ModalHost()
-        defer { host.close() }
-        let presentation = Task { await host.present(controller, forcingFullScreen: true, animated: true) }
-        try await waitForModalAnimation(controller)
-
-        // Arrival keeps the content's layers live rather than rasterized.
-        let contentLayer = controller.presentationContentView.layer
-        XCTAssertFalse(contentLayer.shouldRasterize, "Arrival keeps the view hierarchy live.")
-        XCTAssertFalse(controller.view.layer.shouldRasterize)
-
-        // Once settled, the system presentation has taken the presenter's view out of the window.
-        await presentation.value
-        XCTAssertNil(host.presenter.view.window,
-                     "The system full-screen presentation removes its presenter's view.")
-
-        // Preserve a host's existing group opacity as well as the flow's normal ungrouped state.
-        contentLayer.allowsGroupOpacity = true
-        let originalGroupOpacity = contentLayer.allowsGroupOpacity
-
-        // Begin an animated dismissal and sample it partway through.
-        let dismissal = Task { await host.dismiss(animated: true) }
-        try await waitForModalAnimation(controller)
-
-        // The departing content fades as one group, without rasterizing any layer.
-        XCTAssertTrue(contentLayer.allowsGroupOpacity)
-        XCTAssertFalse(contentLayer.shouldRasterize, "Group opacity must not enable rasterization.")
-        XCTAssertFalse(controller.view.layer.shouldRasterize)
-        XCTAssertFalse(controller.presentationBackgroundView.layer.shouldRasterize)
-
-        // The host must already be visible beneath the fading flow, not return after it disappears.
-        XCTAssertNotNil(host.presenter.view.window)
-        let container = try XCTUnwrap(controller.view.superview)
-        XCTAssertTrue(host.presenter.view.isDescendant(of: container))
-        XCTAssertEqual(controller.view.frame, container.bounds)
-        XCTAssertEqual(controller.view.transform, .identity)
-        XCTAssertEqual(controller.view.alpha, 1)
-
-        // Once dismissed, the host stays visible and the host's group opacity is restored.
-        await dismissal.value
-        XCTAssertNotNil(host.presenter.view.window)
-        XCTAssertNil(controller.view.window)
         XCTAssertEqual(contentLayer.allowsGroupOpacity, originalGroupOpacity)
         XCTAssertFalse(contentLayer.shouldRasterize)
     }

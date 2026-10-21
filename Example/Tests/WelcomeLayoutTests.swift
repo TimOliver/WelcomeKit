@@ -555,7 +555,7 @@ final class WelcomeLayoutTests: XCTestCase {
         // Present as a sheet in an iPad-sized window with a regular width.
         let host = try ModalHost()
         host.window.frame.size = CGSize(width: 820, height: 1180)
-        await host.present(controller, forcingFullScreen: false)
+        await host.present(controller)
         host.presenter.traitOverrides.horizontalSizeClass = .regular
         host.presenter.updateTraitsIfNeeded()
         layout(controller)

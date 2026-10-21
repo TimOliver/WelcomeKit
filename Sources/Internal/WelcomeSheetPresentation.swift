@@ -72,16 +72,9 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         self.isPresenting = isPresenting
     }
 
+    /// Arrival lasts as long as the zoom and fade; departure lasts as long as the backdrop takes to clear.
     func transitionDuration(using transitionContext: (any UIViewControllerContextTransitioning)?) -> TimeInterval {
-        guard !isPresenting else { return Self.duration }
-
-        // A system presentation, which a host can ask for, has no backdrop to reveal, so its
-        // dismissal ends with the flow.
-        if let from = transitionContext?.viewController(forKey: .from),
-           !(from.presentationController is WelcomeSheetPresentationController) {
-            return Self.duration
-        }
-        return Self.backdropClearDuration
+        isPresenting ? Self.duration : Self.backdropClearDuration
     }
 
     func animateTransition(using context: any UIViewControllerContextTransitioning) {
@@ -104,18 +97,6 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             view.frame = frame
             container.addSubview(view)
             view.layoutIfNeeded()
-        }
-
-        // A host can request the system's full-screen presentation, which removes the app's
-        // view while the flow is visible. Put it back before the fade starts revealing it.
-        var restoredPresenter: UIView?
-        if !isPresenting, controller.modalPresentationStyle == .fullScreen,
-           let destination = context.viewController(forKey: .to),
-           let destinationView = context.view(forKey: .to) ?? destination.view,
-           destinationView.superview == nil {
-            destinationView.frame = context.finalFrame(for: destination)
-            container.insertSubview(destinationView, at: 0)
-            restoredPresenter = destinationView
         }
 
         // The full-screen background never scales. It fades independently of the
@@ -155,9 +136,6 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         let completion = { [isPresenting] in
             // Remove whichever views don't belong on screen after this outcome.
             let completed = !context.transitionWasCancelled
-            if !completed {
-                restoredPresenter?.removeFromSuperview()
-            }
             if isPresenting != completed {
                 view.removeFromSuperview()
             }

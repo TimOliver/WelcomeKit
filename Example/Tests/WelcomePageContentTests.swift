@@ -141,7 +141,8 @@ final class WelcomePageContentTests: XCTestCase {
         let fullTitleFrame = fullTitle.convert(fullTitle.bounds, to: fullScroll)
         XCTAssertEqual(fullFrame.minX, fullTitleFrame.minX, accuracy: 0.5)
         XCTAssertEqual(fullFrame.width, fullTitleFrame.width, accuracy: 0.5)
-        XCTAssertEqual(try XCTUnwrap(fullWidth.measuredWidths.last), fullTitleFrame.width, accuracy: 0.5)
+        // The controller also measures pages for the sheet, so look for the on-screen width among the measurements.
+        XCTAssertTrue(fullWidth.measuredWidths.contains { abs($0 - fullTitleFrame.width) < 0.5 })
 
         // The narrow media keeps its 200 points, aligned with the title's leading edge.
         let narrowScroll: UIScrollView = try find("welcome.content.narrow", in: controller.view)

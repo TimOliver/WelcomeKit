@@ -284,9 +284,9 @@ final class ModalHost {
         window.rootViewController = presenter
     }
 
-    /// Presents the controller, covering the screen unless the test wants the controller's own
-    /// adaptive presentation.
-    func present(_ controller: UIViewController, forcingFullScreen: Bool = true, animated: Bool = false) async {
+    /// Presents the controller with its own presentation: a sheet where the window's width is
+    /// regular, and covering the screen where it's compact.
+    func present(_ controller: UIViewController, animated: Bool = false) async {
         // Show the window first, waiting until its presenter has fully appeared.
         if window.isHidden {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -296,9 +296,6 @@ final class ModalHost {
         }
 
         // Present the controller, waiting until UIKit reports the presentation complete.
-        if forcingFullScreen {
-            controller.modalPresentationStyle = .fullScreen
-        }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             presenter.present(controller, animated: animated) { continuation.resume() }
         }

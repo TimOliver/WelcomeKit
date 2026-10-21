@@ -316,12 +316,14 @@ internal struct WelcomeControlsLayout {
                           y: rowTop + (rowHeight - skipSize.height) / 2,
                           width: skipSize.width, height: skipSize.height)
 
-        // A home indicator adds the usual margin above itself; a sheet or gutter uses its own edge.
+        // A sheet or gutter uses its own edge, a home indicator's zone serves as the margin, and a
+        // screen without one keeps a smaller margin.
         let bottomMargin: CGFloat
         if environment.isSheet || hasVerticalGutter {
             bottomMargin = Self.footerEdgeMargin
         } else if environment.safeAreaInsets.bottom > 0 {
-            bottomMargin = environment.safeAreaInsets.bottom + Self.footerEdgeMargin
+            // The home indicator's inset already keeps the button clear of it, so it rests just above it.
+            bottomMargin = max(environment.safeAreaInsets.bottom, Self.footerEdgeMargin)
         } else {
             bottomMargin = 16
         }

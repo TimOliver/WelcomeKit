@@ -35,8 +35,7 @@ public protocol WelcomeViewControllerDelegate: AnyObject {
 
 /// Presents configured pages and returns a single outcome. The host owns dismissal
 /// and persistence. Create a new controller for each new onboarding flow.
-/// The default custom presentation floats at regular widths and covers compact windows.
-/// Set `modalPresentationStyle` to `.fullScreen` to cover every window, or choose another system style.
+/// The flow always supplies its own presentation, which floats at regular widths and covers compact windows.
 @MainActor
 public final class WelcomeViewController: UIViewController {
 
@@ -175,25 +174,20 @@ public final class WelcomeViewController: UIViewController {
         // where the width is compact. The flow supplies the sheet itself, since the system's form
         // sheet is attached to the bottom edge on some devices. UIKit holds the delegate weakly.
         transitioningDelegate = sheetTransitioning
-        modalPresentationStyle = .custom
+    }
+
+    /// Always `.custom`: the flow floats as a sheet where the width is regular and covers the
+    /// screen where it's compact, moving between the two as the window changes. Other styles are ignored.
+    public override var modalPresentationStyle: UIModalPresentationStyle {
+        get { .custom }
+        set {}
     }
 
     // MARK: - Sheet Sizing
 
-    /// The last window and sizing policy, captured together so resizing can invalidate measurement
-    /// even without a size-class change. A host's preferred size takes precedence over this policy.
-    private var sheetLayout = WelcomeSheetLayout()
-
-    /// Short floating sheets give media and text separate columns.
-    private var isWideSheet: Bool { sheetLayout.isWide }
-
     /// Whether the host set a preferred content size of its own, which then takes precedence
     /// over the size measured from the pages.
     private var hasHostPreferredContentSize = false
-
-    /// Whether the sheet should be measured again on the next layout pass, once a trait change
-    /// has reached every page's text.
-    private var needsSheetSizeUpdate = false
 
     /// The flow's size when presented as a sheet. The flow measures this from its pages, so
     /// set it before presenting only to override that.
@@ -205,30 +199,9 @@ public final class WelcomeViewController: UIViewController {
         }
     }
 
-    /// A sheet has no safe area, but the measurement follows it wherever the flow is laid out.
-    public override func viewSafeAreaInsetsDidChange() {
-        super.viewSafeAreaInsetsDidChange()
-        setNeedsSheetSizeUpdate()
-    }
-
-    /// Sizes the sheet to the flow unless the host chose a size: as wide as the content and its
-    /// margins, and tall enough for the tallest page between the controls. Smaller portrait
-    /// windows cap that height to leave the app visible around the sheet; taller pages scroll.
-    private func updateSheetSize() {
-        guard !hasHostPreferredContentSize else { return }
-        super.preferredContentSize = measuredSheetSize()
-    }
-
-    /// Measures the sheet on the next layout pass rather than immediately. Labels rescale their
-    /// fonts for their own traits, so measuring during a trait change would still see the old
-    /// sizes until the change has reached every page.
-    private func setNeedsSheetSizeUpdate() {
-        needsSheetSizeUpdate = true
-        view.setNeedsLayout()
-    }
-
-    /// Updates the sheet when its window changes, even if it stays stacked and regular-width.
-    private func updateSheetLayoutIfNeeded() {
+    /// The sheet's sizing policy for the window it currently floats in. A host's preferred size
+    /// takes precedence over this policy.
+    private var sheetLayout: WelcomeSheetLayout {
         // Before presentation, the presenting window stands in for the eventual container.
         var space: WelcomeSheetLayout.Space?
         if isPresentedAsSheet,
@@ -238,12 +211,22 @@ public final class WelcomeViewController: UIViewController {
                                             safeBounds: container.bounds.inset(by: container.safeAreaInsets))
         }
 
-        // Measure again only when the window or sizing policy has actually changed.
-        let layout = WelcomeSheetLayout(space: space, hasHostPreferredContentSize: hasHostPreferredContentSize,
-                                        usesAccessibilityText: traitCollection.preferredContentSizeCategory.isAccessibilityCategory)
-        guard layout != sheetLayout else { return }
-        sheetLayout = layout
-        setNeedsSheetSizeUpdate()
+        return WelcomeSheetLayout(space: space, hasHostPreferredContentSize: hasHostPreferredContentSize,
+                                  usesAccessibilityText: traitCollection.preferredContentSizeCategory.isAccessibilityCategory)
+    }
+
+    /// Sizes the sheet to the flow unless the host chose a size: as wide as the content and its
+    /// margins, and tall enough for the tallest page between the controls. Smaller portrait
+    /// windows cap that height to leave the app visible around the sheet; taller pages scroll.
+    /// Runs on every layout pass, by which time trait changes have reached every page's text.
+    private func updateSheetSize() {
+        guard !hasHostPreferredContentSize else { return }
+
+        // Assign only a changed size, since every assignment asks the presentation to lay out again.
+        let size = measuredSheetSize()
+        if super.preferredContentSize != size {
+            super.preferredContentSize = size
+        }
     }
 
     /// Measures the sheet from the tallest page and the controls the sheet layout keeps around it.
@@ -251,6 +234,7 @@ public final class WelcomeViewController: UIViewController {
     ///   fit their side-by-side pages; small portrait sheets cap their height and let pages scroll.
     private func measuredSheetSize() -> CGSize {
         // Find the sheet's width from the content width and its margins, within the space available.
+        let sheetLayout = self.sheetLayout
         let maximumContentWidth = max(1, appearance.maximumContentWidth)
         let width = sheetLayout.width(forContentWidth: maximumContentWidth,
                                       horizontalMargin: WelcomePageContentView.horizontalMargin)
@@ -261,7 +245,7 @@ public final class WelcomeViewController: UIViewController {
         let stackedWidth = min(maximumContentWidth, availableContentWidth)
         let sideBySideWidth = min(availableContentWidth, WelcomePageContentView.maximumSideBySideWidth)
         let tallestPage = contentViews.enumerated().map { index, content in
-            isWideSheet && pageArrangement == .sideBySide && state.pages[index].media != nil
+            sheetLayout.isWide && pageArrangement == .sideBySide && state.pages[index].media != nil
                 ? content.sideBySideHeight(forWidth: sideBySideWidth)
                 : content.stackedHeight(forWidth: stackedWidth)
         }.max() ?? 0
@@ -340,7 +324,6 @@ public final class WelcomeViewController: UIViewController {
         configureNavigationButtons()
         configureControls()
         updateControls()
-        updateSheetLayoutIfNeeded()
         updateSheetSize()
     }
 
@@ -379,15 +362,10 @@ public final class WelcomeViewController: UIViewController {
         presentationContentView.bounds = view.bounds
         presentationContentView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
 
-        // The sheet's container is known by now, including changes that keep the same size class.
-        updateSheetLayoutIfNeeded()
+        // Lay out the controls and pages, then fit the sheet to them. The sheet's container is known by
+        // now, including resizes that keep the same size class, and trait changes have reached every page.
         layoutControls()
-
-        // A trait change has reached every page by now, so a deferred measurement sees the real text.
-        if needsSheetSizeUpdate {
-            needsSheetSizeUpdate = false
-            updateSheetSize()
-        }
+        updateSheetSize()
 
         // Restore the page only once the viewport has a real size that differs from the last pass.
         let size = pagingView.bounds.size
@@ -426,10 +404,9 @@ public final class WelcomeViewController: UIViewController {
     public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
 
-        // A new Dynamic Type size rescales the primary button's title and changes the sheet's measured size.
+        // A new Dynamic Type size rescales the primary button's title.
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             configurePrimaryButtonFont()
-            setNeedsSheetSizeUpdate()
         }
 
         // Rotating a phone changes its vertical size class, which moves the controls and rearranges
@@ -437,17 +414,11 @@ public final class WelcomeViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    /// Whether the screen is too short for separate top and bottom bars, as on a phone in landscape.
-    /// All of the controls then share one bar, following the camera when it sits at the top.
-    private var usesCompactBar: Bool {
-        traitCollection.verticalSizeClass == .compact
-    }
-
     /// Whether the flow is on screen as a sheet, so its top corners are the sheet's rounded
     /// corners rather than the screen's safe area. The presenting controller's traits track
     /// folding and resizing independently of the sheet's own dimensions.
     private var isPresentedAsSheet: Bool {
-        // System styles, such as `.fullScreen`, use UIKit's own presentation controllers.
+        // Only a presentation floats; a child of another controller fills the space it's given.
         guard let presenting = presentingViewController,
               presentationController is WelcomeSheetPresentationController else {
             return false
@@ -470,11 +441,12 @@ public final class WelcomeViewController: UIViewController {
         view.layer.masksToBounds = radius > 0
     }
 
-    /// How pages arrange their media and text. Short screens and wide sheets place them side by
-    /// side, except at accessibility text sizes, where the text keeps the full width and the page
-    /// scrolls instead.
+    /// How pages arrange their media and text. Short screens, which share one compact bar for the
+    /// controls, and wide sheets place them side by side, except at accessibility text sizes, where
+    /// the text keeps the full width and the page scrolls instead.
     private var pageArrangement: WelcomePageContentView.Arrangement {
-        (usesCompactBar || isWideSheet) && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        let isShort = traitCollection.verticalSizeClass == .compact
+        return (isShort || sheetLayout.isWide) && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory
             ? .sideBySide : .stacked
     }
 
@@ -555,7 +527,7 @@ public final class WelcomeViewController: UIViewController {
     /// In a compact bar the primary button drops to the system's standard size, like Back and
     /// Skip beside it, so the row stays short on a short screen. Elsewhere it's large.
     private func updateNavigationButtonSize() {
-        let size: UIButton.Configuration.Size = usesCompactBar ? .medium : .large
+        let size: UIButton.Configuration.Size = traitCollection.verticalSizeClass == .compact ? .medium : .large
         guard primaryButton.configuration?.buttonSize != size else { return }
         primaryButton.configuration?.buttonSize = size
     }
@@ -872,9 +844,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Clears a transition's destination and restores navigation if the flow is still unfinished.
     private func stopTransition() {
-        // Keep the pager's position before layout in step with the page the flow has committed.
         pageTransition = .idle
-        pagingView.settledPage = state.index
         pagingView.isScrollEnabled = !state.isFinished
         updateControls()
     }
@@ -1006,27 +976,14 @@ public final class WelcomeViewController: UIViewController {
         updateNavigationButtonVisibility()
     }
 
-    /// Shows the control bar's background only while page content flows beneath it. Mid-swipe, it
-    /// blends between the two pages on screen, switching once the blend passes halfway.
+    /// Shows the control bar's background only while the page in view has content flowing beneath
+    /// it, switching mid-swipe as the next page becomes the one mostly on screen.
     private func updateFooterBackground() {
         guard !contentViews.isEmpty else { return }
 
-        // Find the two pages on screen and how far the pages are between them.
-        let lastIndex = contentViews.count - 1
-        let position = min(max(pagingView.position, 0), CGFloat(lastIndex))
-        let lower = Int(position.rounded(.down))
-        let upper = min(lower + 1, lastIndex)
-        let progress = position - CGFloat(lower)
-
-        // Each page's own visibility, so a page with a lot of overflow can't dominate the blend.
-        func visibility(of content: WelcomePageContentView) -> CGFloat {
-            min(max(content.contentDepthBeneathControls / 16, 0), 1)
-        }
-
-        // Show the background once the blend passes halfway, keeping it hidden while the footer is.
-        let blended = visibility(of: contentViews[lower]) * (1 - progress)
-            + visibility(of: contentViews[upper]) * progress
-        footerView.setShowsBackground(blended * footerEntranceVisibility > 0.5, animated: isVisible)
+        // Content more than 8 points beneath the bar shows the background, unless the footer is still hidden.
+        let depth = contentViews[pagingView.nearestPage].contentDepthBeneathControls
+        footerView.setShowsBackground(depth > 8 && footerEntranceVisibility > 0.5, animated: isVisible)
     }
 
     // MARK: - Flow Completion

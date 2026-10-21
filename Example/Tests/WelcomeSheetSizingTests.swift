@@ -28,7 +28,7 @@ final class WelcomeSheetSizingTests: XCTestCase {
         let host = try ModalHost()
         defer { host.close() }
         host.window.frame.size = CGSize(width: 820, height: 1180)
-        await host.present(controller, forcingFullScreen: false)
+        await host.present(controller)
         host.presenter.traitOverrides.horizontalSizeClass = .regular
         host.presenter.updateTraitsIfNeeded()
 
