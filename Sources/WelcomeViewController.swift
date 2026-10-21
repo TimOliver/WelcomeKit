@@ -666,6 +666,7 @@ public final class WelcomeViewController: UIViewController {
                 if index < contentViews.count - 1 { obstacles.append(frames.skip) }
             }
             content.contentInsets = insets
+            content.footerTop = footerTop
             content.arrangement = arrangement
             content.navigationReserve = navigationReserve
             content.navigationObstacles = obstacles

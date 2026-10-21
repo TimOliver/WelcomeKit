@@ -74,8 +74,8 @@ internal final class WelcomePageContentView: UIView {
     /// The usual space above and below content tall enough to scroll.
     static let scrollingPadding: CGFloat = 24
 
-    /// The least space above and below content that fits without scrolling, and above content
-    /// reclaiming navigation space. It avoids scrolling by only a few points when content nearly fits.
+    /// The least space above and below content that fits without scrolling. It avoids scrolling
+    /// by only a few points when content nearly fits.
     private static let minimumFittingPadding: CGFloat = 8
 
     /// The space between the text and media columns when they sit side by side.
@@ -154,7 +154,17 @@ internal final class WelcomePageContentView: UIView {
     var contentDepthBeneathFooter: CGFloat {
         guard bounds.height > 0 else { return 0 }
         let contentBottom = contentContainer.convert(composition.frame, to: self).maxY
-        return contentBottom - (bounds.height - contentInsets.bottom)
+        return contentBottom - (footerTop ?? bounds.height - contentInsets.bottom)
+    }
+
+    /// The footer's actual top edge in this view's coordinates. Normal content insets include
+    /// a little extra clearance; an overflowing page can use that space to fit against the edge.
+    /// Standalone pages without a footer use their bottom content inset instead.
+    var footerTop: CGFloat? {
+        didSet {
+            guard footerTop != oldValue else { return }
+            setNeedsLayout()
+        }
     }
 
     /// The element the controller should focus after settling on this page.
@@ -352,41 +362,37 @@ internal final class WelcomePageContentView: UIView {
         // scrolled fully clear of the controls that overlap the top and bottom of the page.
         let positionRatio = arrangement == .sideBySide && mediaView != nil ? 0.5 : Self.verticalPositionRatio
         let compositionX = visibleBounds.minX + (visibleBounds.width - width) / 2
-        func placement(withTopInset topInset: CGFloat, pinnedToTop: Bool = false) -> (containerHeight: CGFloat, composition: CGRect) {
-            let verticalInsets = topInset + contentInsets.bottom
-            let visibleHeight = bounds.height - verticalInsets
 
-            // Content that fits with a smaller margin gives up some padding instead, so it never
-            // scrolls by only a sliver.
-            let fitsWithoutScrolling = contentHeight + Self.minimumFittingPadding * 2 <= visibleHeight
-            let padding = fitsWithoutScrolling
-                ? min(Self.scrollingPadding, (visibleHeight - contentHeight) / 2)
-                : Self.scrollingPadding
-            let topPadding = pinnedToTop ? Self.minimumFittingPadding : padding
-            let containerHeight = max(bounds.height, contentHeight + topPadding + padding + verticalInsets)
-
-            // Shorter content sits above center, without coming closer to the top than scrolling
-            // content. Side by side, the columns already fill the short screen's width, so they
-            // sit centered. Content reclaiming top navigation spacing starts near the safe edge,
-            // even when it still needs to scroll, leaving more of the page clear of the footer.
-            let spareHeight = containerHeight - verticalInsets - contentHeight
-            let offset = pinnedToTop
-                ? topPadding
-                : max(padding, spareHeight * positionRatio)
-            let composition = CGRect(x: compositionX, y: topInset + offset, width: width, height: contentHeight)
-            return (containerHeight, composition)
-        }
+        // Balanced content can give up some padding on both sides instead of scrolling by only
+        // a sliver. Side-by-side columns sit centered; stacked content sits slightly above center.
+        let fitsWithoutScrolling = contentHeight + Self.minimumFittingPadding * 2 <= visibleBounds.height
+        let padding = fitsWithoutScrolling
+            ? min(Self.scrollingPadding, (visibleBounds.height - contentHeight) / 2)
+            : Self.scrollingPadding
+        let verticalInsets = contentInsets.top + contentInsets.bottom
+        var containerHeight = max(bounds.height, contentHeight + padding * 2 + verticalInsets)
+        let spareHeight = containerHeight - verticalInsets - contentHeight
+        let offset = max(padding, spareHeight * positionRatio)
+        var compositionFrame = CGRect(x: compositionX, y: contentInsets.top + offset,
+                                      width: width, height: contentHeight)
 
         // Keep the balanced position below the navigation row when the page fits. Only reclaim
         // the space above it when it would otherwise scroll, and its initial placement clears
         // Back and Skip. Resting element frames keep this decision independent of scrolling
         // and entrance animation.
-        var (containerHeight, compositionFrame) = placement(withTopInset: contentInsets.top)
         if navigationReserve > 0, containerHeight > bounds.height {
-            let safeAreaPlacement = placement(withTopInset: max(0, contentInsets.top - navigationReserve),
-                                               pinnedToTop: true)
-            if !elementsIntersectObstacles(at: safeAreaPlacement.composition.origin) {
-                (containerHeight, compositionFrame) = safeAreaPlacement
+            // Move only far enough for the final element to meet the blur's top edge. The spare
+            // room stays above the content, instead of choosing an arbitrary top gap. Content
+            // too tall for that still keeps padding below the safe edge and scrolls normally.
+            let footerEdge = footerTop ?? visibleBounds.maxY
+            let minimumTop = max(0, contentInsets.top - navigationReserve) + Self.scrollingPadding
+            var candidate = compositionFrame
+            candidate.origin.y = max(minimumTop, footerEdge - contentHeight)
+            if !elementsIntersectObstacles(at: candidate.origin) {
+                compositionFrame = candidate
+                containerHeight = candidate.maxY <= footerEdge
+                    ? bounds.height
+                    : max(bounds.height, candidate.maxY + contentInsets.bottom + Self.scrollingPadding)
             }
         }
         contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)

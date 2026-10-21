@@ -1995,10 +1995,10 @@ final class WelcomeViewControllerTests: XCTestCase {
         let scroll: UIScrollView = try find("welcome.content.tall", in: controller.view)
         XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 1)
 
-        // And no taller than needed: the content ends exactly one padding above the footer, rather
-        // than floating up into spare room.
+        // And no taller than needed: the content ends one padding plus the 4-point clearance
+        // above the footer, rather than floating up into spare room.
         let page = try XCTUnwrap(scroll.superview as? WelcomePageContentView)
-        XCTAssertEqual(page.contentDepthBeneathFooter, -WelcomePageContentView.scrollingPadding, accuracy: 1)
+        XCTAssertEqual(page.contentDepthBeneathFooter, -WelcomePageContentView.scrollingPadding - 4, accuracy: 1)
     }
 
     @MainActor
@@ -2240,13 +2240,12 @@ final class WelcomeViewControllerTests: XCTestCase {
         let skip = try navigationButton("welcome.skip", in: controller)
 
         // Narrow media rises into the row, clear of Skip, while Back is hidden on this first
-        // page, so the page fits without scrolling and sits as high as the row allows, leaving
-        // its spare room below.
+        // page, so the page fits without scrolling and ends at the footer's edge.
         let mediaFrame = media.convert(media.bounds, to: controller.view)
         XCTAssertEqual(back.alpha, 0)
         XCTAssertLessThan(mediaFrame.minY, back.frame.maxY)
-        XCTAssertEqual(mediaFrame.minY, controller.view.safeAreaInsets.top + 8, accuracy: 1,
-                       "The minimum fitting padding below the top of the navigation row.")
+        let page = try XCTUnwrap(scroll.superview as? WelcomePageContentView)
+        XCTAssertEqual(page.contentDepthBeneathFooter, 0, accuracy: 0.5)
         XCTAssertFalse(mediaFrame.intersects(skip.frame))
         XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 0.5)
     }
@@ -2271,6 +2270,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let page = try XCTUnwrap(ExampleWelcome.pages().last)
         let content = WelcomePageContentView(page: page, appearance: ExampleWelcome.appearance()) { _, _ in }
         content.contentInsets = UIEdgeInsets(top: 76, left: 0, bottom: 112, right: 0)
+        content.footerTop = 536
         content.navigationReserve = 76
         let back = CGRect(x: 24, y: 24, width: 44, height: 44)
         content.navigationObstacles = [back]
@@ -2287,15 +2287,17 @@ final class WelcomeViewControllerTests: XCTestCase {
         // The fan occupies only the center of its full-width view. Back may overlap an empty
         // margin, but must remain clear of the cards themselves at the initial scroll position.
         XCTAssertTrue(media.convert(media.bounds, to: content).intersects(back))
+        XCTAssertGreaterThan(media.convert(media.bounds, to: content).minY, 24,
+                             "The final page derives its top gap from the content ending at the footer.")
         XCTAssertFalse(media.contentBounds.isEmpty)
         XCTAssertFalse(media.convert(media.contentBounds, to: content).intersects(back))
         XCTAssertEqual(scroll.contentOffset, .zero)
         XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 0.5)
+        XCTAssertEqual(content.contentDepthBeneathFooter, 0, accuracy: 0.5)
 
         let optionFrame = option.convert(option.bounds, to: content)
-        let footerTop = content.bounds.maxY - content.contentInsets.bottom
         XCTAssertGreaterThanOrEqual(optionFrame.minY, 0)
-        XCTAssertLessThanOrEqual(optionFrame.maxY, footerTop)
+        XCTAssertEqual(optionFrame.maxY, 536, accuracy: 0.5)
     }
 
     @MainActor
@@ -2319,8 +2321,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         content.navigationReserve = 8
         content.navigationObstacles = []
         layout(controller)
-        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 8, accuracy: 0.5)
-        XCTAssertEqual(scroll.contentSize.height, originalHeight - 24, accuracy: 0.5)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 24, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentSize.height, originalHeight - 8, accuracy: 0.5)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
 
         // Reclaiming the top must preserve the bottom padding that lets the final choice clear the footer.
