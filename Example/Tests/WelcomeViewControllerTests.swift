@@ -1913,11 +1913,12 @@ final class WelcomeViewControllerTests: XCTestCase {
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
 
-        // Narrow media rises between Back and Skip, so the page fits without scrolling, and sits
-        // as high as the row allows, leaving its spare room below.
+        // Narrow media rises into the row, clear of Skip, while Back is hidden on this first
+        // page, so the page fits without scrolling and sits as high as the row allows, leaving
+        // its spare room below.
         let mediaFrame = media.convert(media.bounds, to: controller.view)
+        XCTAssertEqual(back.alpha, 0)
         XCTAssertLessThan(mediaFrame.minY, back.frame.maxY)
-        XCTAssertFalse(mediaFrame.intersects(back.frame))
         XCTAssertEqual(mediaFrame.minY, controller.view.safeAreaInsets.top + 8, accuracy: 1,
                        "The minimum fitting padding below the top of the navigation row.")
         XCTAssertFalse(mediaFrame.intersects(skip.frame))
