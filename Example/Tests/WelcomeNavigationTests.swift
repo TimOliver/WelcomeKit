@@ -732,28 +732,31 @@ final class WelcomeNavigationTests: XCTestCase {
             ]
             var visibleIndex = 0
             for swipe in swipes {
-                // Catching the page keeps the visible dot and resets the title to Continue.
+                // Catching the page keeps both the dot and the title on the visible page, rather than
+                // flashing back to the settled page's.
                 pages.scrollViewWillBeginDragging(pages)
                 XCTAssertEqual(progress.currentPage, visibleIndex,
                                "Catching a moving page must not flash the last settled page's dot.")
-                XCTAssertEqual(primary.configuration?.title, strings.continue,
-                               "A new drag must discard the previous swipe's destination title.")
+                XCTAssertEqual(primary.configuration?.title,
+                               visibleIndex == 3 ? strings.getStarted : strings.continue,
+                               "Catching a moving page must not flash the last settled page's title.")
 
                 // Dragging moves the dot to whichever page is mostly on screen.
                 pages.contentOffset = offset(for: swipe.position)
                 visibleIndex = Int(swipe.position.rounded())
                 XCTAssertEqual(progress.currentPage, visibleIndex)
 
-                // Releasing toward a destination updates the title but leaves the dot and settled page.
+                // Releasing points the dot and title at the landing page, but leaves the settled page.
                 var target = offset(for: swipe.destination)
                 pages.scrollViewWillEndDragging(pages, withVelocity: .zero,
                                                      targetContentOffset: &target)
-                XCTAssertEqual(progress.currentPage, visibleIndex,
-                               "Releasing a swipe must keep the dot on the visible page.")
+                let destination = Int(swipe.destination)
+                XCTAssertEqual(progress.currentPage, destination,
+                               "Releasing a swipe must point the dot at where the pages will land.")
                 XCTAssertEqual(primary.configuration?.title,
-                               swipe.destination == 3 ? strings.getStarted : strings.continue)
+                               destination == 3 ? strings.getStarted : strings.continue)
                 pages.scrollViewDidEndDragging(pages, willDecelerate: true)
-                XCTAssertEqual(progress.currentPage, visibleIndex)
+                XCTAssertEqual(progress.currentPage, destination)
                 XCTAssertEqual(controller.currentPageID, "first")
             }
 

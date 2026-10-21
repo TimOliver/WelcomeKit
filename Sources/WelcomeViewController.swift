@@ -120,10 +120,10 @@ public final class WelcomeViewController: UIViewController {
     /// The page movement currently in progress, including its destination once known.
     private var pageTransition: WelcomePageTransition = .idle
 
-    /// The title follows a transition's destination once known, otherwise the settled page.
-    private var primaryTitle: String {
-        let index = pageTransition.destination ?? state.index
-        return index == state.pages.count - 1 ? strings.getStarted : strings.continue
+    /// The page the dots and the primary title describe: where a released swipe, Continue, or Back
+    /// is heading, otherwise whichever page is mostly in view.
+    private var displayedPage: Int {
+        pageTransition.destination ?? pagingView.nearestPage
     }
 
     /// The last page size, used to detect rotation and changes to the available window size.
@@ -715,16 +715,9 @@ public final class WelcomeViewController: UIViewController {
 
     /// Refreshes the controls from the flow state and the visible scroll position.
     private func updateControls() {
-        // Fade Back and Skip to match the current scroll position.
+        // Fade Back and Skip, and point the dots and title, to match the current scroll position.
         updateNavigationButtonVisibility()
-
-        // The title follows a transition's destination, so it changes when a swipe is released or a
-        // button is tapped, rather than when the page lands.
-        primaryButton.configuration?.title = primaryTitle
-
-        // Rapid swipes can interrupt deceleration before any page settles. Keep the indicator
-        // on the visible page when a drag starts or ends, just as it is while scrolling.
-        pageControl.currentPage = pagingView.nearestPage
+        updateDisplayedPage()
 
         // Every page is in the scroll view, so keep VoiceOver on the current one rather than
         // letting it wander onto pages off screen.
@@ -1066,7 +1059,7 @@ public final class WelcomeViewController: UIViewController {
         updateControls()
     }
 
-    /// Fades Back and Skip and moves the page indicator with the scroll position, so they follow a
+    /// Fades Back and Skip, and moves the dots and title, with the scroll position, so they follow a
     /// swipe or animated transition live. The flow's current page still changes only on settling.
     private func pagesDidScroll() {
         guard !state.isFinished else { return }
@@ -1074,11 +1067,22 @@ public final class WelcomeViewController: UIViewController {
         // Fade Back and Skip, and blend the footer's background, with the scroll position.
         updateNavigationButtonVisibility()
         updateFooterBackground()
+        updateDisplayedPage()
+    }
 
-        // Move the indicator's current dot as soon as a different page is nearest the center.
-        let index = pagingView.nearestPage
-        if index != pageControl.currentPage {
-            pageControl.currentPage = index
+    /// Points the dots and the primary title at the displayed page, touching each only when it changes.
+    private func updateDisplayedPage() {
+        // Move the current dot as soon as the displayed page changes.
+        let page = displayedPage
+        if pageControl.currentPage != page {
+            pageControl.currentPage = page
+        }
+
+        // Offer Get Started for the last page, and lay out again in case the new title wraps differently.
+        let title = page == state.pages.count - 1 ? strings.getStarted : strings.continue
+        if primaryButton.configuration?.title != title {
+            primaryButton.configuration?.title = title
+            view.setNeedsLayout()
         }
     }
 
