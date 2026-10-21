@@ -1815,8 +1815,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         defer { host.close() }
         layout(controller)
 
-        // Media takes the page's width by default, aligned with the text, so it can place its
-        // own content; media that asks for less sits centered.
+        // Media takes the page's width by default, so it can place its own content; media that
+        // asks for less sits at the leading edge, aligned with the text.
         let fullScroll: UIScrollView = try find("welcome.content.full", in: controller.view)
         let fullTitle: UIView = try find("welcome.title.full", in: controller.view)
         let fullFrame = fullWidth.convert(fullWidth.bounds, to: fullScroll)
@@ -1830,7 +1830,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         let narrowFrame = narrow.convert(narrow.bounds, to: narrowScroll)
         let narrowTitleFrame = narrowTitle.convert(narrowTitle.bounds, to: narrowScroll)
         XCTAssertEqual(narrowFrame.width, 200, accuracy: 0.5)
-        XCTAssertEqual(narrowFrame.midX, narrowTitleFrame.midX, accuracy: 0.5)
+        XCTAssertEqual(narrowFrame.minX, narrowTitleFrame.minX, accuracy: 0.5)
         XCTAssertEqual(try XCTUnwrap(narrow.measuredWidths.last), 200, accuracy: 0.5)
     }
 
@@ -1913,10 +1913,13 @@ final class WelcomeViewControllerTests: XCTestCase {
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
 
-        // Narrow media rises between Back and Skip, so the page fits without scrolling.
+        // Narrow media rises between Back and Skip, so the page fits without scrolling, and sits
+        // as high as the row allows, leaving its spare room below.
         let mediaFrame = media.convert(media.bounds, to: controller.view)
         XCTAssertLessThan(mediaFrame.minY, back.frame.maxY)
         XCTAssertFalse(mediaFrame.intersects(back.frame))
+        XCTAssertEqual(mediaFrame.minY, controller.view.safeAreaInsets.top + 8, accuracy: 1,
+                       "The minimum fitting padding below the top of the navigation row.")
         XCTAssertFalse(mediaFrame.intersects(skip.frame))
         XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 0.5)
     }

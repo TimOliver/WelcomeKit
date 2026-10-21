@@ -546,7 +546,10 @@ public final class WelcomeViewController: UIViewController {
         skipButton.frame = frames.skip
 
         // The footer spans the full width from just above its controls to the bottom of the screen.
-        let footerTop = min(frames.progress.minY, frames.primary.minY) - 4
+        // In the bottom bar it keeps the same 8 points above the row as the row keeps below.
+        let footerTop = usesBottomBar
+            ? min(frames.back.minY, frames.skip.minY, frames.progress.minY, frames.primary.minY) - 8
+            : min(frames.progress.minY, frames.primary.minY) - 4
         footerView.frame = CGRect(x: 0, y: footerTop, width: view.bounds.width,
                                   height: max(0, view.bounds.maxY - footerTop))
         let footerOrigin = footerView.frame.origin
@@ -584,13 +587,19 @@ public final class WelcomeViewController: UIViewController {
         // Back and Skip float over the page, so a page that needs the height may lay out into
         // their row, keeping clear of the buttons themselves. In a gutter or the bottom bar the
         // buttons are off the top of the page, so there's nothing to reclaim.
+        // Back is hidden on the first page and Skip on the last, so neither stands in a page's
+        // way there.
         let navigationReserve = placement == nil && !usesBottomBar ? max(0, frames.contentTop - safeBounds.minY) : 0
-        let navigationObstacles = navigationReserve > 0 ? [frames.back, frames.skip] : []
-        for content in contentViews {
+        for (index, content) in contentViews.enumerated() {
+            var obstacles: [CGRect] = []
+            if navigationReserve > 0 {
+                if index > 0 { obstacles.append(frames.back) }
+                if index < contentViews.count - 1 { obstacles.append(frames.skip) }
+            }
             content.contentInsets = insets
             content.arrangement = arrangement
             content.navigationReserve = navigationReserve
-            content.navigationObstacles = navigationObstacles
+            content.navigationObstacles = obstacles
         }
         updateFooterBackground()
     }

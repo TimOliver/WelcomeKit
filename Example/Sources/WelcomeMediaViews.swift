@@ -64,6 +64,12 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
         min(Self.side, width)
     }
 
+    /// Above the text, takes only the icon's width, so a page short on height can rise into the
+    /// navigation row without meeting Skip.
+    func preferredWidth(fitting width: CGFloat) -> CGFloat {
+        min(Self.side, width)
+    }
+
     /// Beside the text in landscape, grows larger but stays within the column and the screen's
     /// height, taking only its own size so it sits centered in its column.
     func preferredSize(fitting size: CGSize) -> CGSize {
@@ -469,12 +475,6 @@ final class SampleCardsView: UIView, WelcomeMediaView {
     /// Reserves a region proportional to the page width, capped on wide layouts.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
         min(width * 0.72, 240)
-    }
-
-    /// The fan is narrower than the page, so it reports its own width and the page centers it.
-    /// That lets a page that would otherwise scroll lay out beside Back and Skip instead of below them.
-    func preferredWidth(fitting width: CGFloat) -> CGFloat {
-        min(ceil(preferredHeight(forWidth: width) * Self.cardHeightShare * Self.fanWidthRatio), width)
     }
 
     /// Beside the text, the fan fits the column's height as well as its width.

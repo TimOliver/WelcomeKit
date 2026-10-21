@@ -337,10 +337,11 @@ internal final class WelcomePageContentView: UIView {
             width = min(max(1, appearance.maximumContentWidth), availableWidth)
             var mediaSpace: CGFloat = 0
             if let mediaView {
-                // Media narrower than the column sits centered, which keeps it clear of Back and
-                // Skip should the page lay out into their row.
+                // Media narrower than the column sits at its leading edge, aligned with the text,
+                // which keeps it clear of Skip should the page lay out into the navigation row.
                 let size = updateStackedMediaSize(forWidth: width)
-                mediaView.setLayoutFrame(CGRect(x: (width - size.width) / 2, y: 0, width: size.width, height: size.height))
+                let mediaX = effectiveUserInterfaceLayoutDirection == .rightToLeft ? width - size.width : 0
+                mediaView.setLayoutFrame(CGRect(x: mediaX, y: 0, width: size.width, height: size.height))
                 mediaSpace = size.height + 36
             }
             contentHeight = mediaSpace + layoutText(width: width, origin: CGPoint(x: 0, y: mediaSpace)).height
@@ -350,7 +351,7 @@ internal final class WelcomePageContentView: UIView {
         // scrolled fully clear of the controls that overlap the top and bottom of the page.
         let positionRatio = arrangement == .sideBySide && mediaView != nil ? 0.5 : Self.verticalPositionRatio
         let compositionX = visibleBounds.minX + (visibleBounds.width - width) / 2
-        func placement(withTopInset topInset: CGFloat) -> (containerHeight: CGFloat, composition: CGRect) {
+        func placement(withTopInset topInset: CGFloat, pinnedToTop: Bool = false) -> (containerHeight: CGFloat, composition: CGRect) {
             let verticalInsets = topInset + contentInsets.bottom
             let visibleHeight = bounds.height - verticalInsets
 
@@ -364,10 +365,13 @@ internal final class WelcomePageContentView: UIView {
 
             // Shorter content sits above center, without coming closer to the top than scrolling
             // content. Side by side, the columns already fill the short screen's width, so they
-            // sit centered.
+            // sit centered. Content that only fits by using the navigation row sits as high as
+            // it can instead, keeping what room is left below it, clear of the footer.
             let spareHeight = containerHeight - verticalInsets - contentHeight
-            let composition = CGRect(x: compositionX, y: topInset + max(padding, spareHeight * positionRatio),
-                                     width: width, height: contentHeight)
+            let offset = pinnedToTop && fitsWithoutScrolling
+                ? Self.minimumFittingPadding
+                : max(padding, spareHeight * positionRatio)
+            let composition = CGRect(x: compositionX, y: topInset + offset, width: width, height: contentHeight)
             return (containerHeight, composition)
         }
 
@@ -375,7 +379,7 @@ internal final class WelcomePageContentView: UIView {
         // Skip merely float over, as long as nothing then sits under either button.
         var (containerHeight, compositionFrame) = placement(withTopInset: contentInsets.top)
         if navigationReserve > 0, containerHeight > bounds.height {
-            let reclaimed = placement(withTopInset: max(0, contentInsets.top - navigationReserve))
+            let reclaimed = placement(withTopInset: max(0, contentInsets.top - navigationReserve), pinnedToTop: true)
             if !elementsIntersectObstacles(at: reclaimed.composition.origin) {
                 (containerHeight, compositionFrame) = reclaimed
             }
@@ -477,7 +481,7 @@ internal final class WelcomePageContentView: UIView {
     }
 
     /// Asks the media view for its stacked size only when its available width has changed.
-    /// Media may be narrower than the column; the page then centers it.
+    /// Media may be narrower than the column; the page then aligns it with the text.
     /// - Parameter width: The column width offered to the media.
     /// - Returns: The media's size, with its width capped at the column and invalid values replaced.
     @discardableResult

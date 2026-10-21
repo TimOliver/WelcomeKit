@@ -37,9 +37,9 @@ public protocol WelcomeMediaView: UIView {
 
     /// Returns the view's width when it sits above the page's text, in points.
     /// - Parameter width: The page's width, which is the widest the view may be.
-    /// - Returns: The view's preferred width. WelcomeKit centers a narrower view in the page,
-    ///   which keeps it clear of Back and Skip should a scrolling page lay out into their row.
-    ///   The default implementation uses the full width.
+    /// - Returns: The view's preferred width. WelcomeKit aligns a narrower view with the text at
+    ///   the page's leading edge, which keeps it clear of Skip should a scrolling page lay out
+    ///   into the navigation row. The default implementation uses the full width.
     func preferredWidth(fitting width: CGFloat) -> CGFloat
 
     /// Returns the view's size when it sits beside the page's text, as on a phone in landscape.
