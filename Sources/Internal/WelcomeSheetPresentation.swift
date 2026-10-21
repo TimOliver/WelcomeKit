@@ -27,39 +27,13 @@ import UIKit
 /// devices, and is attached to the bottom edge on others, such as an unfolded iPhone Duo, so the
 /// flow centers itself instead wherever the width is regular.
 @MainActor
-internal final class WelcomeSheetTransitioningDelegate: NSObject, UIViewControllerTransitioningDelegate,
-                                                       UIAdaptivePresentationControllerDelegate {
+internal final class WelcomeSheetTransitioningDelegate: NSObject, UIViewControllerTransitioningDelegate {
 
+    /// UIKit only asks for this with the `.custom` style. Without an adaptation delegate, the
+    /// presentation never adapts, and covers compact windows itself, preserving its backdrop.
     func presentationController(forPresented presented: UIViewController, presenting: UIViewController?,
                                 source: UIViewController) -> UIPresentationController? {
-        let controller = WelcomeSheetPresentationController(presentedViewController: presented,
-                                                            presenting: presenting)
-        controller.delegate = self
-        return controller
-    }
-
-    /// The custom presentation covers compact windows itself, preserving its backdrop. Only an
-    /// explicit system full-screen style adapts away from it.
-    func adaptivePresentationStyle(for controller: UIPresentationController,
-                                   traitCollection: UITraitCollection) -> UIModalPresentationStyle {
-        let style = controller.presentedViewController.modalPresentationStyle
-        switch style {
-        case .fullScreen, .overFullScreen:
-            return style
-        default:
-            return .none
-        }
-    }
-
-    /// Whether the custom presentation floats in the given environment. The host's actual style
-    /// is read directly, so setting a system style needs no separate mirrored state.
-    static func presentsAsSheet(style: UIModalPresentationStyle, traits: UITraitCollection) -> Bool {
-        switch style {
-        case .fullScreen, .overFullScreen:
-            return false
-        default:
-            return traits.horizontalSizeClass != .compact
-        }
+        WelcomeSheetPresentationController(presentedViewController: presented, presenting: presenting)
     }
 
     /// The flow zooms and fades into place as it's presented, whether as a sheet or full screen.

@@ -35,34 +35,9 @@ internal struct WelcomeControlsLayout {
     /// The usual space between the primary button and the sides and bottom of its surface.
     static let footerEdgeMargin: CGFloat = 24
 
-    /// Measures a navigation button at its natural size, with at least a 44-point touch target.
-    static func navigationButtonSize(_ button: UIButton) -> CGSize {
-        let size = button.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44))
-        return CGSize(width: max(44, ceil(size.width)), height: max(44, ceil(size.height)))
-    }
-
-    /// Measures the complete primary title, including its configured content padding.
-    static func primaryButtonHeight(_ button: UIButton, for width: CGFloat) -> CGFloat {
-        ceil(button.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-    }
-
-    /// The space above and below a standard page, shared with automatic sheet measurement.
-    /// The bottom inset includes both the footer background and its clearance from the page.
-    static func standardContentInsets(safeAreaInsets: UIEdgeInsets, isSheet: Bool,
-                                      hasVerticalGutter: Bool = false, backSize: CGSize, skipSize: CGSize,
-                                      primaryHeight: CGFloat, progressHeight: CGFloat) -> UIEdgeInsets {
-        let rowHeight = max(44, backSize.height, skipSize.height)
-        let top = safeAreaInsets.top + (isSheet ? sheetCornerInset : 0) + rowHeight + 8
-        let bottomMargin: CGFloat
-        if isSheet || hasVerticalGutter {
-            bottomMargin = footerEdgeMargin
-        } else if safeAreaInsets.bottom > 0 {
-            bottomMargin = safeAreaInsets.bottom + footerEdgeMargin
-        } else {
-            bottomMargin = 16
-        }
-        let bottom = bottomMargin + primaryHeight + 4 + ceil(progressHeight) + 8
-        return UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+    /// The corner radius of a floating sheet, concentric with its inset navigation buttons.
+    static func sheetCornerRadius(buttonHeight: CGFloat) -> CGFloat {
+        sheetCornerInset + buttonHeight / 2
     }
 
     // MARK: - Inputs
@@ -142,6 +117,35 @@ internal struct WelcomeControlsLayout {
         let progressSize: (CGFloat) -> CGSize
         let primaryHeight: (CGFloat) -> CGFloat
         let progressDotInset: CGFloat
+
+        /// Measures the controller's live controls. Navigation buttons keep a 44-point touch target.
+        @MainActor
+        init(back: UIButton, skip: UIButton, primary: UIButton, pageControl: UIPageControl) {
+            func navigationSize(_ button: UIButton) -> CGSize {
+                let size = button.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44))
+                return CGSize(width: max(44, ceil(size.width)), height: max(44, ceil(size.height)))
+            }
+            self.back = navigationSize(back)
+            self.skip = navigationSize(skip)
+            progressSize = { width in
+                pageControl.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            }
+            primaryHeight = { width in
+                ceil(primary.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+            }
+            // The system indicator centers an 8-point dot within its one-page width.
+            progressDotInset = (pageControl.size(forNumberOfPages: 1).width - 8) / 2
+        }
+
+        /// Accepts fixed sizes, so geometry can be verified without live controls.
+        init(back: CGSize, skip: CGSize, progressSize: @escaping (CGFloat) -> CGSize,
+             primaryHeight: @escaping (CGFloat) -> CGFloat, progressDotInset: CGFloat) {
+            self.back = back
+            self.skip = skip
+            self.progressSize = progressSize
+            self.primaryHeight = primaryHeight
+            self.progressDotInset = progressDotInset
+        }
     }
 
     let environment: Environment
@@ -167,7 +171,10 @@ internal struct WelcomeControlsLayout {
         let controls: ControlFrames
         let background: CGRect
         let contentInsets: UIEdgeInsets
-        let navigationReserve: CGFloat
+
+        /// The safe area's top edge, which an overflowing page may rise to while clearing the
+        /// visible navigation buttons, or `nil` when every control shares one compact bar.
+        let navigationRowTop: CGFloat?
         let isAtTop: Bool
         let hasVerticalGutter: Bool
 
@@ -241,9 +248,9 @@ internal struct WelcomeControlsLayout {
         let insets = UIEdgeInsets(top: contentTop, left: pageBounds.minX,
                                  bottom: max(0, environment.bounds.maxY - contentBottom),
                                  right: max(0, environment.bounds.maxX - pageBounds.maxX))
-        let reserve = environment.isCompact ? 0 : max(0, frames.contentTop - safeBounds.minY)
         return Result(controls: frames, background: background, contentInsets: insets,
-                      navigationReserve: reserve, isAtTop: isAtTop, hasVerticalGutter: placement != nil)
+                      navigationRowTop: environment.isCompact ? nil : safeBounds.minY,
+                      isAtTop: isAtTop, hasVerticalGutter: placement != nil)
     }
 
     /// Places Back and Skip above the page, with the indicator and a full-width primary button below.
@@ -264,19 +271,23 @@ internal struct WelcomeControlsLayout {
                           y: rowTop + (rowHeight - skipSize.height) / 2,
                           width: skipSize.width, height: skipSize.height)
 
+        // A home indicator adds the usual margin above itself; a sheet or gutter uses its own edge.
+        let bottomMargin: CGFloat
+        if environment.isSheet || hasVerticalGutter {
+            bottomMargin = Self.footerEdgeMargin
+        } else if environment.safeAreaInsets.bottom > 0 {
+            bottomMargin = environment.safeAreaInsets.bottom + Self.footerEdgeMargin
+        } else {
+            bottomMargin = 16
+        }
         let primaryHeight = measurements.primaryHeight(controlWidth)
         let progressHeight = ceil(measurements.progressSize(controlWidth).height)
-        var safeInsets = environment.safeAreaInsets
-        safeInsets.top = safeBounds.minY
-        let insets = Self.standardContentInsets(safeAreaInsets: safeInsets, isSheet: environment.isSheet,
-                                               hasVerticalGutter: hasVerticalGutter,
-                                               backSize: backSize, skipSize: skipSize,
-                                               primaryHeight: primaryHeight, progressHeight: progressHeight)
-        let progress = CGRect(x: controlX, y: environment.bounds.maxY - insets.bottom + 8,
+        let primary = CGRect(x: controlX, y: environment.bounds.maxY - bottomMargin - primaryHeight,
+                             width: controlWidth, height: primaryHeight)
+        let progress = CGRect(x: controlX, y: primary.minY - 4 - progressHeight,
                               width: controlWidth, height: progressHeight)
-        let primary = CGRect(x: controlX, y: progress.maxY + 4, width: controlWidth, height: primaryHeight)
         return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
-                             contentTop: insets.top)
+                             contentTop: rowTop + rowHeight + 8)
     }
 
     /// Places every control in one row, following either edge when a camera determines its position.

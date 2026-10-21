@@ -173,7 +173,7 @@ public final class WelcomeViewController: UIViewController {
         // where the width is compact. The flow supplies the sheet itself, since the system's form
         // sheet is attached to the bottom edge on some devices. UIKit holds the delegate weakly.
         transitioningDelegate = sheetTransitioning
-        super.modalPresentationStyle = .custom
+        modalPresentationStyle = .custom
     }
 
     // MARK: - Sheet Sizing
@@ -247,13 +247,12 @@ public final class WelcomeViewController: UIViewController {
     ///   fit their side-by-side pages; small portrait sheets cap their height and let pages scroll.
     private func measuredSheetSize() -> CGSize {
         let maximumContentWidth = max(1, appearance.maximumContentWidth)
-        let horizontalMargins = WelcomePageContentView.horizontalMargin * 2
         let width = sheetLayout.width(forContentWidth: maximumContentWidth,
                                       horizontalMargin: WelcomePageContentView.horizontalMargin)
 
         // Measure at the width the presentation will actually grant, so narrowing the sheet
         // accounts for wrapped text. Pages without media keep their stacked column in a wide sheet.
-        let availableContentWidth = max(0, width - horizontalMargins)
+        let availableContentWidth = max(0, width - WelcomePageContentView.horizontalMargin * 2)
         let stackedWidth = min(maximumContentWidth, availableContentWidth)
         let sideBySideWidth = min(availableContentWidth, WelcomePageContentView.maximumSideBySideWidth)
         let tallestPage = contentViews.enumerated().map { index, content in
@@ -262,19 +261,24 @@ public final class WelcomeViewController: UIViewController {
                 : content.stackedHeight(forWidth: stackedWidth)
         }.max() ?? 0
 
-        // Use the same control clearances as frame layout, including the gap above the footer.
-        let controlWidth = min(max(200, appearance.maximumContentWidth),
-                               max(0, width - WelcomeControlsLayout.footerEdgeMargin * 2))
-        let insets = WelcomeControlsLayout.standardContentInsets(
-            safeAreaInsets: view.safeAreaInsets,
-            isSheet: true,
-            backSize: WelcomeControlsLayout.navigationButtonSize(backButton),
-            skipSize: WelcomeControlsLayout.navigationButtonSize(skipButton),
-            primaryHeight: WelcomeControlsLayout.primaryButtonHeight(primaryButton, for: controlWidth),
-            progressHeight: pageControl.sizeThatFits(CGSize(width: controlWidth, height: .greatestFiniteMagnitude)).height
+        // Lay the controls out in a sheet of this width to find the space they leave the pages.
+        // Their clearances don't depend on the sheet's height, so the default height will do.
+        let environment = WelcomeControlsLayout.Environment(
+            bounds: CGRect(origin: .zero, size: CGSize(width: width, height: WelcomeSheetLayout.defaultSize.height)),
+            safeAreaInsets: view.safeAreaInsets, isCompact: false, isSheet: true, isRightToLeft: isRightToLeft
         )
+        let insets = controlsLayout(in: environment).contentInsets
         let height = ceil(insets.top + WelcomePageContentView.scrollingPadding * 2 + tallestPage + insets.bottom)
         return sheetLayout.size(width: width, fittingHeight: height)
+    }
+
+    /// Lays out the live controls in an environment, for both frame layout and sheet measurement.
+    private func controlsLayout(in environment: WelcomeControlsLayout.Environment) -> WelcomeControlsLayout.Result {
+        let measurements = WelcomeControlsLayout.Measurements(back: backButton, skip: skipButton,
+                                                              primary: primaryButton, pageControl: pageControl)
+        return WelcomeControlsLayout(environment: environment,
+                                     maximumContentWidth: appearance.maximumContentWidth,
+                                     measurements: measurements).makeLayout()
     }
 
     // MARK: - Presentation
@@ -348,15 +352,8 @@ public final class WelcomeViewController: UIViewController {
         isVisible = false
         deactivateContent()
 
-        // Resolve an interrupted transition before the next appearance: a button transition keeps
-        // its destination, and a swipe snaps to the nearest page.
-        let target = pageTransition.programmaticDestination ?? nearestPageIndex()
-        if pageTransition.programmaticDestination != nil {
-            pagingScrollView.layer.removeAllAnimations()
-        }
-        state.move(to: target)
-        pagingScrollView.contentOffset = contentOffset(forPage: state.index)
-        stopTransition()
+        // Resolve an interrupted transition before the next appearance. A swipe snaps to the nearest page.
+        resolveTransition(otherwiseSettlingOn: nearestPageIndex())
     }
 
     // MARK: - View Sizing & Layout
@@ -373,7 +370,6 @@ public final class WelcomeViewController: UIViewController {
 
         // The sheet's container is known by now, including changes that keep the same size class.
         updateSheetLayoutIfNeeded()
-        updateSheetCorners()
         layoutControls()
 
         // A trait change has reached every page by now, so a deferred measurement sees the real text.
@@ -388,8 +384,17 @@ public final class WelcomeViewController: UIViewController {
 
         // Preserve identity across rotation and split-view resizing, including an
         // interrupted animated transition. Do not derive the new index from an old offset.
-        let index = pageTransition.programmaticDestination ?? state.index
+        // The pages were just laid out at the new width. Moving the offset in the same pass lets it
+        // animate alongside them, so the current page stays aligned with the screen throughout.
         deactivateContent()
+        resolveTransition(otherwiseSettlingOn: state.index)
+        activateCurrentContent()
+    }
+
+    /// Commits a page for an interrupted transition and scrolls to it, without activating it.
+    /// - Parameter index: The page to commit unless Continue or Back has a destination of its own.
+    private func resolveTransition(otherwiseSettlingOn index: Int) {
+        let index = pageTransition.programmaticDestination ?? index
 
         // Stop an interrupted Continue or Back spring, but otherwise leave the scroll view's
         // animations alone: rotation lays out inside its own animation, and removing that would
@@ -397,14 +402,9 @@ public final class WelcomeViewController: UIViewController {
         if pageTransition.programmaticDestination != nil {
             pagingScrollView.layer.removeAllAnimations()
         }
-
-        // The pages were just laid out at the new width. Moving the offset in the same pass lets it
-        // animate alongside them, so the current page stays aligned with the screen throughout.
         state.move(to: index)
-        pagingScrollView.contentOffset = contentOffset(forPage: index)
-
+        pagingScrollView.contentOffset = contentOffset(forPage: state.index)
         stopTransition()
-        activateCurrentContent()
     }
 
     /// Refreshes the primary button's font when the user's Dynamic Type size changes.
@@ -431,20 +431,19 @@ public final class WelcomeViewController: UIViewController {
     /// corners rather than the screen's safe area. The presenting controller's traits track
     /// folding and resizing independently of the sheet's own dimensions.
     private var isPresentedAsSheet: Bool {
+        // System styles, such as `.fullScreen`, use UIKit's own presentation controllers.
         guard let presenting = presentingViewController,
               presentationController is WelcomeSheetPresentationController else {
             return false
         }
-        return WelcomeSheetTransitioningDelegate.presentsAsSheet(style: modalPresentationStyle,
-                                                                 traits: presenting.traitCollection)
+        return presenting.traitCollection.horizontalSizeClass != .compact
     }
 
     /// Rounds the shared background and clips its content while floating as a sheet, concentric
     /// with the inset buttons. Full-screen presentations fill the display without inset corners.
-    private func updateSheetCorners() {
-        let radius = isPresentedAsSheet
-            ? WelcomeControlsLayout.sheetCornerInset + WelcomeControlsLayout.navigationButtonSize(backButton).height / 2
-            : 0
+    /// - Parameter buttonHeight: The height of the navigation buttons in the sheet's corners.
+    private func updateSheetCorners(buttonHeight: CGFloat) {
+        let radius = isPresentedAsSheet ? WelcomeControlsLayout.sheetCornerRadius(buttonHeight: buttonHeight) : 0
         presentationBackgroundView.layer.cornerRadius = radius
         guard view.layer.cornerRadius != radius else { return }
         view.layer.cornerRadius = radius
@@ -466,22 +465,9 @@ public final class WelcomeViewController: UIViewController {
                                                             isSheet: isPresentedAsSheet)
         updateNavigationButtonSize()
         setSkipButtonShowsIcon(environment.verticalGutter != nil)
-        let measurements = WelcomeControlsLayout.Measurements(
-            back: WelcomeControlsLayout.navigationButtonSize(backButton),
-            skip: WelcomeControlsLayout.navigationButtonSize(skipButton),
-            progressSize: { [pageControl] width in
-                pageControl.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-            },
-            primaryHeight: { [primaryButton] width in
-                WelcomeControlsLayout.primaryButtonHeight(primaryButton, for: width)
-            },
-            // The system indicator centers an 8-point dot within its one-page width.
-            progressDotInset: (pageControl.size(forNumberOfPages: 1).width - 8) / 2
-        )
-        let layout = WelcomeControlsLayout(environment: environment,
-                                           maximumContentWidth: appearance.maximumContentWidth,
-                                           measurements: measurements).makeLayout()
+        let layout = controlsLayout(in: environment)
         let frames = layout.controls
+        updateSheetCorners(buttonHeight: frames.back.height)
         backButton.frame = frames.back
         skipButton.frame = frames.skip
         footerView.frame = layout.background
@@ -504,17 +490,18 @@ public final class WelcomeViewController: UIViewController {
         // whichever buttons are visible on that page. A side gutter has no buttons above it.
         let arrangement = pageArrangement
         for (index, content) in contentViews.enumerated() {
-            var obstacles: [CGRect] = []
-            if layout.navigationReserve > 0, !layout.hasVerticalGutter {
-                if index > 0 { obstacles.append(frames.back) }
-                if index < contentViews.count - 1 { obstacles.append(frames.skip) }
+            content.navigationRow = layout.navigationRowTop.map { safeTop in
+                var obstacles: [CGRect] = []
+                if !layout.hasVerticalGutter {
+                    if index > 0 { obstacles.append(frames.back) }
+                    if index < contentViews.count - 1 { obstacles.append(frames.skip) }
+                }
+                return WelcomePageContentView.NavigationRow(safeTop: safeTop, obstacles: obstacles)
             }
             content.contentInsets = layout.contentInsets
             content.footerTop = layout.footerTop
             content.headerBottom = layout.headerBottom
             content.arrangement = arrangement
-            content.navigationReserve = layout.navigationReserve
-            content.navigationObstacles = obstacles
         }
         updateFooterBackground()
     }
