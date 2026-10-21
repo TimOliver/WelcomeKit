@@ -158,14 +158,21 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             // Leaving, the flow shrinks and fades at a constant rate, finishing early within a
             // transition that lasts as long as the backdrop takes to clear behind it.
             let total = transitionDuration(using: context)
-            UIView.animateKeyframes(withDuration: total, delay: 0, options: [.calculationModeLinear]) {
-                UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: Self.duration / total) {
-                    setVisible(false)
-                    if !reducesMotion {
-                        animatedView.transform = originalTransform.concatenating(resting)
+            // Keyframe calculation mode controls interpolation, not the overall timing curve.
+            // The property animator makes the entire timeline linear, including the zoom.
+            let animator = UIViewPropertyAnimator(duration: total, curve: .linear)
+            animator.addAnimations {
+                UIView.animateKeyframes(withDuration: total, delay: 0, options: [.calculationModeLinear]) {
+                    UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: Self.duration / total) {
+                        setVisible(false)
+                        if !reducesMotion {
+                            animatedView.transform = originalTransform.concatenating(resting)
+                        }
                     }
                 }
-            } completion: { _ in completion() }
+            }
+            animator.addCompletion { _ in completion() }
+            animator.startAnimation()
             return
         }
 

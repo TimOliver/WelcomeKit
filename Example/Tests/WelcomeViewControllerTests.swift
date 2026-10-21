@@ -1548,6 +1548,28 @@ final class WelcomeViewControllerTests: XCTestCase {
         try await Task.sleep(nanoseconds: 100_000_000)
     }
 
+    /// Checks the actual Core Animation timing, since linear keyframe interpolation alone
+    /// does not prevent UIKit from applying an eased curve to the whole dismissal.
+    @MainActor
+    private func assertLinearDismissalAnimation(on layer: CALayer, forKey key: String,
+                                                file: StaticString = #filePath, line: UInt = #line) throws {
+        let animation = try XCTUnwrap(layer.animation(forKey: key),
+                                      "Missing dismissal animation for \(key)", file: file, line: line)
+        XCTAssertEqual(animation.duration, WelcomeSheetAnimator.backdropClearDuration,
+                       accuracy: 0.001, file: file, line: line)
+
+        // A nil Core Animation timing function means linear pacing. Explicit linear curves
+        // have both Bezier control points on the diagonal, so input and output advance equally.
+        if let timing = animation.timingFunction {
+            for index in 1...2 {
+                var point: [Float] = [0, 0]
+                timing.getControlPoint(at: index, values: &point)
+                XCTAssertEqual(point[0], point[1], accuracy: 0.0001,
+                               "The \(key) dismissal must not ease in or out.", file: file, line: line)
+            }
+        }
+    }
+
     @MainActor
     func testSheetBlursAndDimsTheAppBehindIt() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
@@ -1615,7 +1637,13 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(container.subviews.count, 3, "Only the blur, the dimming, and the sheet remain.")
         XCTAssertEqual(blurRadius(of: blur), 10, accuracy: 0.5)
 
-        await host.dismiss(animated: true)
+        let dismissal = Task { await host.dismiss(animated: true) }
+        try await waitForModalAnimation(controller)
+        try assertLinearDismissalAnimation(on: controller.view.layer, forKey: "opacity")
+        if !UIAccessibility.isReduceMotionEnabled {
+            try assertLinearDismissalAnimation(on: controller.view.layer, forKey: "transform")
+        }
+        await dismissal.value
         XCTAssertNil(blur.superview)
         XCTAssertNil(controller.view.window)
     }
@@ -1700,6 +1728,11 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(departingBackground.transform.m11, 1)
         XCTAssertEqual(departingBackground.frame, controller.view.bounds)
         XCTAssertEqual(background.backgroundColor, backgroundColor)
+        try assertLinearDismissalAnimation(on: background.layer, forKey: "opacity")
+        try assertLinearDismissalAnimation(on: controller.presentationContentView.layer, forKey: "opacity")
+        if !UIAccessibility.isReduceMotionEnabled {
+            try assertLinearDismissalAnimation(on: controller.presentationContentView.layer, forKey: "transform")
+        }
         let departingContent = try XCTUnwrap(controller.presentationContentView.layer.presentation())
         XCTAssertGreaterThan(departingContent.opacity, 0)
         XCTAssertLessThan(departingContent.opacity, 1)
