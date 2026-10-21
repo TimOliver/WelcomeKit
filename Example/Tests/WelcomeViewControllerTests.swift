@@ -1132,7 +1132,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     func testShortScreensAtAccessibilitySizesStackThePageButKeepTheBottomBar() throws {
         let media = WelcomeMedia {
             let view = LifecycleMediaView()
-            view.height = { _ in 160 }
+            view.height = { _ in 240 }
             return view
         }
         let controller = WelcomeViewController(pages: [
@@ -1563,7 +1563,7 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func testBackAndSkipAreStandardSizedAtTheTopAndLargeInTheBottomBar() throws {
+    func testButtonsShareTheStandardSizeInTheBottomBar() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
         let controller = WelcomeViewController(pages: [informationPage("first"), informationPage("second")], entrance: nil)
         let host = ViewHost(controller, size: CGSize(width: 390, height: 844))
@@ -1573,19 +1573,28 @@ final class WelcomeViewControllerTests: XCTestCase {
         let skip = try navigationButton("welcome.skip", in: controller)
         let primary: UIButton = try find("welcome.primary", in: controller.view)
 
-        // At the top, Back and Skip are the system's standard size, with a 44-point touch target.
+        // At the top, Back and Skip are the system's standard size, with a 44-point touch target,
+        // and the primary button is large.
         XCTAssertEqual(back.configuration?.buttonSize, .medium)
         XCTAssertEqual(skip.frame.height, 44, accuracy: 0.5)
         XCTAssertEqual(back.frame.height, 44, accuracy: 0.5)
+        XCTAssertEqual(primary.configuration?.buttonSize, .large)
 
-        // In the bottom bar they take the large size, sitting in a row with the primary button.
+        // Back's chevron is padded so its background fills the same 44 points as Skip's.
+        let natural = back.sizeThatFits(CGSize(width: 1000, height: 1000))
+        XCTAssertEqual(natural.height, 44, accuracy: 1)
+        XCTAssertEqual(natural.width, 44, accuracy: 1)
+
+        // In the bottom bar the primary button drops to the standard size and matches Skip's
+        // height, so the row stays short.
         host.container.traitOverrides.verticalSizeClass = .compact
         host.container.updateTraitsIfNeeded()
         controller.view.frame.size = CGSize(width: 844, height: 390)
         layout(controller)
-        XCTAssertEqual(back.configuration?.buttonSize, .large)
-        XCTAssertEqual(skip.configuration?.buttonSize, .large)
-        XCTAssertEqual(skip.frame.midY, primary.convert(primary.bounds, to: controller.view).midY, accuracy: 0.5)
+        XCTAssertEqual(primary.configuration?.buttonSize, .medium)
+        let primaryFrame = primary.convert(primary.bounds, to: controller.view)
+        XCTAssertEqual(primaryFrame.height, skip.frame.height, accuracy: 0.5)
+        XCTAssertEqual(primaryFrame.midY, skip.frame.midY, accuracy: 0.5)
     }
 
     @MainActor
@@ -1600,6 +1609,18 @@ final class WelcomeViewControllerTests: XCTestCase {
         let bottomInset = controller.view.safeAreaInsets.bottom
         XCTAssertGreaterThan(bottomInset, 0, "The phone's home indicator insets the bottom.")
         XCTAssertEqual(frame.maxY, controller.view.bounds.maxY - bottomInset - 24, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testPrimaryButtonSitsNearerTheEdgeOnAScreenWithoutAHomeIndicator() throws {
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 568))
+        defer { host.close() }
+        layout(controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let frame = primary.convert(primary.bounds, to: controller.view)
+        XCTAssertEqual(controller.view.safeAreaInsets.bottom, 0)
+        XCTAssertEqual(frame.maxY, controller.view.bounds.maxY - 16, accuracy: 0.5)
     }
 
     @MainActor

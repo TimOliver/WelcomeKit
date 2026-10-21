@@ -634,11 +634,19 @@ public final class WelcomeViewController: UIViewController {
 
         // The primary button grows vertically with its title, keeping the full translation visible.
         // In a sheet it sits as far from the bottom as from its sides, so the gaps match around the
-        // sheet's corners. On a phone it keeps the same margin above the home indicator's inset
-        // instead, so it doesn't crowd the bottom of the screen.
+        // sheet's corners. Covering a screen with a home indicator, it keeps that margin above the
+        // indicator's inset instead, so it doesn't crowd the bottom; a screen without one, with
+        // square corners, has it sit closer to the edge, like Back and Skip at the top.
         let primaryHeight = primaryButtonHeight(for: controlWidth)
-        let bottomInset = isPresentedAsSheet ? 0 : view.safeAreaInsets.bottom
-        let primaryMaxY = view.bounds.maxY - bottomInset - Self.footerEdgeMargin
+        let bottomMargin: CGFloat
+        if isPresentedAsSheet {
+            bottomMargin = Self.footerEdgeMargin
+        } else if view.safeAreaInsets.bottom > 0 {
+            bottomMargin = view.safeAreaInsets.bottom + Self.footerEdgeMargin
+        } else {
+            bottomMargin = 16
+        }
+        let primaryMaxY = view.bounds.maxY - bottomMargin
         let primary = CGRect(x: controlX, y: primaryMaxY - primaryHeight,
                              width: controlWidth, height: primaryHeight)
 
@@ -675,9 +683,11 @@ public final class WelcomeViewController: UIViewController {
         let progressMaxX = leadingX + backSize.width + 16 - dotInset + ceil(progressSize.width)
         let roomForPrimary = trailingX - progressMaxX - 16 - skipSize.width - 12
         let preferredWidth = max(0, floor(safeBounds.width / 3))
+        // The primary button matches Back and Skip's height, growing with them only for a title
+        // that wraps at larger text sizes.
         let primaryWidth = min(preferredWidth, max(roomForPrimary, 120))
-        let primarySize = CGSize(width: primaryWidth, height: primaryButtonHeight(for: primaryWidth))
-        let rowHeight = max(primarySize.height, backSize.height, skipSize.height)
+        let rowHeight = max(primaryButtonHeight(for: primaryWidth), backSize.height, skipSize.height)
+        let primarySize = CGSize(width: primaryWidth, height: rowHeight)
 
         // Beside a camera, the row lines up with it, but never closer than 8 points to the bottom.
         let rowMidY = rowCenterY.map { min($0, view.bounds.maxY - 8 - rowHeight / 2) }
@@ -858,13 +868,12 @@ public final class WelcomeViewController: UIViewController {
         skipButton.largeContentImage = image
     }
 
-    /// Back and Skip take the system's large size only in the bottom bar, where they sit in a row
-    /// with the primary button and match its height; at the top they keep the standard size.
+    /// In the bottom bar the primary button drops to the system's standard size, like Back and
+    /// Skip beside it, so the row stays short on a short screen. Elsewhere it's large.
     private func updateNavigationButtonSize() {
-        let size: UIButton.Configuration.Size = usesBottomBar ? .large : .medium
-        guard backButton.configuration?.buttonSize != size else { return }
-        backButton.configuration?.buttonSize = size
-        skipButton.configuration?.buttonSize = size
+        let size: UIButton.Configuration.Size = usesBottomBar ? .medium : .large
+        guard primaryButton.configuration?.buttonSize != size else { return }
+        primaryButton.configuration?.buttonSize = size
     }
 
     /// Measures a navigation button at its natural size, with at least a 44-point touch target.
@@ -950,13 +959,13 @@ public final class WelcomeViewController: UIViewController {
                 if index == 0 { backConfiguration = configuration } else { skipConfiguration = configuration }
             }
         }
-        // The system's standard size at the top of the screen; the layout switches them to the
-        // large size when they share the bottom bar with the primary button, to line up with it.
+        // The system's standard size, like bar items.
         backConfiguration.buttonSize = .medium
         skipConfiguration.buttonSize = .medium
         backConfiguration.image = chevron
         backConfiguration.preferredSymbolConfigurationForImage =
             UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+        backConfiguration.contentInsets = .zero
         skipConfiguration.preferredSymbolConfigurationForImage =
             backConfiguration.preferredSymbolConfigurationForImage
         skipConfiguration.title = strings.skip
@@ -990,6 +999,22 @@ public final class WelcomeViewController: UIViewController {
             view.addSubview(button)
         }
         backButton.largeContentImage = chevron
+
+        // The chevron alone is shorter than Skip's title, and a button's background only reaches
+        // its natural size, so Back is padded out to the same 44-point circle that Skip's capsule
+        // reaches, rather than drawing a smaller background inside its touch target.
+        // Measured twice: the style's minimum size masks the chevron's true size on the first pass.
+        var insets = NSDirectionalEdgeInsets.zero
+        for _ in 0..<2 {
+            backButton.configuration?.contentInsets = insets
+            let natural = backButton.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude,
+                                                         height: CGFloat.greatestFiniteMagnitude))
+            insets.top += max(0, (44 - natural.height) / 2)
+            insets.bottom = insets.top
+            insets.leading += max(0, (44 - natural.width) / 2)
+            insets.trailing = insets.leading
+        }
+        backButton.configuration?.contentInsets = insets
     }
 
     /// Creates the footer containing page progress and the primary action.
