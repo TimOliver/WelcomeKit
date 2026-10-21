@@ -183,6 +183,12 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         // The background leaves the same gap above the row, so the controls sit centered in it.
         XCTAssertEqual(layout.controls.primary.minY - layout.background.minY, 16)
 
+        // The page area moves 8 points down from the rounded top, keeping its height by ending 8
+        // points into the empty space above the row, still clear of the controls.
+        XCTAssertEqual(layout.contentInsets.top, 16)
+        XCTAssertEqual(bounds.maxY - layout.contentInsets.bottom, layout.background.minY + 4)
+        XCTAssertLessThan(bounds.maxY - layout.contentInsets.bottom, layout.controls.primary.minY)
+
         // Without Back, the first dot sits centered where Back was.
         let withoutBack = try XCTUnwrap(layout.controls.progressWithoutBack)
         XCTAssertEqual(withoutBack.minX + 16 + 4, layout.controls.back.midX)

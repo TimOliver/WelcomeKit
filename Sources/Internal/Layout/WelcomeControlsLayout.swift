@@ -168,6 +168,12 @@ internal struct WelcomeControlsLayout {
         environment.isSheet ? 16 : 8
     }
 
+    /// How far a sheet with a compact bar moves its page area down, away from the rounded top. The
+    /// area keeps its height, ending a little into the empty space above the row instead.
+    private var compactSheetContentShift: CGFloat {
+        environment.isSheet && environment.isCompact ? 8 : 0
+    }
+
     // MARK: - Result
 
     /// Control frames are all in the controller's coordinate space, before footer conversion.
@@ -265,7 +271,7 @@ internal struct WelcomeControlsLayout {
 
         // The page sits between the bar and the opposite safe edge, with a small gap from each.
         let contentTop = isAtTop ? background.maxY + 4 : frames.contentTop
-        let contentBottom = isAtTop ? safeBounds.maxY - 8 : footerTop - 4
+        let contentBottom = isAtTop ? safeBounds.maxY - 8 : footerTop - 4 + compactSheetContentShift
 
         // A hidden bar's strip joins the page if no camera intrudes into the page's height there.
         var pageBounds = layoutBounds
@@ -396,8 +402,11 @@ internal struct WelcomeControlsLayout {
             progressWithoutBack = mirror(progressWithoutBack)
         }
 
+        // The page starts just below the screen's top edge, shifted a little further from a sheet's rounded top.
+        let contentTop = safeBounds.minY + 8 + compactSheetContentShift
+
         return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
-                             contentTop: safeBounds.minY + 8, progressWithoutBack: progressWithoutBack)
+                             contentTop: contentTop, progressWithoutBack: progressWithoutBack)
     }
 
     // MARK: - Vertical Gutter
