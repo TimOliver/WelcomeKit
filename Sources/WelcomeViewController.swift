@@ -595,8 +595,8 @@ public final class WelcomeViewController: UIViewController {
         // their background follow that edge together, leaving the page below the row.
         let barIsAtTop = camera.map { $0.midY < view.bounds.midY } ?? false
 
-        // The bar's edge on that side moves to the camera, so Skip and Continue keep the bar's
-        // usual margin from the camera rather than from the edge of the safe area.
+        // The bar's edge on that side moves to the camera, so its controls can sit beside the
+        // hole-punch instead of keeping the full safe-area inset.
         var barBounds = layoutBounds
         if let camera, let hiddenBarStrip {
             if hiddenBarStrip.minX >= layoutBounds.maxX {
@@ -607,7 +607,7 @@ public final class WelcomeViewController: UIViewController {
             }
         }
         var frames = usesCompactBar
-            ? compactBarFrames(in: barBounds, rowCenterY: camera?.midY, atTop: barIsAtTop)
+            ? compactBarFrames(in: barBounds, beside: camera, atTop: barIsAtTop)
             : standardFrames(in: layoutBounds, hasVerticalGutter: placement != nil)
         if let placement {
             let gutterFrames = navigationButtonFrames(at: placement, besidePrimary: frames.primary)
@@ -768,14 +768,21 @@ public final class WelcomeViewController: UIViewController {
     /// it, and Skip beside a wide primary button, trailing. The row can follow either edge.
     /// - Parameters:
     ///   - safeBounds: The region the bar lays out within.
-    ///   - rowCenterY: The vertical center to line the row up with, such as a camera's, if any.
+    ///   - camera: The camera region beside the bar, if any. Controls line up with its center.
     ///   - atTop: Whether the camera places the row at the top rather than the bottom.
     /// - Returns: The controls' frames.
-    private func compactBarFrames(in safeBounds: CGRect, rowCenterY: CGFloat? = nil,
+    private func compactBarFrames(in safeBounds: CGRect, beside camera: CGRect? = nil,
                                   atTop: Bool = false) -> ControlFrames {
-        // Back lines up with the leading edge of the page's content above it.
-        let leadingX = safeBounds.minX + WelcomePageContentView.horizontalMargin
-        let trailingX = safeBounds.maxX - 16
+        // Screen edges use the page's content margin; the camera needs only a 16-point gap.
+        // Resolve its side before mirroring the row, since the camera itself does not move
+        // when the interface changes to right-to-left.
+        let cameraIsLeading = camera.map {
+            isRightToLeft ? $0.midX > safeBounds.midX : $0.midX < safeBounds.midX
+        }
+        let leadingInset: CGFloat = cameraIsLeading == true ? 16 : WelcomePageContentView.horizontalMargin
+        let trailingInset: CGFloat = cameraIsLeading == false ? 16 : WelcomePageContentView.horizontalMargin
+        let leadingX = safeBounds.minX + leadingInset
+        let trailingX = safeBounds.maxX - trailingInset
         let backSize = navigationButtonSize(backButton)
         let skipSize = navigationButtonSize(skipButton)
         let progressSize = pageControl.sizeThatFits(CGSize(width: safeBounds.width, height: .greatestFiniteMagnitude))
@@ -795,7 +802,7 @@ public final class WelcomeViewController: UIViewController {
 
         // Beside a camera, the row lines up with it while keeping 8 points from either edge.
         // The same limit protects a taller row at larger text sizes.
-        let preferredMidY = rowCenterY ?? (atTop
+        let preferredMidY = camera?.midY ?? (atTop
             ? safeBounds.minY + 8 + rowHeight / 2
             : safeBounds.maxY - 8 - rowHeight / 2)
         let rowMidY = max(8 + rowHeight / 2, min(preferredMidY, view.bounds.maxY - 8 - rowHeight / 2))
