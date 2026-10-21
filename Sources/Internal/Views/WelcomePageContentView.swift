@@ -78,6 +78,10 @@ internal final class WelcomePageContentView: UIView {
     /// by only a few points when content nearly fits.
     private static let minimumFittingPadding: CGFloat = 8
 
+    /// The minimum space below the safe area's top when navigation sits beside the page.
+    /// Without a button row above the content, this keeps artwork away from the screen edge.
+    private static let minimumTopPaddingWithoutNavigation: CGFloat = 32
+
     /// The space between the text and media columns when they sit side by side.
     private static let columnGap: CGFloat = 40
 
@@ -376,6 +380,17 @@ internal final class WelcomePageContentView: UIView {
         var compositionFrame = CGRect(x: compositionX, y: contentInsets.top + offset,
                                       width: width, height: contentHeight)
 
+        let safeTop = max(0, contentInsets.top - navigationReserve)
+        let navigationTop = navigationObstacles.map(\.minY).min()
+            ?? safeTop + Self.minimumTopPaddingWithoutNavigation
+
+        // A side gutter leaves no button row to provide breathing room above the page. Keep
+        // that room even when the balanced layout would otherwise fit with reduced padding.
+        if navigationReserve > 0, navigationObstacles.isEmpty, compositionFrame.minY < navigationTop {
+            compositionFrame.origin.y = navigationTop
+            containerHeight = max(containerHeight, compositionFrame.maxY + contentInsets.bottom + padding)
+        }
+
         // Keep the balanced position below the navigation row when the page fits. Only reclaim
         // the space above it when it would otherwise scroll, and its initial placement clears
         // Back and Skip. Resting element frames keep this decision independent of scrolling
@@ -383,10 +398,8 @@ internal final class WelcomePageContentView: UIView {
         if navigationReserve > 0, containerHeight > bounds.height {
             // Move only far enough for the final element to meet the blur's top edge. If that
             // would put the content above the navigation buttons, keep the normal scrolling
-            // layout instead. Without a top button row, the safe edge supplies the limit.
+            // layout instead. Without a top button row, keep the minimum gap below the safe edge.
             let footerEdge = footerTop ?? visibleBounds.maxY
-            let safeTop = max(0, contentInsets.top - navigationReserve)
-            let navigationTop = navigationObstacles.map(\.minY).min() ?? safeTop
             var candidate = compositionFrame
             candidate.origin.y = footerEdge - contentHeight
             if candidate.minY >= max(safeTop, navigationTop),
