@@ -1807,12 +1807,11 @@ final class WelcomeViewControllerTests: XCTestCase {
         // Use the display's real direction so its physical safe area and computed bar edge agree.
         // A local direction override cannot move the system's bar to the opposite screen edge.
         let primaryFrame = primary.convert(primary.bounds, to: controller.view)
-        let bottomInset = controller.view.safeAreaInsets.bottom
         let geometry = "Bounds: \(controller.view.bounds), safe area: \(controller.view.safeAreaInsets)"
         XCTAssertTrue(isShown(back))
         XCTAssertEqual(back.frame.midY, primaryFrame.midY, accuracy: 0.5, geometry)
-        XCTAssertEqual(controller.view.bounds.maxY - primaryFrame.maxY, max(bottomInset, 24),
-                       accuracy: 0.5, geometry)
+        // The side gutter leaves a fixed 24-point gap below the primary button.
+        XCTAssertEqual(controller.view.bounds.maxY - primaryFrame.maxY, 24, accuracy: 0.5, geometry)
         #else
         throw XCTSkip("Vertical system bars need an iOS 27.1 SDK.")
         #endif

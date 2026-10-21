@@ -715,15 +715,13 @@ public final class WelcomeViewController: UIViewController {
 
         // The primary button grows vertically with its title, keeping the full translation visible.
         // In a sheet it sits as far from the bottom as from its sides, so the gaps match around the
-        // sheet's corners. With Back beside it in a vertical gutter, the bottom safe area supplies
-        // the clearance, with at least that same edge margin. Other phones keep the margin above
-        // the home indicator's inset; square screens without one use a smaller edge margin.
+        // sheet's corners. With Back beside it in a vertical gutter, use the same 24-point gap
+        // from the screen edge. Other phones keep the margin above the home indicator's inset;
+        // square screens without one use a smaller edge margin.
         let primaryHeight = primaryButtonHeight(for: controlWidth)
         let bottomMargin: CGFloat
-        if isPresentedAsSheet {
+        if isPresentedAsSheet || hasVerticalGutter {
             bottomMargin = Self.footerEdgeMargin
-        } else if hasVerticalGutter {
-            bottomMargin = max(view.safeAreaInsets.bottom, Self.footerEdgeMargin)
         } else if view.safeAreaInsets.bottom > 0 {
             bottomMargin = view.safeAreaInsets.bottom + Self.footerEdgeMargin
         } else {
