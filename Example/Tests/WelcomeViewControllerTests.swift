@@ -2298,10 +2298,31 @@ final class WelcomeViewControllerTests: XCTestCase {
         let optionFrame = option.convert(option.bounds, to: content)
         XCTAssertGreaterThanOrEqual(optionFrame.minY, 0)
         XCTAssertEqual(optionFrame.maxY, 536, accuracy: 0.5)
+
+        // The composition may start level with Back, but must not rise above its row even
+        // when the cards themselves would still fit beside the button.
+        let contentHeight = optionFrame.maxY - media.convert(media.bounds, to: content).minY
+        let alignedFooterTop = contentHeight + back.minY
+        content.footerTop = alignedFooterTop
+        content.contentInsets.bottom = content.bounds.maxY - alignedFooterTop + 4
+        layout(controller)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, back.minY, accuracy: 0.5)
+        XCTAssertEqual(option.convert(option.bounds, to: content).maxY, alignedFooterTop, accuracy: 0.5)
+        XCTAssertEqual(content.contentDepthBeneathFooter, 0, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+        let occupiedBounds = media.convert(media.contentBounds, to: content)
+        XCTAssertFalse(occupiedBounds.offsetBy(dx: 0, dy: -1).intersects(back))
+
+        content.footerTop = alignedFooterTop - 1
+        content.contentInsets.bottom += 1
+        layout(controller)
+        XCTAssertGreaterThanOrEqual(media.convert(media.bounds, to: content).minY, back.maxY)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertEqual(scroll.contentOffset, .zero)
     }
 
     @MainActor
-    func testOverflowingPageUsesClearTopSpaceAndKeepsItsLastOptionReachable() throws {
+    func testOverflowingPageKeepsRegularScrollingWhenContentWouldStartAboveSafeTop() throws {
         let media = LifecycleMediaView()
         media.height = { _ in 600 }
         let page = WelcomePage(id: "tall", title: "Choose how to begin", media: WelcomeMedia { media },
@@ -2317,15 +2338,16 @@ final class WelcomeViewControllerTests: XCTestCase {
         let originalHeight = scroll.contentSize.height
         XCTAssertEqual(media.convert(media.bounds, to: content).minY, 32, accuracy: 0.5)
 
-        // Controls in a side gutter leave the top clear, even when the page still needs to scroll.
+        // Even with a clear top, aligning this tall page to the footer would put it above
+        // the safe edge, so it keeps its regular scrolling layout.
         content.navigationReserve = 8
         content.navigationObstacles = []
         layout(controller)
-        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 24, accuracy: 0.5)
-        XCTAssertEqual(scroll.contentSize.height, originalHeight - 8, accuracy: 0.5)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 32, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentSize.height, originalHeight, accuracy: 0.5)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
 
-        // Reclaiming the top must preserve the bottom padding that lets the final choice clear the footer.
+        // The bottom padding still lets the final choice scroll fully clear of the footer.
         scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
         let option: UIControl = try find("welcome.option.tall.last", in: content)
         let optionFrame = option.convert(option.bounds, to: content)

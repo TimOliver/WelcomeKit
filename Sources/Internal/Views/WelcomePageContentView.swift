@@ -172,8 +172,8 @@ internal final class WelcomePageContentView: UIView {
         titleView
     }
 
-    /// The top navigation spacing a page may reclaim when it would otherwise scroll and its
-    /// initial content placement stays clear of `navigationObstacles`.
+    /// The top navigation spacing a page may reclaim when it would otherwise scroll. Its initial
+    /// placement must stay clear of `navigationObstacles` and no higher than the button row.
     var navigationReserve: CGFloat = 0 {
         didSet {
             guard navigationReserve != oldValue else { return }
@@ -381,18 +381,18 @@ internal final class WelcomePageContentView: UIView {
         // Back and Skip. Resting element frames keep this decision independent of scrolling
         // and entrance animation.
         if navigationReserve > 0, containerHeight > bounds.height {
-            // Move only far enough for the final element to meet the blur's top edge. The spare
-            // room stays above the content, instead of choosing an arbitrary top gap. Content
-            // too tall for that still keeps padding below the safe edge and scrolls normally.
+            // Move only far enough for the final element to meet the blur's top edge. If that
+            // would put the content above the navigation buttons, keep the normal scrolling
+            // layout instead. Without a top button row, the safe edge supplies the limit.
             let footerEdge = footerTop ?? visibleBounds.maxY
-            let minimumTop = max(0, contentInsets.top - navigationReserve) + Self.scrollingPadding
+            let safeTop = max(0, contentInsets.top - navigationReserve)
+            let navigationTop = navigationObstacles.map(\.minY).min() ?? safeTop
             var candidate = compositionFrame
-            candidate.origin.y = max(minimumTop, footerEdge - contentHeight)
-            if !elementsIntersectObstacles(at: candidate.origin) {
+            candidate.origin.y = footerEdge - contentHeight
+            if candidate.minY >= max(safeTop, navigationTop),
+               !elementsIntersectObstacles(at: candidate.origin) {
                 compositionFrame = candidate
-                containerHeight = candidate.maxY <= footerEdge
-                    ? bounds.height
-                    : max(bounds.height, candidate.maxY + contentInsets.bottom + Self.scrollingPadding)
+                containerHeight = bounds.height
             }
         }
         contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)
