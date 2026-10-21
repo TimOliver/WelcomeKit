@@ -211,8 +211,9 @@ internal final class WelcomePageContentView: UIView {
         self.appearance = appearance
         super.init(frame: .zero)
 
+        // The controller draws the shared background. Keeping pages transparent lets their
+        // content scale during a full-screen transition without exposing a page-shaped edge.
         // Build the shared text and scrolling layout before adding the page's media and options.
-        backgroundColor = appearance.backgroundColor
         configureLayout()
         configureText()
 

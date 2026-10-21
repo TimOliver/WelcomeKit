@@ -1530,11 +1530,14 @@ final class WelcomeViewControllerTests: XCTestCase {
         try await waitForModalAnimation(controller)
 
         // A floating sheet still scales as one surface, including its rounded background.
+        let arrivingSheet = try XCTUnwrap(controller.view.layer.presentation())
+        XCTAssertGreaterThan(arrivingSheet.opacity, 0)
+        XCTAssertLessThan(arrivingSheet.opacity, 1)
         if !UIAccessibility.isReduceMotionEnabled {
-            let layer = try XCTUnwrap(controller.view.layer.presentation())
-            XCTAssertLessThan(layer.transform.m11, 1)
-            XCTAssertGreaterThan(layer.transform.m11, 0.9)
+            XCTAssertLessThan(arrivingSheet.transform.m11, 1)
+            XCTAssertGreaterThan(arrivingSheet.transform.m11, 0.9)
         }
+        XCTAssertEqual(controller.presentationContentView.alpha, 1)
         XCTAssertEqual(controller.presentationContentView.transform, .identity)
         await presentation.value
         let container = try XCTUnwrap(controller.presentationController?.containerView)
@@ -1558,6 +1561,8 @@ final class WelcomeViewControllerTests: XCTestCase {
     @MainActor
     func testFullScreenPresentationAnimationLeavesOnlyTheFlowBehind() async throws {
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        controller.loadViewIfNeeded()
+        let backgroundColor = controller.view.backgroundColor
         let host = try ModalHost()
         defer { host.close() }
         let presentation = Task { await host.present(controller, forcingFullScreen: false, animated: true) }
@@ -1568,12 +1573,21 @@ final class WelcomeViewControllerTests: XCTestCase {
         // The same three views remain throughout; no overflow fill or temporary wrapper is needed.
         XCTAssertEqual(controller.view.frame, container.bounds)
         XCTAssertEqual(controller.view.transform, .identity)
+        XCTAssertEqual(controller.view.alpha, 1)
         XCTAssertEqual(container.subviews.count, 3)
         XCTAssertEqual(controller.presentationContentView.bounds, controller.view.bounds)
+        XCTAssertFalse(controller.presentationContentView.layer.allowsGroupOpacity)
+        let arrivingBackground = try XCTUnwrap(controller.view.layer.presentation()?.backgroundColor)
+        XCTAssertGreaterThan(arrivingBackground.alpha, 0)
+        XCTAssertLessThan(arrivingBackground.alpha, 1)
+        let arrivingContent = try XCTUnwrap(controller.presentationContentView.layer.presentation())
+        XCTAssertGreaterThan(arrivingContent.opacity, 0)
+        XCTAssertLessThan(arrivingContent.opacity, 1)
         if !UIAccessibility.isReduceMotionEnabled {
-            let layer = try XCTUnwrap(controller.presentationContentView.layer.presentation())
-            XCTAssertLessThan(layer.transform.m11, 1)
-            XCTAssertGreaterThan(layer.transform.m11, 0.9)
+            XCTAssertLessThan(arrivingContent.transform.m11, 1)
+            XCTAssertGreaterThan(arrivingContent.transform.m11, 0.9)
+        } else {
+            XCTAssertEqual(arrivingContent.transform.m11, 1)
         }
         let page: WelcomePageContentView = try XCTUnwrap(descendants(controller.view)
             .compactMap { $0 as? WelcomePageContentView }.first)
@@ -1588,7 +1602,9 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.view.frame, container.bounds)
         XCTAssertEqual(controller.view.transform, .identity)
         XCTAssertEqual(controller.presentationContentView.transform, .identity)
+        XCTAssertEqual(controller.presentationContentView.alpha, 1)
         XCTAssertEqual(controller.view.alpha, 1)
+        XCTAssertEqual(controller.view.backgroundColor, backgroundColor)
         XCTAssertTrue(controller.view.layer.filters?.isEmpty ?? true)
         XCTAssertEqual(container.subviews.count, 3)
         XCTAssertNotNil(host.presenter.view.window, "The app's view stays beneath the full-screen flow.")
@@ -1598,15 +1614,25 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertTrue(controller.view.superview === container)
         XCTAssertEqual(controller.view.frame, container.bounds)
         XCTAssertEqual(controller.view.transform, .identity)
+        XCTAssertEqual(controller.view.alpha, 1)
         XCTAssertEqual(container.subviews.count, 3)
+        let departingBackground = try XCTUnwrap(controller.view.layer.presentation()?.backgroundColor)
+        XCTAssertGreaterThan(departingBackground.alpha, 0)
+        XCTAssertLessThan(departingBackground.alpha, 1)
+        let departingContent = try XCTUnwrap(controller.presentationContentView.layer.presentation())
+        XCTAssertGreaterThan(departingContent.opacity, 0)
+        XCTAssertLessThan(departingContent.opacity, 1)
         if !UIAccessibility.isReduceMotionEnabled {
-            let layer = try XCTUnwrap(controller.presentationContentView.layer.presentation())
-            XCTAssertLessThan(layer.transform.m11, 1)
-            XCTAssertGreaterThan(layer.transform.m11, 0.9)
+            XCTAssertLessThan(departingContent.transform.m11, 1)
+            XCTAssertGreaterThan(departingContent.transform.m11, 0.9)
+        } else {
+            XCTAssertEqual(departingContent.transform.m11, 1)
         }
         await dismissal.value
         XCTAssertNil(controller.view.window)
         XCTAssertEqual(controller.view.alpha, 1)
+        XCTAssertEqual(controller.view.backgroundColor, backgroundColor)
+        XCTAssertEqual(controller.presentationContentView.alpha, 1)
         XCTAssertEqual(controller.presentationContentView.transform, .identity)
     }
 
@@ -1628,6 +1654,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertTrue(host.presenter.view.isDescendant(of: container))
         XCTAssertEqual(controller.view.frame, container.bounds)
         XCTAssertEqual(controller.view.transform, .identity)
+        XCTAssertEqual(controller.view.alpha, 1)
 
         await dismissal.value
         XCTAssertNotNil(host.presenter.view.window)

@@ -332,6 +332,15 @@ public final class WelcomeViewController: UIViewController {
 
     // MARK: - Presentation
 
+    /// Holds the pages and controls separately from the controller's background. Full-screen
+    /// transitions scale this content while the background continues to cover the screen.
+    /// Opacity applies to its contents individually, without flattening the whole screen first.
+    internal let presentationContentView: UIView = {
+        let view = UIView()
+        view.layer.allowsGroupOpacity = false
+        return view
+    }()
+
     /// Decides how the flow adapts to the size of the screen it's presented on.
     private let presentationAdapter = WelcomePresentationAdapter()
 
@@ -365,6 +374,7 @@ public final class WelcomeViewController: UIViewController {
         if let tintColor = appearance.tintColor {
             view.tintColor = tintColor
         }
+        view.addSubview(presentationContentView)
 
         // Configure and scale all of the views
         configurePagingScrollView()
@@ -408,6 +418,11 @@ public final class WelcomeViewController: UIViewController {
     /// Positions the controls and resizes each page while preserving the current or requested page's identity.
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+
+        // Bounds and center remain well-defined while the presentation scales the content.
+        // All page and control frames still use the root view's coordinates and safe area.
+        presentationContentView.bounds = view.bounds
+        presentationContentView.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
 
         // The sheet's container is known by now, so the sheet can tell whether the screen is short.
         updateWideSheetIfNeeded()
@@ -917,7 +932,7 @@ public final class WelcomeViewController: UIViewController {
         for content in contentViews {
             pagingScrollView.addSubview(content)
         }
-        view.addSubview(pagingScrollView)
+        presentationContentView.addSubview(pagingScrollView)
     }
 
     /// Places each page side by side in reading order, so the first page is on the right in
@@ -1006,7 +1021,7 @@ public final class WelcomeViewController: UIViewController {
             button.largeContentTitle = title
             button.addInteraction(UILargeContentViewerInteraction())
             button.addTarget(self, action: action, for: .touchUpInside)
-            view.addSubview(button)
+            presentationContentView.addSubview(button)
         }
         backButton.largeContentImage = chevron
 
@@ -1051,11 +1066,11 @@ public final class WelcomeViewController: UIViewController {
 
         footerView.addSubview(pageControl)
         footerView.addSubview(primaryButton)
-        view.addSubview(footerView)
+        presentationContentView.addSubview(footerView)
 
         // On short screens Back and Skip join the footer's bar, so keep them above its background.
-        view.bringSubviewToFront(backButton)
-        view.bringSubviewToFront(skipButton)
+        presentationContentView.bringSubviewToFront(backButton)
+        presentationContentView.bringSubviewToFront(skipButton)
 
         configurePrimaryButtonFont()
 
@@ -1346,18 +1361,26 @@ public final class WelcomeViewController: UIViewController {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled, let self else { return }
             self.footerEntranceTask = nil
-
-            // Fades run at a constant rate throughout the flow; easing reads unevenly on opacity.
-            let animator = UIViewPropertyAnimator(duration: fadeDuration, curve: .linear) { [weak self] in
-                self?.setFooterAlpha(1)
-            }
-            animator.addCompletion { [weak self] _ in
-                self?.footerEntranceAnimator = nil
-                self?.isFooterAwaitingEntrance = false
-            }
-            self.footerEntranceAnimator = animator
-            animator.startAnimation()
+            self.startFooterFade(duration: fadeDuration)
         }
+    }
+
+    /// Starts the footer's fade to full opacity.
+    ///
+    /// Kept synchronous rather than awaiting the animator's completion, since `finishFooterEntrance()`
+    /// stops the animator without running completions, which would leave an awaiting task suspended.
+    /// - Parameter duration: How long the fade runs.
+    private func startFooterFade(duration: TimeInterval) {
+        // Fades run at a constant rate throughout the flow; easing reads unevenly on opacity.
+        let animator = UIViewPropertyAnimator(duration: duration, curve: .linear) { [weak self] in
+            self?.setFooterAlpha(1)
+        }
+        animator.addCompletion { [weak self] _ in
+            self?.footerEntranceAnimator = nil
+            self?.isFooterAwaitingEntrance = false
+        }
+        footerEntranceAnimator = animator
+        animator.startAnimation()
     }
 
     /// Ends any footer fade and shows the footer at full opacity.

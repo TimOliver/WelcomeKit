@@ -52,9 +52,10 @@ internal final class WelcomeSheetTransitioningDelegate: NSObject, UIViewControll
     }
 }
 
-/// Zooms the flow in from slightly smaller, decelerating as it lands, while it fades in. On
-/// dismissal it shrinks and fades at a steady rate, and the dismissal then lingers while the app
-/// behind it comes back into focus. Reduce Motion keeps only the fade.
+/// Zooms the flow in from slightly smaller, decelerating as it lands, while it fades in. A sheet
+/// scales as a whole; full-screen presentations scale only their content over a stationary
+/// background. Dismissal shrinks and fades at a steady rate, then lingers while the app behind
+/// it comes back into focus. Reduce Motion keeps only the fade.
 @MainActor
 internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTransitioning {
 
@@ -67,10 +68,6 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
     /// The scale the flow starts from and shrinks back to.
     private static let restingScale: CGFloat = 0.95
-
-    /// How far beyond the screen the full-screen flow's background extends while it zooms, as a
-    /// share of the screen, so the flow's edges never come into view.
-    private static let fullScreenOverflow: CGFloat = 0.1
 
     /// Whether this animates the flow in, rather than out.
     private let isPresenting: Bool
@@ -100,52 +97,66 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
         let resting = CGAffineTransform(scaleX: Self.restingScale, y: Self.restingScale)
         let container = context.containerView
-        let finalFrame = context.finalFrame(for: controller)
+        let frame = isPresenting ? context.finalFrame(for: controller) : view.frame
 
         if isPresenting {
-            view.frame = finalFrame
+            view.frame = frame
             container.addSubview(view)
-            view.alpha = 0
-            if !reducesMotion {
-                view.transform = resting
+            view.layoutIfNeeded()
+        }
+
+        // A host can request the system's full-screen presentation, which removes the app's
+        // view while the flow is visible. Put it back before the fade starts revealing it.
+        var restoredPresenter: UIView?
+        if !isPresenting, controller.modalPresentationStyle == .fullScreen,
+           let destination = context.viewController(forKey: .to),
+           let destinationView = context.view(forKey: .to) ?? destination.view,
+           destinationView.superview == nil {
+            destinationView.frame = context.finalFrame(for: destination)
+            container.insertSubview(destinationView, at: 0)
+            restoredPresenter = destinationView
+        }
+
+        // The full-screen background never scales. Its color fades independently of the
+        // transparent content, so there is no oversized fill or group-opacity wrapper.
+        let content = frame == container.bounds
+            ? (controller as? WelcomeViewController)?.presentationContentView : nil
+        let animatedView = content ?? view
+        let backgroundColor = view.backgroundColor
+        let transparentBackgroundColor = backgroundColor?.withAlphaComponent(0)
+        let originalAlpha = animatedView.alpha
+        let originalTransform = animatedView.transform
+        let wasOpaque = view.isOpaque
+        if content != nil {
+            view.isOpaque = false
+        }
+        let setVisible = { (visible: Bool) in
+            animatedView.alpha = visible ? originalAlpha : 0
+            if content != nil {
+                view.backgroundColor = visible ? backgroundColor : transparentBackgroundColor
             }
         }
 
-        // A full-screen flow would show its edges as it shrinks, so a background in its color,
-        // larger than the screen, sits behind it. The two fade as one group, with the background
-        // opaque within it, so the flow's edge doesn't show as a denser region where the two
-        // translucent layers would overlap. The group's bounds share the container's coordinates,
-        // so a layout pass during the transition still lands the flow in the right place.
-        var group: UIView?
-        if !reducesMotion, finalFrame == container.bounds {
-            let groupFrame = finalFrame.insetBy(dx: -finalFrame.width * Self.fullScreenOverflow,
-                                                dy: -finalFrame.height * Self.fullScreenOverflow)
-            let fill = UIView(frame: groupFrame)
-            fill.backgroundColor = view.backgroundColor
-            let wrapper = UIView(frame: groupFrame)
-            wrapper.bounds = groupFrame
-            wrapper.layer.allowsGroupOpacity = true
-            wrapper.alpha = view.alpha
-            container.insertSubview(wrapper, aboveSubview: view)
-            wrapper.addSubview(fill)
-            wrapper.addSubview(view)
-            view.alpha = 1
-            group = wrapper
+        if isPresenting {
+            setVisible(false)
+            if !reducesMotion {
+                animatedView.transform = originalTransform.concatenating(resting)
+            }
         }
-        let fading = group ?? view
 
+        // Restore the persistent hierarchy on success and cancellation alike. The same flow
+        // may appear again after an interrupted presentation or a cancelled dismissal.
         let completion = { [isPresenting] in
             let completed = !context.transitionWasCancelled
-            if let group {
-                // Hand the flow back to the container unless it's leaving with the group.
-                if isPresenting == completed {
-                    view.frame = finalFrame
-                    container.insertSubview(view, aboveSubview: group)
-                }
-                group.removeFromSuperview()
+            if !completed {
+                restoredPresenter?.removeFromSuperview()
             }
-            view.transform = .identity
-            view.alpha = 1
+            if isPresenting != completed {
+                view.removeFromSuperview()
+            }
+            animatedView.transform = originalTransform
+            setVisible(true)
+            view.isOpaque = wasOpaque
             context.completeTransition(completed)
         }
 
@@ -155,9 +166,9 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             let total = transitionDuration(using: context)
             UIView.animateKeyframes(withDuration: total, delay: 0, options: [.calculationModeLinear]) {
                 UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: Self.duration / total) {
-                    fading.alpha = 0
+                    setVisible(false)
                     if !reducesMotion {
-                        view.transform = resting
+                        animatedView.transform = originalTransform.concatenating(resting)
                     }
                 }
             } completion: { _ in completion() }
@@ -166,7 +177,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
         let fadeAnimator = UIViewPropertyAnimator(duration: Self.duration, curve: .linear)
         fadeAnimator.addAnimations {
-            fading.alpha = 1
+            setVisible(true)
         }
         fadeAnimator.addCompletion { _ in completion() }
         fadeAnimator.startAnimation()
@@ -174,7 +185,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         // Arriving decelerates into place.
         if !reducesMotion {
             UIView.animate(withDuration: Self.duration, delay: 0, options: .curveEaseOut) {
-                view.transform = .identity
+                animatedView.transform = originalTransform
             }
         }
     }
