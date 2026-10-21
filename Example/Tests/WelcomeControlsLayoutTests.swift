@@ -7,7 +7,7 @@ import UIKit
 final class WelcomeControlsLayoutTests: XCTestCase {
 
     func testCompactRowsClearBothCameraCornersWithoutReservingASideMargin() {
-        // A landscape screen with the camera near its top-left corner, inside an 84 by 82-point reserved corner.
+        // A landscape screen with the camera near its top-left corner, inside an 84 by 82 reserved corner.
         let bounds = CGRect(x: 0, y: 0, width: 678, height: 466)
         let topCamera = CGRect(x: 29.333, y: 29.333, width: 37, height: 37)
         let topCorner = CGRect(x: 0, y: 0, width: 84, height: 82)
@@ -61,7 +61,7 @@ final class WelcomeControlsLayoutTests: XCTestCase {
     }
 
     func testCompactRightToLeftLayoutKeepsTheCameraGapOnItsPhysicalSide() {
-        // A landscape screen with the camera top left, in its reserved corner above the system bar's left strip.
+        // A landscape screen with the camera in its top-left corner, above the system bar's left strip.
         let bounds = CGRect(x: 0, y: 0, width: 678, height: 466)
         let camera = CGRect(x: 29.333, y: 29.333, width: 37, height: 37)
         let corner = CGRect(x: 0, y: 0, width: 84, height: 82)
@@ -78,7 +78,7 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         XCTAssertLessThan(leftToRight.controls.back.maxX, leftToRight.controls.skip.minX)
         XCTAssertGreaterThan(rightToLeft.controls.back.minX, rightToLeft.controls.skip.maxX)
 
-        // The 16-point gap stays beside the camera, now next to the primary button, and nothing else changes size.
+        // The 16-point gap stays beside the camera, now by the primary button, and nothing changes size.
         XCTAssertEqual(rightToLeft.controls.primary.minX - camera.maxX, 16, accuracy: 0.001)
         XCTAssertEqual(bounds.maxX - rightToLeft.controls.back.maxX, 32, accuracy: 0.001)
         XCTAssertEqual(rightToLeft.controls.primary.width, leftToRight.controls.primary.width)
@@ -93,6 +93,7 @@ final class WelcomeControlsLayoutTests: XCTestCase {
     }
 
     func testPortraitGutterAlignsBackWithPrimaryAndClearsSystemContent() {
+        // A portrait screen whose system bar runs down the right, with the camera above its status items.
         let bounds = CGRect(x: 0, y: 0, width: 466, height: 678)
         let camera = CGRect(x: 400, y: 28, width: 38, height: 38)
         let status = CGRect(x: 382, y: 100, width: 84, height: 100)
@@ -100,15 +101,21 @@ final class WelcomeControlsLayoutTests: XCTestCase {
                              safeAreaInsets: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 84),
                              compact: false, strip: CGRect(x: 382, y: 0, width: 84, height: 644),
                              occlusions: [camera, status])
+
+        // Back and Skip share the camera's column: Skip below the status items, Back level with the primary.
         XCTAssertTrue(layout.hasVerticalGutter)
         XCTAssertEqual(layout.controls.back.midX, camera.midX)
         XCTAssertEqual(layout.controls.skip.midX, camera.midX)
         XCTAssertEqual(layout.controls.skip.minY, status.maxY + 8)
         XCTAssertEqual(layout.controls.back.midY, layout.controls.primary.midY)
+
+        // The primary button keeps its usual margin; the page runs from near the top to the button column.
         XCTAssertEqual(bounds.maxY - layout.controls.primary.maxY, 24)
         XCTAssertEqual(layout.navigationRowTop, 0)
         XCTAssertEqual(layout.contentInsets.top, 8)
         XCTAssertEqual(bounds.maxX - layout.contentInsets.right, layout.controls.back.minX)
+
+        // Neither navigation button overlaps the system's content.
         for frame in [layout.controls.back, layout.controls.skip] {
             XCTAssertFalse(frame.intersects(camera))
             XCTAssertFalse(frame.intersects(status))
@@ -116,29 +123,40 @@ final class WelcomeControlsLayoutTests: XCTestCase {
     }
 
     func testStandardMarginsPreserveHomeIndicatorAndSquareScreenSpacing() {
+        // A portrait phone screen, measured with square bottom corners and with a home indicator.
         let bounds = CGRect(x: 0, y: 0, width: 390, height: 844)
+
         for bottomInset: CGFloat in [0, 34] {
+            // Lay out the standard rows in each reading direction.
             let insets = UIEdgeInsets(top: 44, left: 0, bottom: bottomInset, right: 0)
             let layout = measure(bounds: bounds, safeAreaInsets: insets, compact: false)
             let rtl = measure(bounds: bounds, safeAreaInsets: insets, compact: false, rightToLeft: true)
+
+            // A home indicator adds the usual 24-point margin above itself; a square screen uses 16 points.
             let bottomMargin: CGFloat = bottomInset == 0 ? 16 : bottomInset + 24
             XCTAssertEqual(bounds.maxY - layout.controls.primary.maxY, bottomMargin)
+
             // Sheet measurement relies on these clearances: the row and an 8-point gap above the
             // page; the primary button, 4-point gap, indicator, and 8-point gap below it.
             XCTAssertEqual(layout.contentInsets.top, 44 + 44 + 8)
             XCTAssertEqual(layout.contentInsets.bottom, bottomMargin + 56 + 4 + 26 + 8)
             XCTAssertEqual(layout.navigationRowTop, 44)
+
+            // The primary button keeps 24-point side margins; Back and Skip mirror 16 points from the edges.
             XCTAssertEqual(layout.controls.primary.minX, 24)
             XCTAssertEqual(bounds.maxX - layout.controls.primary.maxX, 24)
             XCTAssertEqual(layout.controls.back.minX, 16)
             XCTAssertEqual(bounds.maxX - rtl.controls.back.maxX, 16)
             XCTAssertEqual(layout.controls.skip.minX, bounds.maxX - rtl.controls.skip.maxX)
+
+            // Mirroring moves neither the page nor the primary button, with no gutter or sliding indicator.
             XCTAssertEqual(layout.contentInsets, rtl.contentInsets)
             XCTAssertEqual(layout.controls.primary, rtl.controls.primary)
             XCTAssertNil(layout.controls.progressWithoutBack)
             XCTAssertFalse(layout.hasVerticalGutter)
         }
 
+        // A sheet moves Back and the primary button's bottom margin inside its 24-point rounded corners.
         let sheet = measure(bounds: bounds, safeAreaInsets: .zero, compact: false, sheet: true)
         XCTAssertEqual(sheet.controls.back.minX, 24)
         XCTAssertEqual(sheet.controls.back.minY, 24)
