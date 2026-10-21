@@ -22,7 +22,7 @@
 
 import UIKit
 
-/// A full-width checkbox control that exposes its title, detail, and selection as one element.
+/// A full-width switch row that exposes its title, detail, and selection as one element.
 @MainActor
 internal final class WelcomeOptionRow: UIControl {
 
@@ -39,7 +39,7 @@ internal final class WelcomeOptionRow: UIControl {
 
     // MARK: - Content Views
 
-    /// The switch that controls the on or off state
+    /// The switch showing whether the option is on or off.
     private let checkmark = UISwitch()
 
     /// The option's primary label.
@@ -50,7 +50,7 @@ internal final class WelcomeOptionRow: UIControl {
 
     // MARK: - Control State
 
-    /// Updates the checkbox, border, and accessibility state whenever selection changes.
+    /// Updates the accessibility state whenever selection changes.
     override var isSelected: Bool {
         didSet {
             updateSelectionAccessibility()
@@ -88,7 +88,7 @@ internal final class WelcomeOptionRow: UIControl {
         // Fill the row with the secondary background so it stands out from the page.
         self.backgroundColor = appearance.secondaryBackgroundColor
 
-        // Style the row as a single touch target with one accessibility element.
+        // Apply the initial selection, and round the row into a capsule.
         self.isSelected = isSelected
         if #available(iOS 26.0, *) {
             self.cornerConfiguration = .capsule()
@@ -120,14 +120,14 @@ internal final class WelcomeOptionRow: UIControl {
             addSubview(label)
         }
 
-        // Align the checkbox to the right side of the text
+        // Add the switch, tinted like the rest of the flow and hidden from VoiceOver in favor of the row.
         checkmark.isAccessibilityElement = false
         checkmark.isOn = isSelected
         checkmark.onTintColor = tintColor
         checkmark.addTarget(self, action: #selector(toggleSelection(_:)), for: .valueChanged)
         addSubview(checkmark)
 
-        // Apply the initial state after all of the row's views have been configured.
+        // Make the whole row tappable, then apply fonts and state once every view is configured.
         addTarget(self, action: #selector(toggleSelection(_:)), for: .touchUpInside)
         updateFonts()
         updateSelectionAccessibility()
@@ -149,7 +149,7 @@ internal final class WelcomeOptionRow: UIControl {
         return CGSize(width: width, height: max(64, textHeight + 32))
     }
 
-    /// Places the checkbox at the leading edge and centers the text beside it.
+    /// Places the switch at the trailing edge and centers the text beside it.
     override func layoutSubviews() {
         super.layoutSubviews()
 
