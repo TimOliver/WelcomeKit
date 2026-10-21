@@ -1660,6 +1660,8 @@ final class WelcomeViewControllerTests: XCTestCase {
     func testPresentationAnimationLeavesTheSheetSettled() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let sheetLayer = controller.view.layer
+        let originalGroupOpacity = sheetLayer.allowsGroupOpacity
         let host = try ModalHost()
         defer { host.close() }
         host.window.traitOverrides.horizontalSizeClass = .regular
@@ -1667,6 +1669,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         try await waitForModalAnimation(controller)
 
         // A floating sheet still scales as one surface, including its rounded background.
+        XCTAssertFalse(sheetLayer.shouldRasterize, "Arrival keeps the view hierarchy live.")
+        XCTAssertFalse(controller.presentationContentView.layer.shouldRasterize)
         let arrivingSheet = try XCTUnwrap(controller.view.layer.presentation())
         XCTAssertGreaterThan(arrivingSheet.opacity, 0)
         XCTAssertLessThan(arrivingSheet.opacity, 1)
@@ -1701,6 +1705,9 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         let dismissal = Task { await host.dismiss(animated: true) }
         try await waitForModalAnimation(controller)
+        XCTAssertTrue(sheetLayer.allowsGroupOpacity)
+        XCTAssertFalse(sheetLayer.shouldRasterize, "Group opacity must not enable rasterization.")
+        XCTAssertFalse(controller.presentationContentView.layer.shouldRasterize)
         try assertLinearDismissalAnimation(on: controller.view.layer, forKey: "opacity")
         if !UIAccessibility.isReduceMotionEnabled {
             try assertLinearDismissalAnimation(on: controller.view.layer, forKey: "transform")
@@ -1708,6 +1715,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         await dismissal.value
         XCTAssertNil(blur.superview)
         XCTAssertNil(controller.view.window)
+        XCTAssertEqual(sheetLayer.allowsGroupOpacity, originalGroupOpacity)
+        XCTAssertFalse(sheetLayer.shouldRasterize)
     }
 
     @MainActor
@@ -1716,6 +1725,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         controller.loadViewIfNeeded()
         let background = controller.presentationBackgroundView
         let backgroundColor = background.backgroundColor
+        let contentLayer = controller.presentationContentView.layer
+        let originalGroupOpacity = contentLayer.allowsGroupOpacity
         let host = try ModalHost()
         defer { host.close() }
         let presentation = Task { await host.present(controller, forcingFullScreen: false, animated: true) }
@@ -1731,6 +1742,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(container.subviews.count, 3)
         XCTAssertEqual(controller.presentationContentView.bounds, controller.view.bounds)
         XCTAssertFalse(controller.presentationContentView.layer.allowsGroupOpacity)
+        XCTAssertFalse(contentLayer.shouldRasterize, "Arrival keeps the view hierarchy live.")
+        XCTAssertFalse(controller.view.layer.shouldRasterize)
         XCTAssertTrue(controller.view.subviews.first === background)
         XCTAssertTrue(background.superview === controller.presentationContentView.superview)
         XCTAssertFalse(background.isUserInteractionEnabled)
@@ -1776,6 +1789,10 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         let dismissal = Task { await host.dismiss(animated: true) }
         try await waitForModalAnimation(controller)
+        XCTAssertTrue(contentLayer.allowsGroupOpacity)
+        XCTAssertFalse(contentLayer.shouldRasterize, "Group opacity must not enable rasterization.")
+        XCTAssertFalse(controller.view.layer.shouldRasterize)
+        XCTAssertFalse(background.layer.shouldRasterize)
         XCTAssertTrue(controller.view.superview === container)
         XCTAssertEqual(controller.view.frame, container.bounds)
         XCTAssertEqual(controller.view.transform, .identity)
@@ -1812,6 +1829,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(background.alpha, 1)
         XCTAssertEqual(controller.presentationContentView.alpha, 1)
         XCTAssertEqual(controller.presentationContentView.transform, .identity)
+        XCTAssertEqual(contentLayer.allowsGroupOpacity, originalGroupOpacity)
+        XCTAssertFalse(contentLayer.shouldRasterize)
     }
 
     @MainActor
@@ -1819,12 +1838,24 @@ final class WelcomeViewControllerTests: XCTestCase {
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
         let host = try ModalHost()
         defer { host.close() }
-        await host.present(controller, forcingFullScreen: true, animated: true)
+        let presentation = Task { await host.present(controller, forcingFullScreen: true, animated: true) }
+        try await waitForModalAnimation(controller)
+        let contentLayer = controller.presentationContentView.layer
+        XCTAssertFalse(contentLayer.shouldRasterize, "Arrival keeps the view hierarchy live.")
+        XCTAssertFalse(controller.view.layer.shouldRasterize)
+        await presentation.value
         XCTAssertNil(host.presenter.view.window,
                      "The system full-screen presentation removes its presenter's view.")
 
+        // Preserve a host's existing group opacity as well as the flow's normal ungrouped state.
+        contentLayer.allowsGroupOpacity = true
+        let originalGroupOpacity = contentLayer.allowsGroupOpacity
         let dismissal = Task { await host.dismiss(animated: true) }
         try await waitForModalAnimation(controller)
+        XCTAssertTrue(contentLayer.allowsGroupOpacity)
+        XCTAssertFalse(contentLayer.shouldRasterize, "Group opacity must not enable rasterization.")
+        XCTAssertFalse(controller.view.layer.shouldRasterize)
+        XCTAssertFalse(controller.presentationBackgroundView.layer.shouldRasterize)
 
         // The host must already be visible beneath the fading flow, not return after it disappears.
         XCTAssertNotNil(host.presenter.view.window)
@@ -1837,6 +1868,8 @@ final class WelcomeViewControllerTests: XCTestCase {
         await dismissal.value
         XCTAssertNotNil(host.presenter.view.window)
         XCTAssertNil(controller.view.window)
+        XCTAssertEqual(contentLayer.allowsGroupOpacity, originalGroupOpacity)
+        XCTAssertFalse(contentLayer.shouldRasterize)
     }
 
     @MainActor

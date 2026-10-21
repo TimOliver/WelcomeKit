@@ -384,7 +384,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Holds the pages and controls separately from the shared background. Full-screen
     /// transitions scale this content while the background continues to cover the screen.
-    /// Opacity applies to its contents individually, without flattening the whole screen first.
+    /// Normally its layers composite individually; dismissal temporarily flattens them for a clean fade.
     internal let presentationContentView: UIView = {
         let view = UIView()
         view.layer.allowsGroupOpacity = false

@@ -118,7 +118,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         }
 
         // The full-screen background never scales. It fades independently of the
-        // transparent content, so there is no oversized fill or group-opacity wrapper.
+        // transparent content, which can flatten for dismissal without including the background.
         let welcomeController = controller as? WelcomeViewController
         let content = frame == container.bounds
             ? welcomeController?.presentationContentView : nil
@@ -127,6 +127,8 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         let originalBackgroundAlpha = background?.alpha ?? 1
         let originalAlpha = animatedView.alpha
         let originalTransform = animatedView.transform
+        let layer = animatedView.layer
+        let originalGroupOpacity = layer.allowsGroupOpacity
         let setVisible = { (visible: Bool) in
             animatedView.alpha = visible ? originalAlpha : 0
             background?.alpha = visible ? originalBackgroundAlpha : 0
@@ -137,6 +139,9 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             if !reducesMotion {
                 animatedView.transform = originalTransform.concatenating(resting)
             }
+        } else {
+            // Composite overlapping artwork and controls together before applying the fade.
+            layer.allowsGroupOpacity = true
         }
 
         // Restore the persistent hierarchy on success and cancellation alike. The same flow
@@ -151,6 +156,9 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             }
             animatedView.transform = originalTransform
             setVisible(true)
+            if !isPresenting {
+                layer.allowsGroupOpacity = originalGroupOpacity
+            }
             context.completeTransition(completed)
         }
 
