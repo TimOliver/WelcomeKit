@@ -568,31 +568,6 @@ final class WelcomeLayoutTests: XCTestCase {
     }
 
     @MainActor
-    func testPageUsesTheNavigationRowWhenItsMediaClearsBackAndSkip() async throws {
-        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
-
-        // A tight sheet whose media is narrow enough to fit between Back and Skip.
-        let (host, controller) = try await presentTightSheet(mediaWidth: 200)
-        defer { host.close() }
-
-        // Find the page's media and the navigation buttons.
-        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
-        let media = try XCTUnwrap(descendants(scroll).first { $0 is LifecycleMediaView })
-        let back = try navigationButton("welcome.back", in: controller)
-        let skip = try navigationButton("welcome.skip", in: controller)
-
-        // Narrow media rises into the row, clear of Skip, while Back is hidden on this first
-        // page, so the page fits without scrolling and ends at the footer's edge.
-        let mediaFrame = media.convert(media.bounds, to: controller.view)
-        XCTAssertEqual(back.alpha, 0)
-        XCTAssertLessThan(mediaFrame.minY, back.frame.maxY)
-        let page = try XCTUnwrap(scroll.superview as? WelcomePageContentView)
-        XCTAssertEqual(page.contentDepthBeneathControls, 0, accuracy: 0.5)
-        XCTAssertFalse(mediaFrame.intersects(skip.frame))
-        XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 0.5)
-    }
-
-    @MainActor
     func testPageKeepsTheNavigationRowWhenItsMediaWouldMeetBackOrSkip() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
 

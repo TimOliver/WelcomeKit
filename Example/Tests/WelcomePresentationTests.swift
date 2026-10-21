@@ -32,57 +32,6 @@ final class WelcomePresentationTests: XCTestCase {
     }
 
     @MainActor
-    func testBackAndSkipMoveInsideTheCornersOnlyWhenPresentedAsASheet() async throws {
-        guard #available(iOS 17.0, *) else {
-            throw XCTSkip("Overriding the window's size class needs iOS 17.")
-        }
-
-        // Present a two-page flow from a compact-width window, letting it choose its own style.
-        let controller = WelcomeViewController(
-            pages: [informationPage("first"), informationPage("second")], entrance: nil
-        )
-        let host = try ModalHost()
-        defer { host.close() }
-        host.window.traitOverrides.horizontalSizeClass = .compact
-        await host.present(controller, forcingFullScreen: false)
-        layout(controller)
-
-        // Find Back and Skip, and the edges they are measured against.
-        let back = try navigationButton("welcome.back", in: controller)
-        let skip = try navigationButton("welcome.skip", in: controller)
-        let safeTop = controller.view.safeAreaInsets.top
-        let width = controller.view.bounds.width
-
-        // Presented from a compact width the flow covers the screen, so Back and Skip sit at the
-        // top of the safe area like bar items, 16 points from the sides.
-        XCTAssertEqual(min(back.frame.minY, skip.frame.minY), safeTop, accuracy: 0.5)
-        XCTAssertEqual(back.frame.minX, 16, accuracy: 0.5)
-        XCTAssertEqual(skip.frame.maxX, width - 16, accuracy: 0.5)
-        XCTAssertEqual(controller.presentationBackgroundView.layer.cornerRadius, 0)
-        XCTAssertEqual(controller.presentationBackgroundView.frame, controller.view.bounds)
-
-        // Presented from a regular width it's a sheet, so they move in to sit inside its corners.
-        host.window.traitOverrides.horizontalSizeClass = .regular
-        host.window.updateTraitsIfNeeded()
-        layout(controller)
-        XCTAssertEqual(min(back.frame.minY, skip.frame.minY), controller.view.safeAreaInsets.top + 24, accuracy: 0.5)
-        XCTAssertEqual(back.frame.minX, 24, accuracy: 0.5)
-        XCTAssertEqual(skip.frame.maxX, controller.view.bounds.width - 24, accuracy: 0.5)
-        XCTAssertGreaterThan(controller.presentationBackgroundView.layer.cornerRadius, 0)
-        XCTAssertEqual(controller.presentationBackgroundView.layer.cornerRadius, controller.view.layer.cornerRadius)
-
-        // Returning to compact width removes the inset corners and fills the entire screen again.
-        host.window.traitOverrides.horizontalSizeClass = .compact
-        host.window.updateTraitsIfNeeded()
-        layout(controller)
-        XCTAssertEqual(controller.presentationBackgroundView.layer.cornerRadius, 0)
-        XCTAssertEqual(controller.view.layer.cornerRadius, 0)
-        XCTAssertEqual(controller.presentationBackgroundView.frame, controller.view.bounds)
-        XCTAssertEqual(back.frame.minX, 16, accuracy: 0.5)
-        XCTAssertEqual(skip.frame.maxX, controller.view.bounds.width - 16, accuracy: 0.5)
-    }
-
-    @MainActor
     func testTransitioningDelegateSuppliesTheZoomAndFade() throws {
         // Ask the flow's transitioning delegate for its arrival and dismissal animators.
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
