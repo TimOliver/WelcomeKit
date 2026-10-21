@@ -155,7 +155,11 @@ internal final class WelcomePageContentView: UIView {
     /// the content's leading edge as it scrolls upward; a footer measures its trailing edge.
     var contentDepthBeneathControls: CGFloat {
         guard bounds.height > 0 else { return 0 }
+
+        // Find where the content currently sits on the page, including any vertical scrolling.
         let contentFrame = contentContainer.convert(composition.frame, to: self)
+
+        // Compare the content's top with a top bar, or its bottom with the footer or bottom inset.
         if let headerBottom {
             return headerBottom - contentFrame.minY
         }
@@ -237,6 +241,7 @@ internal final class WelcomePageContentView: UIView {
         entrance: WelcomeEntrance? = nil,
         onSelectionChanged: @escaping (WelcomeOption.ID, Bool) -> Void
     ) {
+        // Store the page's configuration before the view hierarchy is built from it.
         self.page = page
         self.appearance = appearance
         super.init(frame: .zero)
@@ -268,6 +273,7 @@ internal final class WelcomePageContentView: UIView {
             composition.addSubview(row)
         }
 
+        // Hide the page's elements now if it will play an entrance when it first activates.
         if let entrance {
             prepareEntrance(entrance)
         }
@@ -299,6 +305,8 @@ internal final class WelcomePageContentView: UIView {
         guard let mediaView else {
             return layoutText(width: width, origin: nil).height
         }
+
+        // Measure the text and media in their own columns, and use whichever is taller.
         let columns = sideBySideColumns(forWidth: width, mediaView: mediaView)
         let media = mediaSize(.sideBySide, fitting: CGSize(width: columns.media, height: .greatestFiniteMagnitude))
         return max(layoutText(width: columns.text, origin: nil).height, media.height)
@@ -324,15 +332,18 @@ internal final class WelcomePageContentView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        // The scroll view fills the whole page, so content can scroll beneath the controls.
         scrollView.frame = bounds
 
         // Lay out within the region left uncovered by the controller's bar, footer, and safe area.
         let visibleBounds = bounds.inset(by: contentInsets)
 
+        // The content may use the width inside the side margins; the arrangement decides its final size.
         let availableWidth = max(0, visibleBounds.width - Self.horizontalMargin * 2)
         let width: CGFloat
         let contentHeight: CGFloat
 
+        // Lay out the media beside the text on short screens, or above it in one column otherwise.
         if arrangement == .sideBySide, let mediaView {
             // Text leads and media trails, each centered vertically against the taller column.
             // Right-to-left interfaces mirror the columns along with the text.
@@ -354,12 +365,15 @@ internal final class WelcomePageContentView: UIView {
             let textX = isRightToLeft ? groupX + media.width + Self.columnGap + text.width - columns.text : groupX
             let mediaX = isRightToLeft ? groupX : groupX + text.width + Self.columnGap
 
+            // Place both columns, each centered vertically against the taller one.
             layoutText(width: columns.text, origin: CGPoint(x: textX, y: (contentHeight - text.height) / 2))
             mediaView.setLayoutFrame(CGRect(x: mediaX, y: (contentHeight - media.height) / 2,
                                             width: media.width, height: media.height))
         } else {
             // Keep the same readable width on phones and tablets, with space on both sides.
             width = min(max(1, appearance.maximumContentWidth), availableWidth)
+
+            // Place any media at the top of the column, reserving its height plus a gap above the text.
             var mediaSpace: CGFloat = 0
             if let mediaView {
                 // Media narrower than the column sits at its leading edge, aligned with the text,
@@ -369,6 +383,8 @@ internal final class WelcomePageContentView: UIView {
                 mediaView.setLayoutFrame(CGRect(x: mediaX, y: 0, width: size.width, height: size.height))
                 mediaSpace = size.height + 36
             }
+
+            // Lay out the text below the media, and total the column's height.
             contentHeight = mediaSpace + layoutText(width: width, origin: CGPoint(x: 0, y: mediaSpace)).height
         }
 
@@ -383,8 +399,12 @@ internal final class WelcomePageContentView: UIView {
         let padding = fitsWithoutScrolling
             ? min(Self.scrollingPadding, (visibleBounds.height - contentHeight) / 2)
             : Self.scrollingPadding
+
+        // Make the container at least the page's height, and tall enough to scroll the padded content clear.
         let verticalInsets = contentInsets.top + contentInsets.bottom
         var containerHeight = max(bounds.height, contentHeight + padding * 2 + verticalInsets)
+
+        // Place the content within the container's spare height, never nearer the controls than the padding.
         let spareHeight = containerHeight - verticalInsets - contentHeight
         let offset = max(padding, spareHeight * positionRatio)
         var compositionFrame = CGRect(x: compositionX, y: contentInsets.top + offset,
@@ -396,12 +416,16 @@ internal final class WelcomePageContentView: UIView {
         // below that top and clears Back and Skip. Resting element frames keep this decision
         // independent of scrolling and entrance animation.
         if let navigationRow {
+            // Lower content that starts above the row's top, growing the container to keep padding below it.
             if compositionFrame.minY < navigationRow.top {
                 compositionFrame.origin.y = navigationRow.top
                 containerHeight = max(containerHeight, compositionFrame.maxY + contentInsets.bottom + padding)
             }
+
+            // Try resting the content's bottom against the footer's top edge instead.
             var candidate = compositionFrame
             candidate.origin.y = (footerTop ?? visibleBounds.maxY) - contentHeight
+
             // Fractional view sizes can leave an exact fit just below the limit after subtraction.
             if containerHeight > bounds.height, candidate.minY + 0.001 >= navigationRow.top,
                !elements(at: candidate.origin, intersect: navigationRow.obstacles) {
@@ -409,12 +433,16 @@ internal final class WelcomePageContentView: UIView {
                 containerHeight = bounds.height
             }
         }
+
+        // Size the container to the page's full scrollable height.
         contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)
 
         // A resize interrupts a running entrance, but leaves a prepared page hidden until it activates.
         if composition.bounds.size != compositionFrame.size, !entranceAnimators.isEmpty {
             endEntranceAnimation()
         }
+
+        // Apply the content's resting frame, and let the scroll view cover the whole container.
         composition.frame = compositionFrame
         scrollView.contentSize = contentContainer.bounds.size
 
@@ -440,16 +468,19 @@ internal final class WelcomePageContentView: UIView {
     ///   narrower than the column when every line of text is shorter than it.
     @discardableResult
     private func layoutText(width: CGFloat, origin: CGPoint?) -> (height: CGFloat, width: CGFloat) {
+        // Track the column's running height and the widest line it has used so far.
         var height: CGFloat = 0
         var usedWidth: CGFloat = 0
 
         // Hidden descriptions contribute neither height nor spacing.
         let labels: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
         for (index, label) in labels.enumerated() {
+            // Space each label below the one before it.
             if index > 0 {
                 height += 16
             }
 
+            // Measure the label, and only move it when laying out rather than measuring.
             let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
             let labelHeight = width > 0 ? ceil(size.height) : 0
             if let origin {
@@ -459,6 +490,7 @@ internal final class WelcomePageContentView: UIView {
             usedWidth = max(usedWidth, min(width, ceil(size.width)))
         }
 
+        // Follow the text with the full-width option rows, set further apart from the text than each other.
         for (index, row) in optionRows.enumerated() {
             height += index == 0 ? 24 : 12
             let size = row.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
@@ -468,6 +500,7 @@ internal final class WelcomePageContentView: UIView {
             height += size.height
             usedWidth = width
         }
+
         return (height, usedWidth)
     }
 
@@ -479,6 +512,8 @@ internal final class WelcomePageContentView: UIView {
     /// - Returns: The media's size, with its width capped at the column and invalid values replaced.
     private func mediaSize(_ arrangement: Arrangement, fitting space: CGSize) -> CGSize {
         guard let mediaView, space.width > 0 else { return .zero }
+
+        // Reuse the size the media already chose for this space, if it has been asked before.
         let key = MediaSizeKey(arrangement, fitting: space)
         if let size = mediaSizes[key] {
             return size
@@ -488,6 +523,8 @@ internal final class WelcomePageContentView: UIView {
         func validWidth(_ width: CGFloat) -> CGFloat {
             width.isFinite && width > 0 ? min(width, space.width) : space.width
         }
+
+        // Beside the text the media picks both dimensions; above it, the media picks a width, then its height.
         let width: CGFloat
         let height: CGFloat
         switch arrangement {
@@ -501,6 +538,8 @@ internal final class WelcomePageContentView: UIView {
             mediaView.setLayoutFrame(CGRect(x: 0, y: 0, width: width, height: mediaView.bounds.height))
             height = mediaView.preferredHeight(forWidth: width)
         }
+
+        // Round up to whole points, using a fallback height when the media returns an invalid one.
         let size = CGSize(width: ceil(width), height: ceil(height.isFinite ? max(0, height) : 240))
 
         // Live window resizing offers many widths; only recent ones are worth keeping.
@@ -519,6 +558,8 @@ internal final class WelcomePageContentView: UIView {
     /// - Returns: `true` if an element would sit under a button.
     private func elements(at origin: CGPoint, intersect obstacles: [CGRect]) -> Bool {
         guard !obstacles.isEmpty else { return false }
+
+        // Gather every visible element that could sit beneath a button.
         var elements: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
         if let mediaView {
             // Custom media may contain empty margins. Give it the current layout before asking
@@ -527,7 +568,10 @@ internal final class WelcomePageContentView: UIView {
             elements.append(mediaView)
         }
         elements += optionRows
+
+        // Check each element's occupied area against every button.
         return elements.contains { element in
+            // Media reports the part it actually draws in; other elements occupy their whole bounds.
             let occupiedBounds: CGRect
             if let mediaView, element === mediaView {
                 occupiedBounds = mediaView.contentBounds
@@ -565,6 +609,7 @@ internal final class WelcomePageContentView: UIView {
             return 0
         }
 
+        // Mark the page active and let its media start.
         isActive = true
         mediaView?.didBecomeActive()
 
@@ -578,12 +623,14 @@ internal final class WelcomePageContentView: UIView {
 
     /// Ends the entrance effect and tells active media that this page is no longer active.
     func deactivate() {
+        // Leave the page fully visible, even if it is already inactive.
         endEntranceAnimation()
 
         guard isActive else {
             return
         }
 
+        // Mark the page inactive and let its media stop.
         isActive = false
         mediaView?.didResignActive()
     }
@@ -597,8 +644,11 @@ internal final class WelcomePageContentView: UIView {
         scrollView.isDirectionalLockEnabled = true
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
+
         // The indicator insets already include the safe area, so UIKit mustn't add it a second time.
         scrollView.automaticallyAdjustsScrollIndicatorInsets = false
+
+        // Identify the scroll view for UI tests, and watch it to report scrolling to the controller.
         scrollView.accessibilityIdentifier = "welcome.content.\(page.id.rawValue)"
         scrollView.delegate = self
         addSubview(scrollView)
@@ -633,6 +683,8 @@ internal final class WelcomePageContentView: UIView {
             font: titleFont,
             color: appearance.titleColor
         )
+
+        // Identify the heading and each of its lines for UI tests.
         titleView.accessibilityIdentifier = "welcome.title.\(page.id.rawValue)"
         for (index, label) in titleView.lineLabels.enumerated() {
             label.accessibilityIdentifier = "welcome.title.\(page.id.rawValue).\(index)"
@@ -670,12 +722,15 @@ internal final class WelcomePageContentView: UIView {
         color: UIColor,
         style: UIFont.TextStyle
     ) {
+        // Hide the label when there is no text, and apply the fallback color.
         label.isHidden = text == nil
         label.textColor = color
 
+        // Scale the base font for the current text size.
         let metrics = UIFontMetrics(forTextStyle: style)
         label.font = metrics.scaledFont(for: font, compatibleWith: traitCollection)
 
+        // Assign the text, clearing any attributed text that would otherwise override plain text.
         switch text {
         case .plain(let string):
             label.attributedText = nil
@@ -730,6 +785,7 @@ internal final class WelcomePageContentView: UIView {
             return
         }
 
+        // Remember the entrance to play on activation, and whether it may use motion.
         pendingEntrance = entrance
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
 
@@ -751,6 +807,7 @@ internal final class WelcomePageContentView: UIView {
     /// - Returns: How long the fades run, from the first element starting to the last becoming
     ///   legible. The rises settle shortly after, and the footer follows the fades.
     private func animateEntrance(_ entrance: WelcomeEntrance) -> TimeInterval {
+        // Consume the prepared entrance so it plays only once.
         pendingEntrance = nil
 
         guard !UIAccessibility.isVoiceOverRunning, !entranceElements.isEmpty else {
@@ -761,12 +818,14 @@ internal final class WelcomePageContentView: UIView {
         // Finish layout so every element animates toward its final position.
         layoutIfNeeded()
 
+        // Reduce Motion shortens the fade and starts every element together; the span covers all fades.
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
         let duration = reducesMotion ? min(entrance.duration, 0.4) : max(0, entrance.duration)
         let stagger = reducesMotion ? 0 : max(0, entrance.stagger)
         let span = duration + stagger * Double(entranceElements.count - 1)
 
         for (index, element) in entranceElements.enumerated() {
+            // Start each element a little after the one before it, in reading order.
             let delay = Double(index) * stagger
 
             // A linear fade brings legibility at an even pace. With motion reduced it is the whole animation.
@@ -807,6 +866,7 @@ internal final class WelcomePageContentView: UIView {
 
     /// Removes any transient entrance state and restores every element to its resting appearance.
     private func endEntranceAnimation() {
+        // Discard any entrance that hasn't started, so it can no longer play.
         pendingEntrance = nil
 
         // Stopped animators leave their views where they are, so restore them below.
@@ -815,6 +875,7 @@ internal final class WelcomePageContentView: UIView {
         }
         entranceAnimators.removeAll()
 
+        // Return every element to its resting appearance, then stop tracking them.
         for element in entranceElements {
             element.alpha = 1
             element.transform = .identity

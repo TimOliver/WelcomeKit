@@ -58,6 +58,8 @@ enum ExampleWelcome {
         appearance.titleFont = .systemFont(ofSize: 34, weight: .bold)
         appearance.bodyFont = .systemFont(ofSize: 17)
         appearance.captionFont = .systemFont(ofSize: 13)
+
+        // Keep lines of text to a comfortable reading length on wide screens.
         appearance.maximumContentWidth = 520
         return appearance
     }
@@ -125,6 +127,7 @@ enum ExampleWelcome {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 0.9
 
+        // Set the whole heading in large bold type, then tint just the accented phrase.
         let attributed = NSMutableAttributedString(string: text, attributes: [
             .font: UIFont.systemFont(ofSize: 45, weight: .bold),
             .paragraphStyle: paragraph
@@ -137,9 +140,11 @@ enum ExampleWelcome {
     /// Sets the first page's body in larger, more openly spaced type than the rest of the flow.
     /// - Parameter text: The body text to display.
     private static func heroBody(_ text: String) -> WelcomeText {
+        // Open up the line spacing proportionally, so it still scales with Dynamic Type.
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1.13
 
+        // Apply the larger body font and spacing to the whole text.
         return .attributed(NSAttributedString(string: text, attributes: [
             .font: UIFont.systemFont(ofSize: 20),
             .paragraphStyle: paragraph

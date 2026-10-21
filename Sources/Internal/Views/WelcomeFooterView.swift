@@ -47,6 +47,7 @@ internal final class WelcomeFooterView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
+        // Add the background as a purely decorative layer that ignores touches and VoiceOver.
         background.isUserInteractionEnabled = false
         background.isAccessibilityElement = false
         background.accessibilityIdentifier = "welcome.footer.background"
@@ -69,9 +70,12 @@ internal final class WelcomeFooterView: UIView {
         guard shows != showsBackground else { return }
         showsBackground = shows
 
+        // Swap the blur effect in or out, rather than fading the view's opacity.
         let update = { [self] in
             background.effect = shows ? blur : nil
         }
+
+        // Blur the background in or out over a short linear animation, or apply it at once.
         if animated {
             UIView.animate(withDuration: 0.25, delay: 0,
                            options: [.beginFromCurrentState, .allowUserInteraction, .curveLinear],

@@ -43,6 +43,7 @@ internal struct WelcomeSheetLayout: Equatable {
 
         /// Centers on the whole window, shifting only as far as an uneven safe area requires.
         func frame(for preferredSize: CGSize) -> CGRect {
+            // Fall back to the default size before the pages are measured, then fit within the margins.
             let available = availableBounds
             var size = preferredSize
             if size.width <= 0 || size.height <= 0 {
@@ -51,6 +52,7 @@ internal struct WelcomeSheetLayout: Equatable {
             size.width = min(size.width, available.width)
             size.height = min(size.height, available.height)
 
+            // Center each axis on the window, clamped so the sheet stays within the available area.
             func centered(_ length: CGFloat, on center: CGFloat, within minimum: CGFloat, _ maximum: CGFloat) -> CGFloat {
                 min(max(center - length / 2, minimum), maximum - length).rounded()
             }
@@ -79,10 +81,15 @@ internal struct WelcomeSheetLayout: Equatable {
 
     /// The actual width available for measuring wrapped text and custom media.
     func width(forContentWidth contentWidth: CGFloat, horizontalMargin: CGFloat) -> CGFloat {
+        // Wide sheets use a fixed width; others fit the content and margins, but no less than the default.
         var width = isWide ? 736 : max(contentWidth + horizontalMargin * 2, Self.defaultSize.width)
+
+        // Small portrait sheets stay at the default width, leaving more of the app visible.
         if usesSmallPortraitSheet {
             width = min(width, Self.defaultSize.width)
         }
+
+        // Never exceed the space the window has available.
         if let space {
             width = min(width, max(0, space.availableBounds.width))
         }

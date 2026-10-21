@@ -138,6 +138,7 @@ internal final class WelcomeImageView: UIImageView, WelcomeMediaView {
     init(image: UIImage, accessibilityLabel: String?) {
         super.init(image: image)
 
+        // Fit the image within its frame, and expose it to VoiceOver only when it has a description.
         contentMode = .scaleAspectFit
         isAccessibilityElement = accessibilityLabel != nil
         self.accessibilityLabel = accessibilityLabel

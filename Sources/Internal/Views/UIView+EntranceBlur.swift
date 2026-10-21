@@ -42,6 +42,7 @@ extension UIView {
     ///   - delay: How long to hold the blurred start before it begins clearing.
     func clearEntranceBlur(over duration: TimeInterval, after delay: TimeInterval) {
         guard blurRadius > 0 else { return }
+
         // BlurUIKit's ease-out spreads the visible sharpening across the fade, where a linear
         // radius would look like it holds and then snaps sharp at the end.
         setBlurRadiusAnimated(radius: 0, duration: duration, delay: delay, timing: .easeOut)

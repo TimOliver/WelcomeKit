@@ -50,10 +50,13 @@ final class ExampleCoordinator {
     /// - Parameter animated: Whether to animate the presentation. The first flow appears at launch
     ///   without animating, so the app opens straight into it.
     private func presentWelcome(animated: Bool) {
+        // Build a new controller each time, so no choices carry over from an earlier flow.
         let welcomeViewController = WelcomeViewController(
             pages: ExampleWelcome.pages(),
             appearance: ExampleWelcome.appearance()
         )
+
+        // Receive the outcome, then present the flow over the home screen.
         welcomeViewController.delegate = self
         navigationController.present(welcomeViewController, animated: animated)
     }

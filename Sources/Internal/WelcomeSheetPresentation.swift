@@ -74,6 +74,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
     func transitionDuration(using transitionContext: (any UIViewControllerContextTransitioning)?) -> TimeInterval {
         guard !isPresenting else { return Self.duration }
+
         // A system presentation, which a host can ask for, has no backdrop to reveal, so its
         // dismissal ends with the flow.
         if let from = transitionContext?.viewController(forKey: .from),
@@ -84,17 +85,21 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
     }
 
     func animateTransition(using context: any UIViewControllerContextTransitioning) {
+        // Find the flow's controller and view, whichever direction it's moving.
         let key: UITransitionContextViewControllerKey = isPresenting ? .to : .from
         guard let controller = context.viewController(forKey: key),
               let view = context.view(forKey: isPresenting ? .to : .from) ?? controller.view else {
             context.completeTransition(false)
             return
         }
+
+        // Gather the shared values both directions of the animation use.
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
         let resting = CGAffineTransform(scaleX: Self.restingScale, y: Self.restingScale)
         let container = context.containerView
         let frame = isPresenting ? context.finalFrame(for: controller) : view.frame
 
+        // An arriving flow is added to the container at its final frame and laid out before animating.
         if isPresenting {
             view.frame = frame
             container.addSubview(view)
@@ -120,16 +125,21 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             ? welcomeController?.presentationContentView : nil
         let background = content != nil ? welcomeController?.presentationBackgroundView : nil
         let animatedView = content ?? view
+
+        // Record the original state, so it can be restored however the transition ends.
         let originalBackgroundAlpha = background?.alpha ?? 1
         let originalAlpha = animatedView.alpha
         let originalTransform = animatedView.transform
         let layer = animatedView.layer
         let originalGroupOpacity = layer.allowsGroupOpacity
+
+        // Shows or hides the animated view and its background together.
         let setVisible = { (visible: Bool) in
             animatedView.alpha = visible ? originalAlpha : 0
             background?.alpha = visible ? originalBackgroundAlpha : 0
         }
 
+        // Start an arriving flow hidden and shrunk, or prepare a departing one for a clean fade.
         if isPresenting {
             setVisible(false)
             if !reducesMotion {
@@ -143,6 +153,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         // Restore the persistent hierarchy on success and cancellation alike. The same flow
         // may appear again after an interrupted presentation or a cancelled dismissal.
         let completion = { [isPresenting] in
+            // Remove whichever views don't belong on screen after this outcome.
             let completed = !context.transitionWasCancelled
             if !completed {
                 restoredPresenter?.removeFromSuperview()
@@ -150,6 +161,8 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             if isPresenting != completed {
                 view.removeFromSuperview()
             }
+
+            // Return the animated view to its original state before handing control back to UIKit.
             animatedView.transform = originalTransform
             setVisible(true)
             if !isPresenting {
@@ -162,6 +175,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             // Leaving, the flow shrinks and fades at a constant rate, finishing early within a
             // transition that lasts as long as the backdrop takes to clear behind it.
             let total = transitionDuration(using: context)
+
             // Keyframe calculation mode controls interpolation, not the overall timing curve.
             // The property animator makes the entire timeline linear, including the zoom.
             let animator = UIViewPropertyAnimator(duration: total, curve: .linear)
@@ -180,6 +194,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             return
         }
 
+        // Arriving fades in at a constant rate, and the fade's end completes the transition.
         let fadeAnimator = UIViewPropertyAnimator(duration: Self.duration, curve: .linear)
         fadeAnimator.addAnimations {
             setVisible(true)
@@ -244,6 +259,8 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         if containerView.traitCollection.horizontalSizeClass == .compact {
             return bounds
         }
+
+        // Otherwise, fit the flow's preferred size within the safe area, as close to center as possible.
         let space = WelcomeSheetLayout.Space(bounds: bounds,
                                             safeBounds: bounds.inset(by: containerView.safeAreaInsets))
         return space.frame(for: presentedViewController.preferredContentSize)
@@ -253,6 +270,8 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     override func presentationTransitionWillBegin() {
         super.presentationTransitionWillBegin()
         guard let containerView else { return }
+
+        // Insert the blur and dimming beneath the sheet, starting clear so they can animate in.
         blurView.frame = containerView.bounds
         dimmingView.frame = containerView.bounds
         containerView.insertSubview(blurView, at: 0)
@@ -274,6 +293,8 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
             setBackdropShown(shown)
             return
         }
+
+        // Arrival matches the flow's fade, while departure lasts as long as the backdrop takes to clear.
         let duration = shown ? WelcomeSheetAnimator.duration : WelcomeSheetAnimator.backdropClearDuration
         UIView.animate(withDuration: duration, delay: 0, options: .curveLinear) { [self] in
             setBackdropShown(shown)
@@ -306,9 +327,12 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     override func containerViewWillLayoutSubviews() {
         super.containerViewWillLayoutSubviews()
         guard let containerView else { return }
+
+        // Stretch the backdrop over the container and move the sheet to its new frame.
         blurView.frame = containerView.bounds
         dimmingView.frame = containerView.bounds
         presentedView?.frame = frameOfPresentedViewInContainerView
+
         // Window-relative sizing can change even while the sheet still fits its old frame.
         presentedView?.setNeedsLayout()
     }
@@ -317,6 +341,8 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     override func preferredContentSizeDidChange(forChildContentContainer container: UIContentContainer) {
         super.preferredContentSizeDidChange(forChildContentContainer: container)
         guard let containerView, presentedView?.window != nil else { return }
+
+        // Animate the container's next layout pass, so the sheet glides to its new size.
         UIView.animate(withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             containerView.setNeedsLayout()
             containerView.layoutIfNeeded()
