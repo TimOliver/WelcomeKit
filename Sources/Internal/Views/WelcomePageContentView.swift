@@ -153,13 +153,21 @@ internal final class WelcomePageContentView: UIView {
     /// background behind its footer only while content flows beneath it.
     var onContentPositionChange: (() -> Void)?
 
-    /// How far the page's content extends beneath the footer at the current scroll position,
-    /// in points. Negative while the content ends above the footer, and zero before layout.
-    var contentDepthBeneathFooter: CGFloat {
+    /// How far the page's content extends beneath the control bar at the current scroll position,
+    /// in points. Negative while clear of the bar, and zero before layout. A top bar measures
+    /// the content's leading edge as it scrolls upward; a footer measures its trailing edge.
+    var contentDepthBeneathControls: CGFloat {
         guard bounds.height > 0 else { return 0 }
-        let contentBottom = contentContainer.convert(composition.frame, to: self).maxY
-        return contentBottom - (footerTop ?? bounds.height - contentInsets.bottom)
+        let contentFrame = contentContainer.convert(composition.frame, to: self)
+        if let headerBottom {
+            return headerBottom - contentFrame.minY
+        }
+        return contentFrame.maxY - (footerTop ?? bounds.height - contentInsets.bottom)
     }
+
+    /// The control bar's bottom edge when it sits above the page, or `nil` for a footer.
+    /// The controller uses this edge to show blur only as content scrolls beneath the top bar.
+    var headerBottom: CGFloat?
 
     /// The footer's actual top edge in this view's coordinates. Normal content insets include
     /// a little extra clearance; an overflowing page can use that space to fit against the edge.
@@ -402,7 +410,8 @@ internal final class WelcomePageContentView: UIView {
             let footerEdge = footerTop ?? visibleBounds.maxY
             var candidate = compositionFrame
             candidate.origin.y = footerEdge - contentHeight
-            if candidate.minY >= max(safeTop, navigationTop),
+            // Fractional view sizes can leave an exact fit just below the limit after subtraction.
+            if candidate.minY + 0.001 >= max(safeTop, navigationTop),
                !elementsIntersectObstacles(at: candidate.origin) {
                 compositionFrame = candidate
                 containerHeight = bounds.height

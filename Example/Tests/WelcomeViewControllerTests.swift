@@ -1390,6 +1390,44 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testTopBarOverlapTracksScrollingAndKeepsTheLastOptionReachable() throws {
+        let media = LifecycleMediaView()
+        media.height = { _ in 600 }
+        let page = WelcomePage(id: "topBar", title: "Choose how to begin", media: WelcomeMedia { media },
+                               options: [WelcomeOption(id: "last", title: "Add starter projects")])
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        content.headerBottom = 80
+        content.contentInsets = UIEdgeInsets(top: 84, left: 0, bottom: 34, right: 0)
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 400))
+        defer { host.close() }
+        layout(controller)
+
+        let scroll: UIScrollView = try find("welcome.content.topBar", in: content)
+        let option: UIControl = try find("welcome.option.topBar.last", in: content)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertLessThan(content.contentDepthBeneathControls, 0,
+                          "Content starts below the top bar, even when the page must scroll.")
+
+        // Scrolling moves the beginning beneath the top controls. Returning to the start
+        // clears them again, so the controller can remove the bar's background.
+        scroll.contentOffset.y = 64
+        XCTAssertGreaterThan(content.contentDepthBeneathControls, 16)
+        scroll.contentOffset.y = 0
+        XCTAssertLessThan(content.contentDepthBeneathControls, 0)
+
+        // There is no bottom footer to reserve. The last choice remains fully reachable
+        // between the top bar and the bottom safe area.
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        let visibleBounds = content.bounds.inset(by: content.contentInsets)
+        let optionFrame = option.convert(option.bounds, to: content)
+        XCTAssertTrue(visibleBounds.contains(optionFrame))
+        XCTAssertEqual(visibleBounds.maxY - optionFrame.maxY,
+                       WelcomePageContentView.scrollingPadding, accuracy: 0.5)
+    }
+
+    @MainActor
     func testTallPageScrollsItsLastOptionClearOfTheFooter() throws {
         let controller = WelcomeViewController(pages: [
             WelcomePage(id: "choices", title: "Choose how to personalize your experience",
@@ -1818,6 +1856,109 @@ final class WelcomeViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testDuoWithItsCameraAtTheTopKeepsControlsAboveThePage() async throws {
+        #if compiler(>=6.4)
+        guard #available(iOS 27.1, *) else { throw XCTSkip("Camera occlusions need iOS 27.1.") }
+        let choices = (0..<12).map {
+            WelcomeOption(id: .init(rawValue: "choice\($0)"), title: "Choice \($0 + 1)")
+        }
+        let finalPage = try XCTUnwrap(ExampleWelcome.pages().last)
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), optionsPage("tall", choices: choices), finalPage
+        ], appearance: ExampleWelcome.appearance(), entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller)
+        layout(controller)
+
+        // These display properties come from UIKit rather than trait overrides. Run on
+        // the folded Duo in landscape with its camera in the upper half of the screen.
+        guard controller.traitCollection.verticalSizeClass == .compact,
+              controller.traitCollection.verticalBarEdge != .unspecified else {
+            throw XCTSkip("This display does not currently have a compact vertical-bar layout.")
+        }
+        let bounds = controller.view.bounds
+        let safeBounds = bounds.inset(by: controller.view.safeAreaInsets)
+        let camera = controller.view.reservedRegions(kind: .occlusion).map(\.frame)
+            .filter { $0.minX < safeBounds.minX || $0.maxX > safeBounds.maxX }
+            .min { $0.width < $1.width }
+        guard let camera, camera.midY < bounds.midY else {
+            throw XCTSkip("The display's camera is not beside the top control row.")
+        }
+
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        let bar = try XCTUnwrap(primary.superview)
+        let background: UIVisualEffectView = try find("welcome.footer.background", in: controller.view)
+        let primaryFrame = primary.convert(primary.bounds, to: controller.view)
+        let barFrame = bar.convert(bar.bounds, to: controller.view)
+        for control in [back, skip, primary, progress] {
+            let frame = control.convert(control.bounds, to: controller.view)
+            XCTAssertLessThan(frame.maxY, bounds.midY)
+            XCTAssertEqual(frame.midY, primaryFrame.midY, accuracy: 0.5)
+        }
+        XCTAssertEqual(barFrame.minY, bounds.minY, accuracy: 0.5)
+        XCTAssertLessThan(barFrame.maxY, bounds.midY,
+                         "The top bar must not cover the rest of the screen.")
+        XCTAssertEqual(background.frame, bar.bounds)
+        XCTAssertNil(background.effect)
+
+        try tap("welcome.primary", in: controller)
+        for _ in 0..<30 {
+            if controller.currentPageID == "tall" { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(controller.currentPageID, "tall")
+        let tallScroll: UIScrollView = try find("welcome.content.tall", in: controller.view)
+        XCTAssertGreaterThan(tallScroll.contentSize.height, tallScroll.bounds.height)
+        XCTAssertNil(background.effect)
+        tallScroll.contentOffset.y = 64
+        XCTAssertNotNil(background.effect)
+        tallScroll.contentOffset.y = 0
+        XCTAssertNil(background.effect)
+
+        try tap("welcome.primary", in: controller)
+        for _ in 0..<30 {
+            if controller.currentPageID == finalPage.id { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(controller.currentPageID, finalPage.id)
+        let scroll: UIScrollView = try find("welcome.content.samples", in: controller.view)
+        let content = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? WelcomePageContentView }
+            .first { descendants($0).contains { $0 === scroll } })
+        let title: UIView = try find("welcome.title.samples", in: controller.view)
+        let media = try XCTUnwrap(descendants(scroll).compactMap { $0 as? SampleCardsView }.first)
+        // The camera's corner is already above the usable content, so it must not leave
+        // a full-height margin on that side of the page.
+        let cameraIsOnLeft = camera.midX < bounds.midX
+        let cameraSideInset = cameraIsOnLeft ? content.contentInsets.left : content.contentInsets.right
+        XCTAssertEqual(cameraSideInset, 0, accuracy: 0.5)
+        if cameraIsOnLeft {
+            XCTAssertLessThan(title.convert(title.bounds, to: controller.view).minX, safeBounds.minX)
+        }
+        XCTAssertGreaterThanOrEqual(content.contentInsets.top, barFrame.maxY)
+        XCTAssertLessThan(content.contentInsets.bottom, bounds.height / 4)
+        XCTAssertGreaterThanOrEqual(title.convert(title.bounds, to: controller.view).minY, barFrame.maxY)
+        XCTAssertGreaterThanOrEqual(media.convert(media.contentBounds, to: controller.view).minY, barFrame.maxY)
+        XCTAssertNil(background.effect)
+
+        // The actual example's last choice can be reached without a phantom bottom bar
+        // reducing the viewport to the height of the top controls.
+        scroll.contentOffset.y = max(0, scroll.contentSize.height - scroll.bounds.height)
+        let option: UIControl = try find("welcome.option.samples.addSamples", in: controller.view)
+        let optionFrame = option.convert(option.bounds, to: controller.view)
+        XCTAssertGreaterThanOrEqual(optionFrame.minY, barFrame.maxY)
+        XCTAssertLessThanOrEqual(optionFrame.maxY, safeBounds.maxY)
+        XCTAssertTrue(controller.view.hitTest(CGPoint(x: optionFrame.midX, y: optionFrame.midY), with: nil)?
+            .isDescendant(of: option) == true)
+        #else
+        throw XCTSkip("Camera occlusions need an iOS 27.1 SDK.")
+        #endif
+    }
+
+    @MainActor
     func testTransitioningDelegateSuppliesTheZoomAndFade() throws {
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
         let presenter = UIViewController()
@@ -1997,7 +2138,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         // And no taller than needed: the content ends one padding plus the 4-point clearance
         // above the footer, rather than floating up into spare room.
         let page = try XCTUnwrap(scroll.superview as? WelcomePageContentView)
-        XCTAssertEqual(page.contentDepthBeneathFooter, -WelcomePageContentView.scrollingPadding - 4, accuracy: 1)
+        XCTAssertEqual(page.contentDepthBeneathControls, -WelcomePageContentView.scrollingPadding - 4, accuracy: 1)
     }
 
     @MainActor
@@ -2244,7 +2385,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertEqual(back.alpha, 0)
         XCTAssertLessThan(mediaFrame.minY, back.frame.maxY)
         let page = try XCTUnwrap(scroll.superview as? WelcomePageContentView)
-        XCTAssertEqual(page.contentDepthBeneathFooter, 0, accuracy: 0.5)
+        XCTAssertEqual(page.contentDepthBeneathControls, 0, accuracy: 0.5)
         XCTAssertFalse(mediaFrame.intersects(skip.frame))
         XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 0.5)
     }
@@ -2292,7 +2433,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         XCTAssertFalse(media.convert(media.contentBounds, to: content).intersects(back))
         XCTAssertEqual(scroll.contentOffset, .zero)
         XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 0.5)
-        XCTAssertEqual(content.contentDepthBeneathFooter, 0, accuracy: 0.5)
+        XCTAssertEqual(content.contentDepthBeneathControls, 0, accuracy: 0.5)
 
         let optionFrame = option.convert(option.bounds, to: content)
         XCTAssertGreaterThanOrEqual(optionFrame.minY, 0)
@@ -2307,7 +2448,7 @@ final class WelcomeViewControllerTests: XCTestCase {
         layout(controller)
         XCTAssertEqual(media.convert(media.bounds, to: content).minY, back.minY, accuracy: 0.5)
         XCTAssertEqual(option.convert(option.bounds, to: content).maxY, alignedFooterTop, accuracy: 0.5)
-        XCTAssertEqual(content.contentDepthBeneathFooter, 0, accuracy: 0.5)
+        XCTAssertEqual(content.contentDepthBeneathControls, 0, accuracy: 0.5)
         XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
         let occupiedBounds = media.convert(media.contentBounds, to: content)
         XCTAssertFalse(occupiedBounds.offsetBy(dx: 0, dy: -1).intersects(back))
@@ -2353,6 +2494,50 @@ final class WelcomeViewControllerTests: XCTestCase {
         let visibleBounds = content.bounds.inset(by: content.contentInsets)
         XCTAssertTrue(visibleBounds.contains(optionFrame))
         XCTAssertEqual(visibleBounds.maxY - optionFrame.maxY, WelcomePageContentView.scrollingPadding, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testPageWithoutTopNavigationKeepsThirtyTwoPointsAboveItsContent() throws {
+        let media = LifecycleMediaView()
+        media.height = { _ in 100 }
+        let page = WelcomePage(id: "gutter", title: "Choose how to begin", media: WelcomeMedia { media },
+                               options: [WelcomeOption(id: "last", title: "Add starter projects")])
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        content.contentInsets = UIEdgeInsets(top: 8, left: 0, bottom: 100, right: 0)
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 1000))
+        defer { host.close() }
+        layout(controller)
+        let scroll: UIScrollView = try find("welcome.content.gutter", in: content)
+        let option: UIControl = try find("welcome.option.gutter.last", in: content)
+        let contentHeight = option.convert(option.bounds, to: content).maxY
+            - media.convert(media.bounds, to: content).minY
+
+        // Without the gutter, this nearly fitting page uses reduced padding. With it, the
+        // content keeps 32 points above it and can still end exactly at the footer's edge.
+        controller.view.frame.size.height = contentHeight + content.contentInsets.bottom + 32
+        layout(controller)
+        XCTAssertLessThan(media.convert(media.bounds, to: content).minY, 32)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+        content.navigationReserve = 8
+        layout(controller)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 32, accuracy: 0.5)
+        XCTAssertEqual(content.contentDepthBeneathControls, 0, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentOffset, .zero)
+
+        // One point less would bring footer-aligned content too close to the top. Keep the
+        // gap and scrolling instead, with the last option still fully reachable.
+        controller.view.frame.size.height -= 1
+        layout(controller)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 32, accuracy: 0.5)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        let visibleBounds = content.bounds.inset(by: content.contentInsets)
+        let optionFrame = option.convert(option.bounds, to: content)
+        XCTAssertTrue(visibleBounds.contains(optionFrame))
+        XCTAssertGreaterThan(visibleBounds.maxY - optionFrame.maxY, 0)
     }
 
     @MainActor

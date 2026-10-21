@@ -529,8 +529,8 @@ public final class WelcomeViewController: UIViewController {
     }
 
     /// Whether the screen is too short for separate top and bottom bars, as on a phone in landscape.
-    /// All of the controls then share one bar along the bottom edge.
-    private var usesBottomBar: Bool {
+    /// All of the controls then share one bar, following the camera when it sits at the top.
+    private var usesCompactBar: Bool {
         traitCollection.verticalSizeClass == .compact
     }
 
@@ -565,7 +565,7 @@ public final class WelcomeViewController: UIViewController {
     /// side, except at accessibility text sizes, where the text keeps the full width and the page
     /// scrolls instead.
     private var pageArrangement: WelcomePageContentView.Arrangement {
-        (usesBottomBar || isWideSheet) && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        (usesCompactBar || isWideSheet) && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory
             ? .sideBySide : .stacked
     }
 
@@ -587,10 +587,13 @@ public final class WelcomeViewController: UIViewController {
             ?? safeBounds
 
         // On short screens the vertical bar is hidden, leaving its strip empty apart from what the
-        // system still occludes, such as the camera. The bottom bar lines up with the camera.
-        let hiddenBarStrip = usesBottomBar ? verticalBarStrip(in: safeBounds) : nil
+        // system still occludes, such as the camera. The compact bar lines up with the camera.
+        let hiddenBarStrip = usesCompactBar ? verticalBarStrip(in: safeBounds) : nil
         let stripOcclusions = hiddenBarStrip.map { occludedRegions(in: $0) } ?? []
         let camera = stripOcclusions.min(by: { $0.width < $1.width })
+        // Rotating the Duo with its spine down puts the camera at the top. The controls and
+        // their background follow that edge together, leaving the page below the row.
+        let barIsAtTop = camera.map { $0.midY < view.bounds.midY } ?? false
 
         // The bar's edge on that side moves to the camera, so Skip and Continue keep the bar's
         // usual margin from the camera rather than from the edge of the safe area.
@@ -603,8 +606,8 @@ public final class WelcomeViewController: UIViewController {
                 barBounds.origin.x = camera.maxX
             }
         }
-        var frames = usesBottomBar
-            ? bottomBarFrames(in: barBounds, rowCenterY: camera?.midY)
+        var frames = usesCompactBar
+            ? compactBarFrames(in: barBounds, rowCenterY: camera?.midY, atTop: barIsAtTop)
             : standardFrames(in: layoutBounds, hasVerticalGutter: placement != nil)
         if let placement {
             let gutterFrames = navigationButtonFrames(at: placement, besidePrimary: frames.primary)
@@ -616,13 +619,22 @@ public final class WelcomeViewController: UIViewController {
         backButton.frame = frames.back
         skipButton.frame = frames.skip
 
-        // The footer spans the full width from just above its controls to the bottom of the screen.
-        // In the bottom bar it keeps the same 8 points above the row as the row keeps below.
-        let footerTop = usesBottomBar
+        // The background extends from the control row to its screen edge. A compact row at
+        // the top needs a header-sized background, leaving the content below it visible.
+        let footerTop = usesCompactBar
             ? min(frames.back.minY, frames.skip.minY, frames.progress.minY, frames.primary.minY) - 8
             : min(frames.progress.minY, frames.primary.minY) - 4
-        footerView.frame = CGRect(x: 0, y: footerTop, width: view.bounds.width,
-                                  height: max(0, view.bounds.maxY - footerTop))
+        if barIsAtTop {
+            let barBottom = max(frames.back.maxY, frames.skip.maxY, frames.progress.maxY, frames.primary.maxY) + 8
+            // The camera's reserved corner can extend slightly below the button row. Include
+            // that clearance in the header so the page can use the full width underneath it.
+            let occlusionBottom = stripOcclusions.filter { $0.minY < barBottom }.map(\.maxY).max() ?? 0
+            footerView.frame = CGRect(x: 0, y: 0, width: view.bounds.width,
+                                      height: max(barBottom, occlusionBottom))
+        } else {
+            footerView.frame = CGRect(x: 0, y: footerTop, width: view.bounds.width,
+                                      height: max(0, view.bounds.maxY - footerTop))
+        }
         let footerOrigin = footerView.frame.origin
         primaryButton.frame = frames.primary.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
 
@@ -641,24 +653,32 @@ public final class WelcomeViewController: UIViewController {
         // The pages fill the whole view, so content flows beneath the controls.
         layoutPages()
 
-        // The page can extend into the hidden bar's strip as long as everything the system occludes
-        // there sits beside the footer, which page content only scrolls beneath.
-        var pageBounds = layoutBounds
-        if let hiddenBarStrip, stripOcclusions.allSatisfy({ $0.midY >= footerTop }) {
-            pageBounds = pageBounds.union(hiddenBarStrip)
-        }
+        // Each page scrolls beneath the controls, but keeps its content clear of them. When
+        // the bar moves up, reserve its height above the page and free the space below it.
+        let contentTop = barIsAtTop ? footerView.frame.maxY + 4 : frames.contentTop
+        let contentBottom = barIsAtTop ? safeBounds.maxY - 8 : footerTop - 4
 
-        // Each page scrolls beneath the controls, but keeps its content clear of them.
-        let insets = UIEdgeInsets(top: frames.contentTop,
+        // Reclaim the hidden system bar's strip wherever the page's usable height is clear.
+        // Camera and corner regions above the page, or a home indicator below it, do not need
+        // a full-height side margin once the top and bottom insets already keep them clear.
+        var pageBounds = layoutBounds
+        if let hiddenBarStrip {
+            let usableStrip = CGRect(x: hiddenBarStrip.minX, y: contentTop,
+                                     width: hiddenBarStrip.width, height: max(0, contentBottom - contentTop))
+            if stripOcclusions.allSatisfy({ !$0.intersects(usableStrip) }) {
+                pageBounds = pageBounds.union(hiddenBarStrip)
+            }
+        }
+        let insets = UIEdgeInsets(top: contentTop,
                                   left: pageBounds.minX,
-                                  bottom: max(0, view.bounds.maxY - footerTop + 4),
+                                  bottom: max(0, view.bounds.maxY - contentBottom),
                                   right: max(0, view.bounds.maxX - pageBounds.maxX))
         let arrangement = pageArrangement
 
         // A page that would otherwise scroll may reclaim the top navigation spacing, keeping
         // clear of buttons at its initial scroll position. A gutter leaves a small gap to reclaim, with
         // neither button above the page. Back is hidden on the first page and Skip on the last.
-        let navigationReserve = usesBottomBar ? 0 : max(0, frames.contentTop - safeBounds.minY)
+        let navigationReserve = usesCompactBar ? 0 : max(0, frames.contentTop - safeBounds.minY)
         for (index, content) in contentViews.enumerated() {
             var obstacles: [CGRect] = []
             if navigationReserve > 0, placement == nil {
@@ -666,7 +686,8 @@ public final class WelcomeViewController: UIViewController {
                 if index < contentViews.count - 1 { obstacles.append(frames.skip) }
             }
             content.contentInsets = insets
-            content.footerTop = footerTop
+            content.footerTop = barIsAtTop ? nil : footerTop
+            content.headerBottom = barIsAtTop ? footerView.frame.maxY : nil
             content.arrangement = arrangement
             content.navigationReserve = navigationReserve
             content.navigationObstacles = obstacles
@@ -743,13 +764,15 @@ public final class WelcomeViewController: UIViewController {
     /// The distance from the primary button to the sides and bottom of the screen.
     private static let footerEdgeMargin: CGFloat = 24
 
-    /// Places every control in one bar along the bottom: Back leading with the page indicator
-    /// beside it, and Skip beside a wide primary button, trailing.
+    /// Places every control in one compact bar: Back leading with the page indicator beside
+    /// it, and Skip beside a wide primary button, trailing. The row can follow either edge.
     /// - Parameters:
     ///   - safeBounds: The region the bar lays out within.
     ///   - rowCenterY: The vertical center to line the row up with, such as a camera's, if any.
+    ///   - atTop: Whether the camera places the row at the top rather than the bottom.
     /// - Returns: The controls' frames.
-    private func bottomBarFrames(in safeBounds: CGRect, rowCenterY: CGFloat? = nil) -> ControlFrames {
+    private func compactBarFrames(in safeBounds: CGRect, rowCenterY: CGFloat? = nil,
+                                  atTop: Bool = false) -> ControlFrames {
         // Back lines up with the leading edge of the page's content above it.
         let leadingX = safeBounds.minX + WelcomePageContentView.horizontalMargin
         let trailingX = safeBounds.maxX - 16
@@ -770,9 +793,12 @@ public final class WelcomeViewController: UIViewController {
         let rowHeight = max(primaryButtonHeight(for: primaryWidth), backSize.height, skipSize.height)
         let primarySize = CGSize(width: primaryWidth, height: rowHeight)
 
-        // Beside a camera, the row lines up with it, but never closer than 8 points to the bottom.
-        let rowMidY = rowCenterY.map { min($0, view.bounds.maxY - 8 - rowHeight / 2) }
-            ?? safeBounds.maxY - 8 - rowHeight / 2
+        // Beside a camera, the row lines up with it while keeping 8 points from either edge.
+        // The same limit protects a taller row at larger text sizes.
+        let preferredMidY = rowCenterY ?? (atTop
+            ? safeBounds.minY + 8 + rowHeight / 2
+            : safeBounds.maxY - 8 - rowHeight / 2)
+        let rowMidY = max(8 + rowHeight / 2, min(preferredMidY, view.bounds.maxY - 8 - rowHeight / 2))
 
         func frame(_ size: CGSize, leadingEdge x: CGFloat) -> CGRect {
             CGRect(x: x, y: rowMidY - size.height / 2, width: size.width, height: size.height)
@@ -822,9 +848,9 @@ public final class WelcomeViewController: UIViewController {
     /// - Parameter safeBounds: The view's bounds inside its safe area.
     /// - Returns: The gutter, or `nil` where there's no vertical bar or it leaves too little room.
     private func verticalBarGutter(in safeBounds: CGRect) -> CGRect? {
-        // On short screens the status bar is hidden and the camera can sit at the bottom of the
-        // gutter, so every control stays in the bottom bar, inside the safe area.
-        guard !usesBottomBar, let strip = verticalBarStrip(in: safeBounds) else { return nil }
+        // On short screens the status bar is hidden. Every control shares a compact bar
+        // beside the camera, which can sit at either the top or bottom after rotation.
+        guard !usesCompactBar, let strip = verticalBarStrip(in: safeBounds) else { return nil }
 
         // The edge is reported even while the bar is hidden, so also require room for a button.
         return strip.width >= 44 ? strip : nil
@@ -949,10 +975,10 @@ public final class WelcomeViewController: UIViewController {
         skipButton.largeContentImage = image
     }
 
-    /// In the bottom bar the primary button drops to the system's standard size, like Back and
+    /// In a compact bar the primary button drops to the system's standard size, like Back and
     /// Skip beside it, so the row stays short on a short screen. Elsewhere it's large.
     private func updateNavigationButtonSize() {
-        let size: UIButton.Configuration.Size = usesBottomBar ? .medium : .large
+        let size: UIButton.Configuration.Size = usesCompactBar ? .medium : .large
         guard primaryButton.configuration?.buttonSize != size else { return }
         primaryButton.configuration?.buttonSize = size
     }
@@ -1464,7 +1490,7 @@ public final class WelcomeViewController: UIViewController {
         updateNavigationButtonVisibility()
     }
 
-    /// Shows the footer's background only while page content flows beneath it. Mid-swipe, it
+    /// Shows the control bar's background only while page content flows beneath it. Mid-swipe, it
     /// blends between the two pages on screen, switching once the blend passes halfway.
     private func updateFooterBackground() {
         guard !contentViews.isEmpty else { return }
@@ -1477,7 +1503,7 @@ public final class WelcomeViewController: UIViewController {
 
         // Each page's own visibility, so a page with a lot of overflow can't dominate the blend.
         func visibility(of content: WelcomePageContentView) -> CGFloat {
-            min(max(content.contentDepthBeneathFooter / 16, 0), 1)
+            min(max(content.contentDepthBeneathControls / 16, 0), 1)
         }
         let blended = visibility(of: contentViews[lower]) * (1 - progress)
             + visibility(of: contentViews[upper]) * progress

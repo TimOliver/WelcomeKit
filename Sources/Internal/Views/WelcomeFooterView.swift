@@ -24,7 +24,8 @@
 import UIKit
 
 /// Groups the page indicator and primary button above a blurred background that appears only
-/// while page content flows beneath them. Touches outside the controls pass through to the page.
+/// while page content flows beneath them. The group can also sit along the top edge when the
+/// camera places a compact control row there. Touches outside the controls pass through to the page.
 @MainActor
 internal final class WelcomeFooterView: UIView {
 
