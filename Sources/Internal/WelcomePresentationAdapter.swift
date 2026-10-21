@@ -33,16 +33,27 @@ internal final class WelcomePresentationAdapter: NSObject, UIAdaptivePresentatio
     /// to cover the screen.
     var requestedStyle: UIModalPresentationStyle = .custom
 
-    /// Returns the style for the environment the flow is about to be presented in.
+    /// Returns the style for the environment the flow is about to be presented in. The flow's own
+    /// presentation covers the screen itself where the width is compact, keeping the blurred app
+    /// behind it, so only a host's request for a system presentation adapts away from it.
     func adaptivePresentationStyle(for controller: UIPresentationController,
                                    traitCollection: UITraitCollection) -> UIModalPresentationStyle {
         switch requestedStyle {
         case .fullScreen, .overFullScreen:
             return requestedStyle
         default:
-            // Over full screen keeps the app's view beneath the flow, so it shows through the
-            // flow's fade as it zooms in and out; a plain full-screen presentation hides it.
-            return traitCollection.horizontalSizeClass == .compact ? .overFullScreen : .none
+            return .none
+        }
+    }
+
+    /// Whether the flow lays out as a centered sheet for these traits, rather than covering the
+    /// screen as it does where the width is compact or the host asked for full screen.
+    func presentsAsSheet(for traitCollection: UITraitCollection) -> Bool {
+        switch requestedStyle {
+        case .fullScreen, .overFullScreen:
+            return false
+        default:
+            return traitCollection.horizontalSizeClass != .compact
         }
     }
 }

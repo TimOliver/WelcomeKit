@@ -53,8 +53,8 @@ internal final class WelcomeSheetTransitioningDelegate: NSObject, UIViewControll
 }
 
 /// Zooms the flow in from slightly smaller, decelerating as it lands, while it fades in. On
-/// dismissal it shrinks and fades at a steady rate, and a sheet's dismissal then lingers while
-/// the app behind it comes back into focus. Reduce Motion keeps only the fade.
+/// dismissal it shrinks and fades at a steady rate, and the dismissal then lingers while the app
+/// behind it comes back into focus. Reduce Motion keeps only the fade.
 @MainActor
 internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTransitioning {
 
@@ -81,9 +81,10 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
     func transitionDuration(using transitionContext: (any UIViewControllerContextTransitioning)?) -> TimeInterval {
         guard !isPresenting else { return Self.duration }
-        // Covering the screen, there's no backdrop to reveal, so the dismissal ends with the flow.
-        if let context = transitionContext, let from = context.viewController(forKey: .from),
-           context.finalFrame(for: from) == context.containerView.bounds {
+        // A system presentation, which a host can ask for, has no backdrop to reveal, so its
+        // dismissal ends with the flow.
+        if let from = transitionContext?.viewController(forKey: .from),
+           !(from.presentationController is WelcomeSheetPresentationController) {
             return Self.duration
         }
         return Self.backdropClearDuration
@@ -180,7 +181,8 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 }
 
 /// Centers the presented flow over the app at its preferred content size, within the screen's
-/// safe area, and blurs and dims the app behind it. The flow rounds its own corners.
+/// safe area, or covers the screen where the width is compact, and blurs and dims the app behind
+/// it either way. The flow rounds its own corners.
 @MainActor
 internal final class WelcomeSheetPresentationController: UIPresentationController {
 
@@ -226,6 +228,12 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     override var frameOfPresentedViewInContainerView: CGRect {
         guard let containerView else { return .zero }
         let bounds = containerView.bounds
+
+        // Where the width is compact, as on a phone, the flow covers the screen, keeping the
+        // blurred app behind it for its arrival and departure.
+        if containerView.traitCollection.horizontalSizeClass == .compact {
+            return bounds
+        }
         let available = bounds.inset(by: containerView.safeAreaInsets)
             .insetBy(dx: Self.screenMargin, dy: Self.screenMargin)
         var size = presentedViewController.preferredContentSize

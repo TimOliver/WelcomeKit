@@ -465,18 +465,14 @@ public final class WelcomeViewController: UIViewController {
     }
 
     /// Whether the flow is on screen as a sheet, so its top corners are the sheet's rounded
-    /// corners rather than the screen's safe area. This asks the adapter the question UIKit asks
-    /// it, with the presenting controller's traits, so the answer tracks folding and resizing.
-    /// The presentation controller's own `adaptivePresentationStyle` can't be used: its default
-    /// returns `.none` regardless of what the delegate decided.
+    /// corners rather than the screen's safe area. This asks the adapter with the presenting
+    /// controller's traits, so the answer tracks folding and resizing.
     private var isPresentedAsSheet: Bool {
         guard let presenting = presentingViewController,
-              let presentation = presentationController as? WelcomeSheetPresentationController else {
+              presentationController is WelcomeSheetPresentationController else {
             return false
         }
-        let style = presentationAdapter.adaptivePresentationStyle(for: presentation,
-                                                                  traitCollection: presenting.traitCollection)
-        return style == .none
+        return presentationAdapter.presentsAsSheet(for: presenting.traitCollection)
     }
 
     /// How far Back and Skip sit from the top and sides of a sheet. It matches the primary
@@ -505,6 +501,7 @@ public final class WelcomeViewController: UIViewController {
     /// Positions the fixed controls inside the safe area and insets each page's content clear of them.
     private func layoutControls() {
         let safeBounds = view.bounds.inset(by: view.safeAreaInsets)
+        updateNavigationButtonSize()
 
         // Where the system reserves a vertical bar, Back and Skip move into its gutter, giving the
         // page the full height of the safe area.
@@ -636,11 +633,12 @@ public final class WelcomeViewController: UIViewController {
                           width: skipSize.width, height: skipSize.height)
 
         // The primary button grows vertically with its title, keeping the full translation visible.
-        // It sits as far from the bottom of the screen as from its sides, so the gaps match around
-        // the screen's corners. Most of the home indicator's inset is empty space, and this still
-        // clears the indicator itself.
+        // In a sheet it sits as far from the bottom as from its sides, so the gaps match around the
+        // sheet's corners. On a phone it keeps the same margin above the home indicator's inset
+        // instead, so it doesn't crowd the bottom of the screen.
         let primaryHeight = primaryButtonHeight(for: controlWidth)
-        let primaryMaxY = view.bounds.maxY - Self.footerEdgeMargin
+        let bottomInset = isPresentedAsSheet ? 0 : view.safeAreaInsets.bottom
+        let primaryMaxY = view.bounds.maxY - bottomInset - Self.footerEdgeMargin
         let primary = CGRect(x: controlX, y: primaryMaxY - primaryHeight,
                              width: controlWidth, height: primaryHeight)
 
@@ -860,6 +858,15 @@ public final class WelcomeViewController: UIViewController {
         skipButton.largeContentImage = image
     }
 
+    /// Back and Skip take the system's large size only in the bottom bar, where they sit in a row
+    /// with the primary button and match its height; at the top they keep the standard size.
+    private func updateNavigationButtonSize() {
+        let size: UIButton.Configuration.Size = usesBottomBar ? .large : .medium
+        guard backButton.configuration?.buttonSize != size else { return }
+        backButton.configuration?.buttonSize = size
+        skipButton.configuration?.buttonSize = size
+    }
+
     /// Measures a navigation button at its natural size, with at least a 44-point touch target.
     /// - Parameter button: Back or Skip.
     /// - Returns: The button's size.
@@ -943,20 +950,23 @@ public final class WelcomeViewController: UIViewController {
                 if index == 0 { backConfiguration = configuration } else { skipConfiguration = configuration }
             }
         }
-        // The system's large size matches the primary button's height, so they line up side by side.
-        backConfiguration.buttonSize = .large
-        skipConfiguration.buttonSize = .large
+        // The system's standard size at the top of the screen; the layout switches them to the
+        // large size when they share the bottom bar with the primary button, to line up with it.
+        backConfiguration.buttonSize = .medium
+        skipConfiguration.buttonSize = .medium
         backConfiguration.image = chevron
         backConfiguration.preferredSymbolConfigurationForImage =
             UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
         skipConfiguration.preferredSymbolConfigurationForImage =
             backConfiguration.preferredSymbolConfigurationForImage
         skipConfiguration.title = strings.skip
+        // A little more room around Skip's title than the system gives a capsule.
+        skipConfiguration.contentInsets.leading += 4
+        skipConfiguration.contentInsets.trailing += 4
 
         // Like bar items, the titles don't grow with Dynamic Type. The Large Content
         // Viewer shows them enlarged when people with large text sizes press and hold.
-        // A slightly larger, semibold title suits the large buttons and matches the chevron's weight.
-        let font = UIFont.systemFont(ofSize: 19, weight: .semibold)
+        let font = UIFont.systemFont(ofSize: 19, weight: .regular)
         let fixedFont = UIConfigurationTextAttributesTransformer { attributes in
             var result = attributes
             result.font = font

@@ -135,11 +135,11 @@ final class WelcomeViewControllerTests: XCTestCase {
             return presentation.delegate?.adaptivePresentationStyle?(for: presentation, traitCollection: traits)
         }
 
-        // By default the flow supplies its own sheet, which covers the screen where the width is
-        // compact, over the app so it shows through the flow's fade.
+        // By default the flow supplies its own presentation everywhere: a centered sheet where the
+        // width is regular, and covering the screen where it's compact, over the blurred app.
         let controller = WelcomeViewController(pages: [informationPage("only")])
         XCTAssertEqual(controller.modalPresentationStyle, .custom)
-        XCTAssertEqual(try adaptiveStyle(of: controller, for: compact), .overFullScreen)
+        XCTAssertEqual(try adaptiveStyle(of: controller, for: compact), UIModalPresentationStyle.none)
         XCTAssertEqual(try adaptiveStyle(of: controller, for: regular), UIModalPresentationStyle.none)
 
         // A host that asks for full screen gets the system's full-screen presentation instead.
@@ -1542,7 +1542,11 @@ final class WelcomeViewControllerTests: XCTestCase {
         let container = try XCTUnwrap(controller.view.superview)
 
         // Covering the screen, the flow zooms over a background in its own color that extends past
-        // the screen, and that background leaves with the animation.
+        // the screen, and that background leaves with the animation. The blurred, dimmed app
+        // stays behind it, as it does behind a sheet.
+        XCTAssertTrue(controller.presentationController is WelcomeSheetPresentationController)
+        let blur = try XCTUnwrap(container.subviews.compactMap { $0 as? UIVisualEffectView }.first)
+        XCTAssertEqual(blurRadius(of: blur), 10, accuracy: 0.5)
         XCTAssertEqual(controller.view.frame, container.bounds)
         XCTAssertEqual(controller.view.transform, .identity)
         XCTAssertEqual(controller.view.alpha, 1)
@@ -1556,6 +1560,46 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         await host.dismiss(animated: true)
         XCTAssertNil(controller.view.window)
+    }
+
+    @MainActor
+    func testBackAndSkipAreStandardSizedAtTheTopAndLargeInTheBottomBar() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let controller = WelcomeViewController(pages: [informationPage("first"), informationPage("second")], entrance: nil)
+        let host = ViewHost(controller, size: CGSize(width: 390, height: 844))
+        defer { host.close() }
+        layout(controller)
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+
+        // At the top, Back and Skip are the system's standard size, with a 44-point touch target.
+        XCTAssertEqual(back.configuration?.buttonSize, .medium)
+        XCTAssertEqual(skip.frame.height, 44, accuracy: 0.5)
+        XCTAssertEqual(back.frame.height, 44, accuracy: 0.5)
+
+        // In the bottom bar they take the large size, sitting in a row with the primary button.
+        host.container.traitOverrides.verticalSizeClass = .compact
+        host.container.updateTraitsIfNeeded()
+        controller.view.frame.size = CGSize(width: 844, height: 390)
+        layout(controller)
+        XCTAssertEqual(back.configuration?.buttonSize, .large)
+        XCTAssertEqual(skip.configuration?.buttonSize, .large)
+        XCTAssertEqual(skip.frame.midY, primary.convert(primary.bounds, to: controller.view).midY, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testPrimaryButtonKeepsItsMarginAboveTheHomeIndicatorOnAPhone() async throws {
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller, forcingFullScreen: false)
+        layout(controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let frame = primary.convert(primary.bounds, to: controller.view)
+        let bottomInset = controller.view.safeAreaInsets.bottom
+        XCTAssertGreaterThan(bottomInset, 0, "The phone's home indicator insets the bottom.")
+        XCTAssertEqual(frame.maxY, controller.view.bounds.maxY - bottomInset - 24, accuracy: 0.5)
     }
 
     @MainActor
