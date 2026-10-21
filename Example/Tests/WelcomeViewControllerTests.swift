@@ -1094,7 +1094,7 @@ final class WelcomeViewControllerTests: XCTestCase {
 
         // Back and Skip sit above the footer's background, and stay tappable.
         let footer = try XCTUnwrap(primary.superview)
-        let order = controller.view.subviews
+        let order = try XCTUnwrap(footer.superview).subviews
         XCTAssertGreaterThan(try XCTUnwrap(order.firstIndex(of: back)), try XCTUnwrap(order.firstIndex(of: footer)))
         XCTAssertTrue(controller.view.hitTest(CGPoint(x: back.frame.midX, y: back.frame.midY), with: nil)?
             .isDescendant(of: back) == true)
@@ -1485,6 +1485,16 @@ final class WelcomeViewControllerTests: XCTestCase {
         return host
     }
 
+    /// Waits for UIKit to start a modal animation, then samples it before its fade finishes.
+    @MainActor
+    private func waitForModalAnimation(_ controller: UIViewController) async throws {
+        for _ in 0..<100 where controller.transitionCoordinator?.isAnimated != true {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(controller.transitionCoordinator?.isAnimated == true)
+        try await Task.sleep(nanoseconds: 100_000_000)
+    }
+
     @MainActor
     func testSheetBlursAndDimsTheAppBehindIt() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
@@ -1513,8 +1523,20 @@ final class WelcomeViewControllerTests: XCTestCase {
     func testPresentationAnimationLeavesTheSheetSettled() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
-        let host = try await presentSheet(controller, animated: true)
+        let host = try ModalHost()
         defer { host.close() }
+        host.window.traitOverrides.horizontalSizeClass = .regular
+        let presentation = Task { await host.present(controller, forcingFullScreen: false, animated: true) }
+        try await waitForModalAnimation(controller)
+
+        // A floating sheet still scales as one surface, including its rounded background.
+        if !UIAccessibility.isReduceMotionEnabled {
+            let layer = try XCTUnwrap(controller.view.layer.presentation())
+            XCTAssertLessThan(layer.transform.m11, 1)
+            XCTAssertGreaterThan(layer.transform.m11, 0.9)
+        }
+        XCTAssertEqual(controller.presentationContentView.transform, .identity)
+        await presentation.value
         let container = try XCTUnwrap(controller.presentationController?.containerView)
         let blur = try XCTUnwrap(container.subviews.compactMap { $0 as? UIVisualEffectView }.first)
 
@@ -1538,27 +1560,77 @@ final class WelcomeViewControllerTests: XCTestCase {
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
         let host = try ModalHost()
         defer { host.close() }
-        await host.present(controller, forcingFullScreen: false, animated: true)
+        let presentation = Task { await host.present(controller, forcingFullScreen: false, animated: true) }
+        try await waitForModalAnimation(controller)
         let container = try XCTUnwrap(controller.view.superview)
 
-        // Covering the screen, the flow zooms over a background in its own color that extends past
-        // the screen, and that background leaves with the animation. The blurred, dimmed app
-        // stays behind it, as it does behind a sheet.
+        // The full-screen background keeps covering the viewport while only the content scales.
+        // The same three views remain throughout; no overflow fill or temporary wrapper is needed.
+        XCTAssertEqual(controller.view.frame, container.bounds)
+        XCTAssertEqual(controller.view.transform, .identity)
+        XCTAssertEqual(container.subviews.count, 3)
+        XCTAssertEqual(controller.presentationContentView.bounds, controller.view.bounds)
+        if !UIAccessibility.isReduceMotionEnabled {
+            let layer = try XCTUnwrap(controller.presentationContentView.layer.presentation())
+            XCTAssertLessThan(layer.transform.m11, 1)
+            XCTAssertGreaterThan(layer.transform.m11, 0.9)
+        }
+        let page: WelcomePageContentView = try XCTUnwrap(descendants(controller.view)
+            .compactMap { $0 as? WelcomePageContentView }.first)
+        XCTAssertEqual(page.backgroundColor?.cgColor.alpha ?? 0, 0,
+                       "A scaled page must not draw a second, smaller background rectangle.")
+        await presentation.value
+
+        // The blurred, dimmed app stays behind the settled flow, as it does behind a sheet.
         XCTAssertTrue(controller.presentationController is WelcomeSheetPresentationController)
         let blur = try XCTUnwrap(container.subviews.compactMap { $0 as? UIVisualEffectView }.first)
         XCTAssertEqual(blurRadius(of: blur), 10, accuracy: 0.5)
         XCTAssertEqual(controller.view.frame, container.bounds)
         XCTAssertEqual(controller.view.transform, .identity)
+        XCTAssertEqual(controller.presentationContentView.transform, .identity)
         XCTAssertEqual(controller.view.alpha, 1)
         XCTAssertTrue(controller.view.layer.filters?.isEmpty ?? true)
-        XCTAssertFalse(container.subviews.contains { $0 !== controller.view && $0.backgroundColor == controller.view.backgroundColor })
-        XCTAssertFalse(container.subviews.contains { $0 !== controller.view && $0.subviews.contains { $0.backgroundColor == controller.view.backgroundColor } },
-                       "The fading group leaves with the animation.")
-        XCTAssertFalse(container.subviews.contains { $0 !== controller.view && $0.subviews.isEmpty && $0.backgroundColor == nil },
-                       "The transition's wrapper leaves with the animation.")
+        XCTAssertEqual(container.subviews.count, 3)
         XCTAssertNotNil(host.presenter.view.window, "The app's view stays beneath the full-screen flow.")
 
-        await host.dismiss(animated: true)
+        let dismissal = Task { await host.dismiss(animated: true) }
+        try await waitForModalAnimation(controller)
+        XCTAssertTrue(controller.view.superview === container)
+        XCTAssertEqual(controller.view.frame, container.bounds)
+        XCTAssertEqual(controller.view.transform, .identity)
+        XCTAssertEqual(container.subviews.count, 3)
+        if !UIAccessibility.isReduceMotionEnabled {
+            let layer = try XCTUnwrap(controller.presentationContentView.layer.presentation())
+            XCTAssertLessThan(layer.transform.m11, 1)
+            XCTAssertGreaterThan(layer.transform.m11, 0.9)
+        }
+        await dismissal.value
+        XCTAssertNil(controller.view.window)
+        XCTAssertEqual(controller.view.alpha, 1)
+        XCTAssertEqual(controller.presentationContentView.transform, .identity)
+    }
+
+    @MainActor
+    func testSystemFullScreenDismissalRestoresThePresentingViewDuringTheFade() async throws {
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller, forcingFullScreen: true, animated: true)
+        XCTAssertNil(host.presenter.view.window,
+                     "The system full-screen presentation removes its presenter's view.")
+
+        let dismissal = Task { await host.dismiss(animated: true) }
+        try await waitForModalAnimation(controller)
+
+        // The host must already be visible beneath the fading flow, not return after it disappears.
+        XCTAssertNotNil(host.presenter.view.window)
+        let container = try XCTUnwrap(controller.view.superview)
+        XCTAssertTrue(host.presenter.view.isDescendant(of: container))
+        XCTAssertEqual(controller.view.frame, container.bounds)
+        XCTAssertEqual(controller.view.transform, .identity)
+
+        await dismissal.value
+        XCTAssertNotNil(host.presenter.view.window)
         XCTAssertNil(controller.view.window)
     }
 

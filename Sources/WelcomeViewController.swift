@@ -366,6 +366,7 @@ public final class WelcomeViewController: UIViewController {
             view.tintColor = tintColor
         }
 
+        // Configure and scale all of the views
         configurePagingScrollView()
         configureNavigationButtons()
         configureControls()
