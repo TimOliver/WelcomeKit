@@ -66,6 +66,28 @@ final class WelcomeSheetSizingTests: XCTestCase {
     }
 
     @MainActor
+    func testSheetMeasuresWithTheCompactBarOnShortScreens() throws {
+        guard #available(iOS 17.0, *) else {
+            throw XCTSkip("Trait overrides need iOS 17.")
+        }
+
+        // Host a text-only page tall enough that the sheet's height comes from measuring it.
+        let controller = WelcomeViewController(pages: [
+            WelcomePage(id: "wordy", title: "A title that wraps onto more lines as the text grows",
+                        body: .plain(String(repeating: "Body text that wraps across the page. ", count: 40)))
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        let rowsHeight = controller.preferredContentSize.height
+        XCTAssertGreaterThan(rowsHeight, 620)
+
+        // A short screen puts every control in one compact bar, so the measured sheet needs far less
+        // height around the same text: more than the primary button's smaller size accounts for alone.
+        setVerticalSizeClass(.compact, on: controller, in: host)
+        XCTAssertGreaterThan(rowsHeight - controller.preferredContentSize.height, 50)
+    }
+
+    @MainActor
     func testSheetSizeGrowsWithTheTextSize() throws {
         guard #available(iOS 17.0, *) else {
             throw XCTSkip("Trait overrides need iOS 17.")

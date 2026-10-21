@@ -361,6 +361,15 @@ final class ViewHost {
             // propagation require a real window hierarchy while preserving synchronous page navigation.
             window.addSubview(container.view)
         }
+
+        // Model a phone in portrait whatever the simulator's orientation, since the window would
+        // otherwise take its size classes from the screen. Tests override these as they need.
+        if #available(iOS 17.0, *) {
+            container.traitOverrides.horizontalSizeClass = .compact
+            container.traitOverrides.verticalSizeClass = .regular
+        }
+
+        // Add the controller as a child, filling the container.
         container.addChild(controller)
         controller.loadViewIfNeeded()
         container.view.addSubview(controller.view)

@@ -240,21 +240,22 @@ public final class WelcomeViewController: UIViewController {
                                       horizontalMargin: WelcomePageContentView.horizontalMargin)
 
         // Measure at the width the presentation will actually grant, so narrowing the sheet
-        // accounts for wrapped text. Pages without media keep their stacked column in a wide sheet.
+        // accounts for wrapped text. Pages without media keep their stacked column.
         let availableContentWidth = max(0, width - WelcomePageContentView.horizontalMargin * 2)
         let stackedWidth = min(maximumContentWidth, availableContentWidth)
         let sideBySideWidth = min(availableContentWidth, WelcomePageContentView.maximumSideBySideWidth)
         let tallestPage = contentViews.enumerated().map { index, content in
-            sheetLayout.isWide && pageArrangement == .sideBySide && state.pages[index].media != nil
+            pageArrangement == .sideBySide && state.pages[index].media != nil
                 ? content.sideBySideHeight(forWidth: sideBySideWidth)
                 : content.stackedHeight(forWidth: stackedWidth)
         }.max() ?? 0
 
-        // Lay the controls out in a sheet of this width to find the space they leave the pages.
-        // Their clearances don't depend on the sheet's height, so the default height will do.
+        // Lay the controls out in a sheet of this width, in the same compact bar or rows as on screen,
+        // to find the space they leave the pages. Their clearances don't depend on the sheet's height.
         let environment = WelcomeControlsLayout.Environment(
             bounds: CGRect(origin: .zero, size: CGSize(width: width, height: WelcomeSheetLayout.defaultSize.height)),
-            safeAreaInsets: view.safeAreaInsets, isCompact: false, isSheet: true, isRightToLeft: isRightToLeft
+            safeAreaInsets: view.safeAreaInsets, isCompact: traitCollection.verticalSizeClass == .compact,
+            isSheet: true, isRightToLeft: isRightToLeft
         )
         let insets = controlsLayout(in: environment).contentInsets
 
