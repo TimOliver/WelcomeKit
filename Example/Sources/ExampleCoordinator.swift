@@ -8,14 +8,26 @@
 import UIKit
 import WelcomeKit
 
-/// Presents the welcome flow and its result without persisting demo state.
+/// Presents the welcome flow over the app and shows its result without persisting demo state.
 @MainActor
 final class ExampleCoordinator {
 
     // MARK: - Private Properties
 
-    /// The scene's window, containing either onboarding or the result navigation controller.
+    /// The scene's window, containing the home screen the welcome flow presents over.
     private let window: UIWindow
+
+    /// Shows the latest result and starts the flow again.
+    private lazy var home = DemoHomeViewController { [weak self] in
+        self?.presentWelcome(animated: true)
+    }
+
+    /// Hosts the home screen beneath a standard large navigation title.
+    private lazy var navigationController: UINavigationController = {
+        let navigationController = UINavigationController(rootViewController: home)
+        navigationController.navigationBar.prefersLargeTitles = true
+        return navigationController
+    }()
 
     // MARK: - Initialization
 
@@ -26,24 +38,27 @@ final class ExampleCoordinator {
 
     // MARK: - Screen Presentation
 
-    /// Creates fresh pages and unchecked choices on launch or when the user starts over.
+    /// Installs the home screen, then presents the welcome flow over it straight away. Call once
+    /// the window is visible, since only a visible view controller can present another.
     func start() {
+        window.rootViewController = navigationController
+        presentWelcome(animated: false)
+    }
+
+    /// Creates fresh pages and unchecked choices on launch or when the user starts over.
+    /// WelcomeKit chooses the presentation: a centered sheet on wide screens, full screen on narrow ones.
+    /// - Parameter animated: Whether to animate the presentation. The first flow appears at launch
+    ///   without animating, so the app opens straight into it.
+    private func presentWelcome(animated: Bool) {
+        // Build a new controller each time, so no choices carry over from an earlier flow.
         let welcomeViewController = WelcomeViewController(
             pages: ExampleWelcome.pages(),
             appearance: ExampleWelcome.appearance()
         )
-        welcomeViewController.delegate = self
-        window.rootViewController = welcomeViewController
-    }
 
-    /// Shows exactly what the latest flow returned beneath a standard large navigation title.
-    private func showResult(_ outcome: WelcomeOutcome) {
-        let result = DemoHomeViewController(outcome: outcome) { [weak self] in
-            self?.start()
-        }
-        let navigationController = UINavigationController(rootViewController: result)
-        navigationController.navigationBar.prefersLargeTitles = true
-        window.rootViewController = navigationController
+        // Receive the outcome, then present the flow over the home screen.
+        welcomeViewController.delegate = self
+        navigationController.present(welcomeViewController, animated: animated)
     }
 }
 
@@ -51,8 +66,9 @@ final class ExampleCoordinator {
 
 extension ExampleCoordinator: WelcomeViewControllerDelegate {
 
-    /// Replaces the finished welcome flow with its result.
+    /// Shows the finished flow's result behind it, then dismisses the flow.
     func welcomeViewController(_ controller: WelcomeViewController, didFinishWith outcome: WelcomeOutcome) {
-        showResult(outcome)
+        home.show(outcome)
+        controller.dismiss(animated: true)
     }
 }

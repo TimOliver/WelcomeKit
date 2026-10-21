@@ -1,0 +1,210 @@
+import UIKit
+import XCTest
+@testable import WelcomeKit
+
+/// Multiline headings and the first page's one-time entrance.
+final class WelcomeEntranceTests: XCTestCase {
+
+    @MainActor
+    func testMultilineTitleIsOneHeadingWithALabelPerLine() throws {
+        // A single page whose two-line attributed title colors its second line.
+        let title = NSMutableAttributedString(string: "Welcome to\nWelcomeKit")
+        title.addAttribute(.foregroundColor, value: UIColor.systemOrange,
+                           range: (title.string as NSString).range(of: "WelcomeKit"))
+        let controller = WelcomeViewController(pages: [
+            WelcomePage(id: "welcome", title: .attributed(title))
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        // VoiceOver reads the lines together as one heading.
+        let heading: UIView = try find("welcome.title.welcome", in: controller.view)
+        XCTAssertTrue(heading.isAccessibilityElement)
+        XCTAssertTrue(heading.accessibilityTraits.contains(.header))
+        XCTAssertEqual(heading.accessibilityLabel, "Welcome to WelcomeKit")
+
+        // Each line keeps its own attributes and sits directly below the previous one.
+        let first: UILabel = try find("welcome.title.welcome.0", in: controller.view)
+        let second: UILabel = try find("welcome.title.welcome.1", in: controller.view)
+        XCTAssertEqual(first.text, "Welcome to")
+        XCTAssertEqual(second.text, "WelcomeKit")
+        XCTAssertEqual(second.attributedText?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor,
+                       .systemOrange)
+        XCTAssertGreaterThan(first.bounds.height, 0)
+        XCTAssertEqual(second.frame.minY, first.frame.maxY, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testEntranceHidesTheFirstPageUntilItSettlesThenRestoresIt() async throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("The entrance animation is skipped while VoiceOver is running.")
+        }
+
+        // Two pages with a brief entrance, in a host attached to a window.
+        let controller = WelcomeViewController(
+            pages: [informationPage("first"), informationPage("second")],
+            entrance: WelcomeEntrance(duration: 0.05, stagger: 0.01)
+        )
+        let host = ViewHost(controller, attachesToWindow: true)
+        defer { host.close() }
+        layout(controller)
+
+        // Find the first page's title line and the footer controls.
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        let page = try XCTUnwrap(scroll.superview)
+        let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        let skip = try navigationButton("welcome.skip", in: controller)
+
+        // Before the page settles, its elements are hidden beneath the blur, and the footer is
+        // hidden along with Skip.
+        XCTAssertEqual(line.alpha, 0)
+        XCTAssertEqual(isBlurred(line), !UIAccessibility.isReduceMotionEnabled)
+        XCTAssertFalse(descendants(page).contains { $0 is UIVisualEffectView })
+        XCTAssertEqual(primary.alpha, 0)
+        XCTAssertEqual(progress.alpha, 0)
+        XCTAssertEqual(skip.alpha, 0)
+
+        // Once it settles, every element returns to rest, its blur is removed, and the footer appears.
+        appear(controller)
+        for _ in 0..<40 where isBlurred(line) || line.alpha < 1 || primary.alpha < 1 {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(line.alpha, 1)
+        XCTAssertEqual(line.transform, .identity)
+        XCTAssertFalse(isBlurred(line))
+        XCTAssertTrue(line.layer.filters?.isEmpty ?? true)
+        XCTAssertEqual(primary.alpha, 1)
+        XCTAssertEqual(progress.alpha, 1)
+        XCTAssertEqual(skip.alpha, 1)
+    }
+
+    @MainActor
+    func testEntranceBlursEachElementOnItsOwnLayer() throws {
+        guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("The entrance blur is skipped while VoiceOver or Reduce Motion is on.")
+        }
+
+        // A page with a two-line title and a body, under a long entrance.
+        let controller = WelcomeViewController(
+            pages: [WelcomePage(id: "first", title: "Welcome to\nWelcomeKit", body: "Make yourself at home.")],
+            entrance: WelcomeEntrance(duration: 5)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        // Each title line and the body is blurred individually, not through their shared container.
+        let first: UILabel = try find("welcome.title.first.0", in: controller.view)
+        let second: UILabel = try find("welcome.title.first.1", in: controller.view)
+        let body = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UILabel }
+            .first { $0.text == "Make yourself at home." })
+        for element in [first, second, body] {
+            XCTAssertTrue(isBlurred(element))
+        }
+        XCTAssertFalse(isBlurred(try XCTUnwrap(first.superview)))
+    }
+
+    @MainActor
+    func testEntranceWithoutABlurRadiusLeavesElementsSharp() throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("The entrance animation is skipped while VoiceOver is running.")
+        }
+
+        // A long entrance with no blur radius.
+        let controller = WelcomeViewController(
+            pages: [informationPage("first")],
+            entrance: WelcomeEntrance(duration: 5, blurRadius: 0)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        // The title line starts hidden but unblurred.
+        let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        XCTAssertEqual(line.alpha, 0)
+        XCTAssertFalse(isBlurred(line))
+    }
+
+    @MainActor
+    func testLeavingTheFirstPageDuringItsEntranceRemovesItsBlur() throws {
+        guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("The entrance blur is skipped while VoiceOver or Reduce Motion is on.")
+        }
+
+        // Two pages whose long entrance has started.
+        let controller = WelcomeViewController(
+            pages: [informationPage("first"), informationPage("second")],
+            entrance: WelcomeEntrance(duration: 5)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        appear(controller)
+
+        // The title line is blurred while the entrance runs.
+        let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        XCTAssertTrue(isBlurred(line))
+
+        // Disappearing mid-entrance removes the blur and leaves the line fully visible.
+        disappear(controller)
+        XCTAssertFalse(isBlurred(line))
+        XCTAssertTrue(line.layer.filters?.isEmpty ?? true)
+        XCTAssertEqual(line.alpha, 1)
+    }
+
+    @MainActor
+    func testLeavingTheFirstPageDuringItsEntranceShowsTheFooterImmediately() throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("The entrance animation is skipped while VoiceOver is running.")
+        }
+
+        // Two pages whose long entrance has started.
+        let controller = WelcomeViewController(
+            pages: [informationPage("first"), informationPage("second")],
+            entrance: WelcomeEntrance(duration: 5)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        appear(controller)
+
+        // The footer is hidden while the entrance runs.
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        XCTAssertEqual(primary.alpha, 0)
+        XCTAssertEqual(progress.alpha, 0)
+
+        // Disappearing mid-entrance shows the footer at once.
+        disappear(controller)
+        XCTAssertEqual(primary.alpha, 1)
+        XCTAssertEqual(progress.alpha, 1)
+    }
+
+    @MainActor
+    func testFirstPageIsVisibleWithoutAnEntrance() throws {
+        // A single page with the entrance turned off.
+        let controller = WelcomeViewController(pages: [informationPage("first")], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        // The page and footer are visible and sharp from the start, with no blur views.
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        let page = try XCTUnwrap(scroll.superview)
+        let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        XCTAssertEqual(line.alpha, 1)
+        XCTAssertEqual(primary.alpha, 1)
+        XCTAssertFalse(isBlurred(line))
+        XCTAssertFalse(descendants(page).contains { $0 is UIVisualEffectView })
+    }
+
+    /// Whether a view carries a layer filter, which is how the entrance blurs each element.
+    @MainActor
+    private func isBlurred(_ view: UIView) -> Bool {
+        !(view.layer.filters ?? []).isEmpty
+    }
+}

@@ -29,6 +29,7 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
+        // Surround the icon with a soft, evenly spread accent glow.
         addSubview(icon)
         icon.layer.shadowColor = ExampleTheme.accent.cgColor
         icon.layer.shadowOpacity = 0.2
@@ -64,6 +65,12 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
         min(Self.side, width)
     }
 
+    /// Above the text, takes only the icon's width, so a page short on height can rise into the
+    /// navigation row without meeting Skip.
+    func preferredWidth(fitting width: CGFloat) -> CGFloat {
+        min(Self.side, width)
+    }
+
     /// Beside the text in landscape, grows larger but stays within the column and the screen's
     /// height, taking only its own size so it sits centered in its column.
     func preferredSize(fitting size: CGSize) -> CGSize {
@@ -90,10 +97,12 @@ private final class AppTileView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
+        // Run the gradient diagonally from the top-left corner, behind the symbol.
         gradient.startPoint = CGPoint(x: 0, y: 0)
         gradient.endPoint = CGPoint(x: 1, y: 1)
         layer.insertSublayer(gradient, at: 0)
 
+        // Draw the symbol in white, scaled to fit without distortion.
         symbol.tintColor = .white
         symbol.contentMode = .scaleAspectFit
         addSubview(symbol)
@@ -109,6 +118,7 @@ private final class AppTileView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        // Round the tile in proportion to its size, resolve its colors, and inset the symbol.
         let side = min(bounds.width, bounds.height)
         gradient.frame = bounds
         gradient.cornerRadius = side * 0.24
@@ -148,6 +158,9 @@ final class FeatureGridView: UIView, WelcomeMediaView {
 
     // MARK: - View Sizing & Layout
 
+    /// Keeps each card wide enough beside the text that its title stays on one line.
+    var minimumWidthBesideText: CGFloat { 360 }
+
     /// Measures both rows using the taller card in each pair.
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let heights = rowHeights(for: size.width)
@@ -158,15 +171,17 @@ final class FeatureGridView: UIView, WelcomeMediaView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        let width = max(0, (bounds.width - 36) / 2)
+        // The cards fill the width so their outer edges line up with the page's text.
+        let width = max(0, (bounds.width - 12) / 2)
         let heights = rowHeights(for: bounds.width)
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         var y: CGFloat = 0
 
+        // Place each row of cards below the last, swapping the columns for right-to-left.
         for row in 0..<2 {
             for column in 0..<2 {
                 let displayedColumn = isRightToLeft ? 1 - column : column
-                let x = 12 + CGFloat(displayedColumn) * (width + 12)
+                let x = CGFloat(displayedColumn) * (width + 12)
                 cards[row * 2 + column].frame = CGRect(x: x, y: y, width: width, height: heights[row])
             }
             y += heights[row] + 12
@@ -175,7 +190,7 @@ final class FeatureGridView: UIView, WelcomeMediaView {
 
     /// Returns the natural height of each row after reserving the outer and column spacing.
     private func rowHeights(for width: CGFloat) -> [CGFloat] {
-        let cardSize = CGSize(width: max(0, (width - 36) / 2), height: .greatestFiniteMagnitude)
+        let cardSize = CGSize(width: max(0, (width - 12) / 2), height: .greatestFiniteMagnitude)
         return (0..<2).map { row in
             max(cards[row * 2].sizeThatFits(cardSize).height,
                 cards[row * 2 + 1].sizeThatFits(cardSize).height)
@@ -206,16 +221,19 @@ private final class FeatureCard: UIView {
     ///   - subtitle: The short description beneath the feature name.
     ///   - symbol: The SF Symbol name used to illustrate the feature.
     init(title: String, subtitle: String, symbol: String) {
+        // Create the symbol and Dynamic Type labels from the feature's content.
         self.symbol = UIImageView(image: UIImage(systemName: symbol))
         titleLabel = .example(title, style: .headline, color: .white)
         subtitleLabel = .example(subtitle, style: .caption1, color: ExampleTheme.secondary)
         super.init(frame: .zero)
 
+        // Style the card as a rounded, subtly outlined tile.
         backgroundColor = ExampleTheme.card
         layer.cornerRadius = 16
         layer.borderWidth = 1
         layer.borderColor = UIColor(white: 0.18, alpha: 1).cgColor
 
+        // Tone the symbol down to grey, so the feature's name stands out.
         self.symbol.tintColor = UIColor(white: 0.60, alpha: 1)
         self.symbol.contentMode = .scaleAspectFit
         [self.symbol, titleLabel, subtitleLabel].forEach(addSubview)
@@ -243,12 +261,14 @@ private final class FeatureCard: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        // Measure the labels inside the card's 14-point side padding, and find the symbol's leading edge.
         let width = max(0, bounds.width - 28)
         let textSize = CGSize(width: width, height: .greatestFiniteMagnitude)
         let titleHeight = ceil(titleLabel.sizeThatFits(textSize).height)
         let subtitleHeight = ceil(subtitleLabel.sizeThatFits(textSize).height)
         let symbolX = effectiveUserInterfaceLayoutDirection == .rightToLeft ? bounds.width - 40 : 14
 
+        // Stack the symbol, title, and subtitle from the top of the card.
         symbol.frame = CGRect(x: symbolX, y: 16, width: 26, height: 30)
         titleLabel.frame = CGRect(x: 14, y: 58, width: width, height: titleHeight)
         subtitleLabel.frame = CGRect(x: 14, y: titleLabel.frame.maxY + 3, width: width, height: subtitleHeight)
@@ -287,6 +307,10 @@ final class ContentSourcesView: UIView, WelcomeMediaView {
 
     // MARK: - View Sizing & Layout
 
+    /// Widens the rows beside the text so most descriptions fit on one line, while leaving the
+    /// title room to wrap onto just two.
+    var minimumWidthBesideText: CGFloat { 312 }
+
     /// Measures each row independently so longer descriptions can wrap naturally.
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let rowSize = CGSize(width: size.width, height: .greatestFiniteMagnitude)
@@ -301,6 +325,7 @@ final class ContentSourcesView: UIView, WelcomeMediaView {
         let rowSize = CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
         var y: CGFloat = 0
 
+        // Stack each row at its measured height, 12 points below the one before it.
         for row in rows {
             let height = row.sizeThatFits(rowSize).height
             row.frame = CGRect(x: 0, y: y, width: bounds.width, height: height)
@@ -333,6 +358,7 @@ private final class ContentSourceRow: UIView {
     ///   - symbol: The SF Symbol name used to illustrate the source.
     ///   - color: The background color of the symbol's tile.
     init(title: String, subtitle: String, symbol: String, color: UIColor) {
+        // Create a fixed-size symbol and Dynamic Type labels from the source's content.
         icon = UIImageView(image: UIImage(
             systemName: symbol,
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
@@ -341,6 +367,7 @@ private final class ContentSourceRow: UIView {
         subtitleLabel = .example(subtitle, style: .subheadline, color: ExampleTheme.secondary)
         super.init(frame: .zero)
 
+        // Style the row as a rounded card.
         backgroundColor = ExampleTheme.card
         layer.cornerRadius = 17
 
@@ -374,16 +401,20 @@ private final class ContentSourceRow: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        // Measure the labels in the space left beside the symbol tile.
         let textWidth = max(0, bounds.width - 86)
         let textSize = CGSize(width: textWidth, height: .greatestFiniteMagnitude)
         let titleHeight = ceil(titleLabel.sizeThatFits(textSize).height)
         let subtitleHeight = ceil(subtitleLabel.sizeThatFits(textSize).height)
         let textHeight = titleHeight + 3 + subtitleHeight
+
+        // Swap the symbol and text sides for right-to-left, and center the text vertically.
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let iconX = isRightToLeft ? bounds.width - 58 : 14
         let textX: CGFloat = isRightToLeft ? 14 : 72
         let textY = (bounds.height - textHeight) / 2
 
+        // Center the 44-point tile in the row, with the subtitle just below the title.
         icon.frame = CGRect(x: iconX, y: (bounds.height - 44) / 2, width: 44, height: 44)
         titleLabel.frame = CGRect(x: textX, y: textY, width: textWidth, height: titleHeight)
         subtitleLabel.frame = CGRect(x: textX, y: titleLabel.frame.maxY + 3,
@@ -409,13 +440,27 @@ final class SampleCardsView: UIView, WelcomeMediaView {
     private let frontCard = SampleCardView(title: "SPARK", subtitle: "Start something new",
                                             colors: [.systemOrange, .systemRed], symbol: "sparkles")
 
+    // MARK: - Layout Constants
+
+    /// The share of the media height the cards use, leaving room for the rear cards' tilt.
+    private static let cardHeightShare: CGFloat = 0.9
+
+    /// Each card's width as a share of its height: tall and narrow, so they read as cards.
+    private static let cardAspectRatio: CGFloat = 0.56
+
+    /// The fan's width as a multiple of a card's height, covering the rear cards' offset and tilt.
+    private static let fanWidthRatio: CGFloat = 1.45
+
     // MARK: - View Creation
 
     /// Installs the cards in display order and describes them as one illustration.
     override init(frame: CGRect) {
         super.init(frame: frame)
 
+        // Add the front card last, so it overlaps the two rear cards.
         [left, right, frontCard].forEach(addSubview)
+
+        // Describe the fan to VoiceOver as a single image.
         isAccessibilityElement = true
         accessibilityTraits = .image
         accessibilityLabel = "Three starter project cards: Orbit, Wilds, and Spark"
@@ -431,24 +476,44 @@ final class SampleCardsView: UIView, WelcomeMediaView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        // Preserve the card aspect ratio as the available media size changes.
-        let height = min(bounds.height * 0.82, bounds.width * 0.60)
-        let width = height * 0.66
+        // Preserve the card aspect ratio as the available media size changes. The cards are
+        // tall and narrow, so they read as cards rather than tiles on wide layouts.
+        let height = min(bounds.height * Self.cardHeightShare, bounds.width / Self.fanWidthRatio)
+        let width = height * Self.cardAspectRatio
 
+        // Size through bounds rather than frame, so the rear cards' rotation doesn't distort them.
         for card in [left, right, frontCard] {
             card.bounds = CGRect(x: 0, y: 0, width: width, height: height)
         }
 
+        // Spread the rear cards to either side and slightly lower, with the front card raised between them.
         left.center = CGPoint(x: bounds.midX - width * 0.62, y: bounds.midY + height * 0.06)
         right.center = CGPoint(x: bounds.midX + width * 0.62, y: bounds.midY + height * 0.06)
         frontCard.center = CGPoint(x: bounds.midX, y: bounds.midY - height * 0.06)
+
+        // Tilt the rear cards outward by 12 degrees.
         left.transform = CGAffineTransform(rotationAngle: -.pi / 15)
         right.transform = CGAffineTransform(rotationAngle: .pi / 15)
     }
 
     /// Reserves a region proportional to the page width, capped on wide layouts.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-        min(width * 0.74, 280)
+        min(width * 0.72, 240)
+    }
+
+    /// The fan and its shadows occupy the center of the view. Its empty sides can sit beside
+    /// Back when a tall page needs the space at the top of the safe area.
+    var contentBounds: CGRect {
+        let cards = left.frame.union(right.frame).union(frontCard.frame)
+        let shadows = cards.offsetBy(dx: 0, dy: 10).insetBy(dx: -14, dy: -14)
+        return cards.union(shadows)
+    }
+
+    /// Beside the text, the fan fits the column's height as well as its width.
+    func preferredSize(fitting size: CGSize) -> CGSize {
+        let height = min(preferredHeight(forWidth: size.width), size.height)
+        let fanWidth = ceil(height * Self.cardHeightShare * Self.fanWidthRatio)
+        return CGSize(width: min(fanWidth, size.width), height: height)
     }
 }
 
@@ -491,12 +556,14 @@ private final class SampleCardView: UIView {
         layer.shadowOpacity = 0.35
         layer.shadowOffset = CGSize(width: 0, height: 10)
 
+        // Fill the card with a diagonal gradient, rounded to match its border.
         gradient.colors = colors.map(\.cgColor)
         gradient.startPoint = CGPoint(x: 0, y: 0)
         gradient.endPoint = CGPoint(x: 1, y: 1)
         gradient.cornerRadius = 9
         layer.insertSublayer(gradient, at: 0)
 
+        // Draw the illustration in slightly translucent white, scaled without distortion.
         symbolView.tintColor = UIColor.white.withAlphaComponent(0.86)
         symbolView.contentMode = .scaleAspectFit
 
@@ -513,6 +580,7 @@ private final class SampleCardView: UIView {
         subtitleLabel.minimumScaleFactor = 0.5
         subtitleLabel.textColor = .white
 
+        // Add the artwork above the gradient layer.
         [symbolView, titleLabel, subtitleLabel].forEach(addSubview)
     }
 
@@ -526,9 +594,11 @@ private final class SampleCardView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        // Resize the gradient and give the shadow an explicit path, so it isn't derived from the content.
         gradient.frame = bounds
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 9).cgPath
 
+        // Center the symbol horizontally in the upper part, and pin the title and tagline near the bottom.
         symbolView.frame = CGRect(x: bounds.width * 0.18, y: bounds.height * 0.15,
                                   width: bounds.width * 0.64, height: bounds.height * 0.45)
         titleLabel.frame = CGRect(x: 12, y: bounds.height - 54, width: bounds.width - 24, height: 30)

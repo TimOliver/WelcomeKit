@@ -34,6 +34,7 @@ final class WelcomeStringsTests: XCTestCase {
         let bundle = try XCTUnwrap(WelcomeLocalization.bundle)
         let strings = WelcomeStrings()
 
+        // Each default title matches the bundle's translation for the current language.
         XCTAssertEqual(strings.back, bundle.localizedString(forKey: "Back", value: nil, table: "WelcomeKit"))
         XCTAssertEqual(strings.skip, bundle.localizedString(forKey: "Skip", value: nil, table: "WelcomeKit"))
         XCTAssertEqual(strings.continue,
@@ -51,12 +52,14 @@ final class WelcomeStringsTests: XCTestCase {
     // MARK: - Host Overrides
 
     func testIndividualOverridesPreserveTheOtherLocalizedDefaults() {
+        // Build the defaults and one set of strings overriding each title in turn.
         let defaults = WelcomeStrings()
         let backOverride = WelcomeStrings(back: "Previous")
         let skipOverride = WelcomeStrings(skip: "Later")
         let continueOverride = WelcomeStrings(continue: "Next")
         let getStartedOverride = WelcomeStrings(getStarted: "Open Library")
 
+        // Each override changes only its own title, leaving the others localized.
         XCTAssertEqual(titles(backOverride), ["Previous", defaults.skip, defaults.continue, defaults.getStarted])
         XCTAssertEqual(titles(skipOverride), [defaults.back, "Later", defaults.continue, defaults.getStarted])
         XCTAssertEqual(titles(continueOverride), [defaults.back, defaults.skip, "Next", defaults.getStarted])

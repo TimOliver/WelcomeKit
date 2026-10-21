@@ -61,6 +61,7 @@ final class WelcomeFlowStateTests: XCTestCase {
 
     @MainActor
     func testInitialAnswersIncludeBothCheckedAndUncheckedOptions() {
+        // Build a flow with a plain page, an options page, and an options page with no choices.
         let state = WelcomeFlowState(pages: [
             page("intro"),
             optionsPage("settings", choices: [
@@ -69,6 +70,7 @@ final class WelcomeFlowStateTests: XCTestCase {
             optionsPage("empty", choices: [])
         ])
 
+        // A new flow starts on the first page with every option's initial value.
         XCTAssertEqual(state.index, 0)
         XCTAssertFalse(state.isFinished)
         XCTAssertFalse(state.isLastPage)
@@ -85,6 +87,7 @@ final class WelcomeFlowStateTests: XCTestCase {
             page("finish")
         ])
 
+        // Answers changed on two pages are kept after moving back to the first.
         state.setSelection(false, optionID: "sync")
         state.setSelection(true, optionID: "samples")
         XCTAssertTrue(state.move(to: 1))
@@ -92,12 +95,15 @@ final class WelcomeFlowStateTests: XCTestCase {
         XCTAssertTrue(state.move(to: 0))
         XCTAssertEqual(state.selections, ["sync": false, "samples": true, "analytics": true])
 
+        // After one more edit, completing on the last page produces the answers.
         state.setSelection(false, optionID: "samples")
         XCTAssertTrue(state.move(to: 2))
         let result = try XCTUnwrap(state.complete())
         guard case .completed(let answers) = result else {
             return XCTFail("The last page should produce completed answers.")
         }
+
+        // The answers include unchecked values, and only checked ones count as selected.
         XCTAssertEqual(answers.values, ["sync": false, "samples": false, "analytics": true])
         XCTAssertEqual(answers["sync"], false)
         XCTAssertEqual(answers["analytics"], true)
@@ -111,12 +117,17 @@ final class WelcomeFlowStateTests: XCTestCase {
     func testOutOfRangeNavigationLeavesTheCurrentPageUnchanged() {
         let state = WelcomeFlowState(pages: [page("first"), page("last")])
 
+        // Moving before the first page is refused.
         XCTAssertFalse(state.move(to: -1))
         XCTAssertEqual(state.index, 0)
+
+        // Moving past the last page is refused, leaving the flow on the last page.
         XCTAssertTrue(state.move(to: 1))
         XCTAssertFalse(state.move(to: 2))
         XCTAssertEqual(state.index, 1)
         XCTAssertTrue(state.isLastPage)
+
+        // Valid moves still work afterward.
         XCTAssertTrue(state.move(to: 0))
         XCTAssertFalse(state.isLastPage)
     }
@@ -142,11 +153,16 @@ final class WelcomeFlowStateTests: XCTestCase {
             optionsPage("settings", choices: [option("sync", selected: true)])
         ])
 
+        // Completion is refused before the last page.
         XCTAssertNil(state.complete())
         XCTAssertFalse(state.isFinished)
+
+        // On the last page, completion reports the answers and finishes the flow.
         XCTAssertTrue(state.move(to: 1))
         XCTAssertEqual(state.complete(), .completed(WelcomeAnswers(values: ["sync": true])))
         XCTAssertTrue(state.isFinished)
+
+        // A finished flow refuses further outcomes, navigation, and edits.
         XCTAssertNil(state.complete())
         XCTAssertNil(state.skip())
         XCTAssertFalse(state.move(to: 0))
@@ -162,8 +178,11 @@ final class WelcomeFlowStateTests: XCTestCase {
         ])
         state.setSelection(true, optionID: "sync")
 
+        // Skipping reports no answers and finishes the flow.
         XCTAssertEqual(state.skip(), .skipped)
         XCTAssertTrue(state.isFinished)
+
+        // A skipped flow refuses further outcomes, navigation, and edits.
         XCTAssertNil(state.skip())
         XCTAssertNil(state.complete())
         XCTAssertFalse(state.move(to: 1))
@@ -177,8 +196,11 @@ final class WelcomeFlowStateTests: XCTestCase {
         let state = WelcomeFlowState(pages: [page("first"), page("last")])
         XCTAssertTrue(state.move(to: 1))
 
+        // Skip is refused on the last page, leaving the flow open.
         XCTAssertNil(state.skip())
         XCTAssertFalse(state.isFinished)
+
+        // Back on an earlier page, Skip works again.
         XCTAssertTrue(state.move(to: 0))
         XCTAssertEqual(state.skip(), .skipped)
     }
@@ -204,6 +226,8 @@ final class WelcomeFlowStateTests: XCTestCase {
             ]),
             page("finish")
         ]
+
+        // Change every answer in one presentation and complete it.
         let firstPresentation = WelcomeFlowState(pages: pages)
         firstPresentation.setSelection(false, optionID: "sync")
         firstPresentation.setSelection(true, optionID: "analytics")
@@ -212,6 +236,7 @@ final class WelcomeFlowStateTests: XCTestCase {
 
         let nextPresentation = WelcomeFlowState(pages: pages)
 
+        // A new presentation of the same pages starts over from the supplied initial values.
         XCTAssertEqual(nextPresentation.index, 0)
         XCTAssertFalse(nextPresentation.isFinished)
         XCTAssertEqual(nextPresentation.selections, ["sync": true, "analytics": false])
@@ -224,6 +249,7 @@ final class WelcomeFlowStateTests: XCTestCase {
         let pages = [page("first"), page("second"), page("third")]
         let state = WelcomeFlowState(pages: pages)
 
+        // The first request runs the animation, and later ones refuse it, even back on the first page.
         XCTAssertTrue(state.consumeEntranceAnimation())
         XCTAssertFalse(state.consumeEntranceAnimation())
         XCTAssertTrue(state.move(to: 1))
@@ -231,6 +257,7 @@ final class WelcomeFlowStateTests: XCTestCase {
         XCTAssertTrue(state.move(to: 0))
         XCTAssertFalse(state.consumeEntranceAnimation())
 
+        // A new presentation runs it again.
         let nextPresentation = WelcomeFlowState(pages: pages)
         XCTAssertTrue(nextPresentation.consumeEntranceAnimation())
     }

@@ -80,13 +80,6 @@
             ReferencedContainer = "container:WelcomeKitExample.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
-      <EnvironmentVariables>
-         <EnvironmentVariable
-            key = "WELCOMEKIT_PAGE_TRANSITION"
-            value = "E"
-            isEnabled = "YES">
-         </EnvironmentVariable>
-      </EnvironmentVariables>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"

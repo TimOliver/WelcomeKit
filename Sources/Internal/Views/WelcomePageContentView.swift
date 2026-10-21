@@ -55,23 +55,28 @@ internal final class WelcomePageContentView: UIView {
     /// The optional secondary description below the body.
     private let captionLabel = UILabel()
 
-    /// Option controls indexed by identifier so the controller can restore their selections.
-    private var optionRows: [WelcomeOption.ID: WelcomeOptionRow] = [:]
+    /// Persistent option controls in the page's display order.
+    private var optionRows: [WelcomeOptionRow] = []
 
     /// The custom media view created for this page, if one was supplied.
     private var mediaView: (any WelcomeMediaView)?
 
     // MARK: - Layout Constants
 
-    /// The space between the content and each side of the visible region.
-    private static let horizontalMargin: CGFloat = 32
+    /// The space between the content and each side of the visible region. The controller aligns
+    /// the controls beneath the content with it.
+    static let horizontalMargin: CGFloat = 32
 
     /// The share of the spare vertical space placed above content that fits without scrolling.
     /// Less than half places the content slightly above center, where it looks balanced.
     private static let verticalPositionRatio: CGFloat = 1 / 3
 
-    /// The minimum space above and below content tall enough to scroll.
-    private static let scrollingPadding: CGFloat = 24
+    /// The usual space above and below content tall enough to scroll.
+    static let scrollingPadding: CGFloat = 24
+
+    /// The least space above and below content that fits without scrolling. It avoids scrolling
+    /// by only a few points when content nearly fits.
+    private static let minimumFittingPadding: CGFloat = 8
 
     /// The space between the text and media columns when they sit side by side.
     private static let columnGap: CGFloat = 40
@@ -79,8 +84,11 @@ internal final class WelcomePageContentView: UIView {
     /// The text column's share of the width when the columns sit side by side.
     private static let textColumnShare: CGFloat = 0.55
 
+    /// The narrowest the text column becomes when media beside it needs more than its share.
+    private static let minimumTextColumnWidth: CGFloat = 240
+
     /// The widest the two columns grow together, so they don't drift apart on large screens.
-    private static let maximumSideBySideWidth: CGFloat = 980
+    static let maximumSideBySideWidth: CGFloat = 980
 
     /// How much longer each element's rise runs than its fade, as a multiple of the entrance
     /// duration. The spring's tail keeps the element drifting subtly after it has become legible.
@@ -103,28 +111,13 @@ internal final class WelcomePageContentView: UIView {
     var arrangement: Arrangement = .stacked {
         didSet {
             guard arrangement != oldValue else { return }
-            lastMediaWidth = -1
-            lastSideBySideFitting = nil
             setNeedsLayout()
         }
     }
 
     // MARK: - Layout and Presentation State
 
-    /// The height returned by the host for the most recently measured media width.
-    private var mediaHeight: CGFloat = 240
-
-    /// The width used for the last media measurement; a negative value requests a new measurement.
-    private var lastMediaWidth: CGFloat = -1
-
-    /// The size the media chose beside the text, for the space it was last offered.
-    private var sideBySideMediaSize: CGSize = .zero
-
-    /// The space last offered to the media beside the text; `nil` requests a new measurement.
-    private var lastSideBySideFitting: CGSize?
-
     /// Whether the controller has activated this page's media lifecycle.
-    /// The controller reads this to reactivate a page whose cell was reloaded.
     private(set) var isActive = false
 
     /// The entrance this page will play when it activates, if it has been prepared for one.
@@ -140,12 +133,34 @@ internal final class WelcomePageContentView: UIView {
     /// background behind its footer only while content flows beneath it.
     var onContentPositionChange: (() -> Void)?
 
-    /// How far the page's content extends beneath the footer at the current scroll position,
-    /// in points. Negative while the content ends above the footer, and zero before layout.
-    var contentDepthBeneathFooter: CGFloat {
+    /// How far the page's content extends beneath the control bar at the current scroll position,
+    /// in points. Negative while clear of the bar, and zero before layout. A top bar measures
+    /// the content's leading edge as it scrolls upward; a footer measures its trailing edge.
+    var contentDepthBeneathControls: CGFloat {
         guard bounds.height > 0 else { return 0 }
-        let contentBottom = contentContainer.convert(composition.frame, to: self).maxY
-        return contentBottom - (bounds.height - contentInsets.bottom)
+
+        // Find where the content currently sits on the page, including any vertical scrolling.
+        let contentFrame = contentContainer.convert(composition.frame, to: self)
+
+        // Compare the content's top with a top bar, or its bottom with the footer or bottom inset.
+        if let headerBottom {
+            return headerBottom - contentFrame.minY
+        }
+        return contentFrame.maxY - (footerTop ?? bounds.height - contentInsets.bottom)
+    }
+
+    /// The control bar's bottom edge when it sits above the page, or `nil` for a footer.
+    /// The controller uses this edge to show blur only as content scrolls beneath the top bar.
+    var headerBottom: CGFloat?
+
+    /// The footer's actual top edge in this view's coordinates. Normal content insets include
+    /// a little extra clearance; an overflowing page can use that space to fit against the edge.
+    /// Standalone pages without a footer use their bottom content inset instead.
+    var footerTop: CGFloat? {
+        didSet {
+            guard footerTop != oldValue else { return }
+            setNeedsLayout()
+        }
     }
 
     /// The element the controller should focus after settling on this page.
@@ -153,12 +168,43 @@ internal final class WelcomePageContentView: UIView {
         titleView
     }
 
-    /// The edges of the page covered by the controller's navigation bar, footer, and safe area.
-    /// The page fills its whole cell, but positions and scrolls its content clear of these regions.
+    /// The row above the page that holds Back and Skip, which a page may move up into rather than scroll.
+    struct NavigationRow: Equatable {
+
+        /// The safe area's top edge in the page's coordinates.
+        var safeTop: CGFloat
+
+        /// The frames of the visible navigation buttons, which the page's elements must clear.
+        /// Empty in a side gutter, or on a single page without either button.
+        var obstacles: [CGRect]
+
+        /// The minimum space below the safe area's top without a button row above the content,
+        /// such as when navigation sits beside the page. It keeps artwork away from the screen edge.
+        static let minimumTopPaddingWithoutButtons: CGFloat = 32
+
+        /// The highest the page's content may start: the top of the buttons, or the minimum
+        /// padding below the safe area when there are none.
+        var top: CGFloat {
+            obstacles.map(\.minY).min() ?? safeTop + Self.minimumTopPaddingWithoutButtons
+        }
+    }
+
+    /// The navigation row this page may reclaim, or `nil` when the controls share one compact bar.
+    var navigationRow: NavigationRow? {
+        didSet {
+            guard navigationRow != oldValue else { return }
+            setNeedsLayout()
+        }
+    }
+
+    /// The edges of the page covered by the controller's navigation controls, footer, and safe area.
+    /// The page fills the viewport, but positions and scrolls its content clear of these regions.
     var contentInsets: UIEdgeInsets = .zero {
         didSet {
             guard contentInsets != oldValue else { return }
-            scrollView.verticalScrollIndicatorInsets = contentInsets
+            // The indicator stays clear of the controls above and below, but sits at the screen's edge.
+            scrollView.verticalScrollIndicatorInsets = UIEdgeInsets(top: contentInsets.top, left: 0,
+                                                                    bottom: contentInsets.bottom, right: 0)
             setNeedsLayout()
         }
     }
@@ -178,12 +224,14 @@ internal final class WelcomePageContentView: UIView {
         entrance: WelcomeEntrance? = nil,
         onSelectionChanged: @escaping (WelcomeOption.ID, Bool) -> Void
     ) {
+        // Store the page's configuration before the view hierarchy is built from it.
         self.page = page
         self.appearance = appearance
         super.init(frame: .zero)
 
+        // The controller draws the shared background. Keeping pages transparent lets their
+        // content scale during a full-screen transition without exposing a page-shaped edge.
         // Build the shared text and scrolling layout before adding the page's media and options.
-        backgroundColor = appearance.backgroundColor
         configureLayout()
         configureText()
 
@@ -204,10 +252,11 @@ internal final class WelcomePageContentView: UIView {
                 onSelectionChanged(option.id, isSelected)
             }
             row.accessibilityIdentifier = "welcome.option.\(page.id.rawValue).\(option.id.rawValue)"
-            optionRows[option.id] = row
+            optionRows.append(row)
             composition.addSubview(row)
         }
 
+        // Hide the page's elements now if it will play an entrance when it first activates.
         if let entrance {
             prepareEntrance(entrance)
         }
@@ -219,77 +268,164 @@ internal final class WelcomePageContentView: UIView {
         fatalError("Use init(page:appearance:onSelectionChanged:)")
     }
 
+    // MARK: - Measurement
+
+    /// The height the page's media and text need stacked in one column of the given width, as on
+    /// a tall screen. The controller uses it to size a sheet to the flow's tallest page. Measure
+    /// after a trait change has reached the page, since its labels scale text for their own traits.
+    /// - Parameter width: The content column's width.
+    /// - Returns: The column's height, without the padding the page keeps around it.
+    func stackedHeight(forWidth width: CGFloat) -> CGFloat {
+        let mediaHeight = mediaView == nil ? 0 : mediaSize(.stacked, fitting: CGSize(width: width, height: 0)).height + 36
+        return mediaHeight + layoutText(width: width, origin: nil).height
+    }
+
+    /// The height of the page's content beside its media, at a width, as it lays out on a short
+    /// screen. The controller uses it to size a wide sheet to the flow's tallest page.
+    /// - Parameter width: The content's width, for both columns and the gap between them.
+    /// - Returns: The taller column's height, without the padding the page keeps around it.
+    func sideBySideHeight(forWidth width: CGFloat) -> CGFloat {
+        guard let mediaView else {
+            return layoutText(width: width, origin: nil).height
+        }
+
+        // Measure the text and media in their own columns, and use whichever is taller.
+        let columns = sideBySideColumns(forWidth: width, mediaView: mediaView)
+        let media = mediaSize(.sideBySide, fitting: CGSize(width: columns.media, height: .greatestFiniteMagnitude))
+        return max(layoutText(width: columns.text, origin: nil).height, media.height)
+    }
+
+    /// Splits a width into the text and media columns beside each other.
+    /// - Parameters:
+    ///   - width: The width for both columns and the gap between them.
+    ///   - mediaView: The media, which may ask for a wider column than its usual share.
+    /// - Returns: Each column's width.
+    private func sideBySideColumns(forWidth width: CGFloat, mediaView: any WelcomeMediaView) -> (text: CGFloat, media: CGFloat) {
+        // Media that compresses poorly can claim more than its usual share, but the text keeps a
+        // readable width.
+        let columnsWidth = max(0, width - Self.columnGap)
+        let mediaMinimum = min(mediaView.minimumWidthBesideText, columnsWidth - Self.minimumTextColumnWidth)
+        let textWidth = max(0, min(floor(columnsWidth * Self.textColumnShare), columnsWidth - mediaMinimum))
+        return (textWidth, max(0, width - Self.columnGap - textWidth))
+    }
+
     // MARK: - Layout and Trait Changes
 
     /// Measures the page from top to bottom, centering content that fits between the controller's controls.
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        // The scroll view fills the whole page, so content can scroll beneath the controls.
         scrollView.frame = bounds
 
         // Lay out within the region left uncovered by the controller's bar, footer, and safe area.
         let visibleBounds = bounds.inset(by: contentInsets)
 
+        // The content may use the width inside the side margins; the arrangement decides its final size.
         let availableWidth = max(0, visibleBounds.width - Self.horizontalMargin * 2)
         let width: CGFloat
         let contentHeight: CGFloat
 
+        // Lay out the media beside the text on short screens, or above it in one column otherwise.
         if arrangement == .sideBySide, let mediaView {
             // Text leads and media trails, each centered vertically against the taller column.
             // Right-to-left interfaces mirror the columns along with the text.
             width = min(availableWidth, Self.maximumSideBySideWidth)
-            let textWidth = floor(max(0, width - Self.columnGap) * Self.textColumnShare)
-            let mediaColumnWidth = max(0, width - Self.columnGap - textWidth)
-            let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
-            let textX = isRightToLeft ? width - textWidth : 0
-            let mediaColumnX = isRightToLeft ? 0 : textWidth + Self.columnGap
+            let columns = sideBySideColumns(forWidth: width, mediaView: mediaView)
 
             // The media chooses its own size within its column, so narrow media isn't stretched.
             // Media taller than the screen makes the page scroll rather than clipping it.
             let availableHeight = max(0, visibleBounds.height - Self.scrollingPadding * 2)
-            let mediaSize = updateSideBySideMediaSize(fitting: CGSize(width: mediaColumnWidth,
-                                                                     height: availableHeight))
-            let textHeight = layoutText(width: textWidth, origin: .zero)
-            contentHeight = max(textHeight, mediaSize.height)
+            let media = mediaSize(.sideBySide, fitting: CGSize(width: columns.media, height: availableHeight))
+            let text = layoutText(width: columns.text, origin: nil)
+            contentHeight = max(text.height, media.height)
 
-            layoutText(width: textWidth, origin: CGPoint(x: textX, y: (contentHeight - textHeight) / 2))
-            mediaView.setLayoutFrame(CGRect(x: mediaColumnX + (mediaColumnWidth - mediaSize.width) / 2,
-                                            y: (contentHeight - mediaSize.height) / 2,
-                                            width: mediaSize.width, height: mediaSize.height))
+            // The text and media sit one gap apart, as wide as the text's longest line and the
+            // media are, with the pair centered, so neither column's spare room becomes a gap.
+            let groupWidth = text.width + Self.columnGap + media.width
+            let groupX = (width - groupWidth) / 2
+            let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
+            let textX = isRightToLeft ? groupX + media.width + Self.columnGap + text.width - columns.text : groupX
+            let mediaX = isRightToLeft ? groupX : groupX + text.width + Self.columnGap
+
+            // Place both columns, each centered vertically against the taller one.
+            layoutText(width: columns.text, origin: CGPoint(x: textX, y: (contentHeight - text.height) / 2))
+            mediaView.setLayoutFrame(CGRect(x: mediaX, y: (contentHeight - media.height) / 2,
+                                            width: media.width, height: media.height))
         } else {
             // Keep the same readable width on phones and tablets, with space on both sides.
             width = min(max(1, appearance.maximumContentWidth), availableWidth)
+
+            // Place any media at the top of the column, reserving its height plus a gap above the text.
             var mediaSpace: CGFloat = 0
             if let mediaView {
-                updateMediaHeight(forWidth: width)
-                mediaView.setLayoutFrame(CGRect(x: 0, y: 0, width: width, height: mediaHeight))
-                mediaSpace = mediaHeight + 36
+                // Media narrower than the column sits at its leading edge, aligned with the text,
+                // which keeps it clear of Skip should the page lay out into the navigation row.
+                let size = mediaSize(.stacked, fitting: CGSize(width: width, height: 0))
+                let mediaX = effectiveUserInterfaceLayoutDirection == .rightToLeft ? width - size.width : 0
+                mediaView.setLayoutFrame(CGRect(x: mediaX, y: 0, width: size.width, height: size.height))
+                mediaSpace = size.height + 36
             }
-            contentHeight = mediaSpace + layoutText(width: width, origin: CGPoint(x: 0, y: mediaSpace))
+
+            // Lay out the text below the media, and total the column's height.
+            contentHeight = mediaSpace + layoutText(width: width, origin: CGPoint(x: 0, y: mediaSpace)).height
         }
 
         // A tall composition scrolls with padding above and below it, and can always be
         // scrolled fully clear of the controls that overlap the top and bottom of the page.
-        let verticalInsets = contentInsets.top + contentInsets.bottom
-        let padding = Self.scrollingPadding
-        let containerHeight = max(bounds.height, contentHeight + padding * 2 + verticalInsets)
-        contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)
-
-        // Shorter content sits above center, without coming closer to the top than scrolling content.
-        // Side by side, the columns already fill the short screen's width, so they sit centered.
-        let spareHeight = containerHeight - verticalInsets - contentHeight
         let positionRatio = arrangement == .sideBySide && mediaView != nil ? 0.5 : Self.verticalPositionRatio
-        let compositionFrame = CGRect(
-            x: visibleBounds.minX + (visibleBounds.width - width) / 2,
-            y: contentInsets.top + max(padding, spareHeight * positionRatio),
-            width: width,
-            height: contentHeight
-        )
+        let compositionX = visibleBounds.minX + (visibleBounds.width - width) / 2
+
+        // Balanced content can give up some padding on both sides instead of scrolling by only
+        // a sliver. Side-by-side columns sit centered; stacked content sits slightly above center.
+        let fitsWithoutScrolling = contentHeight + Self.minimumFittingPadding * 2 <= visibleBounds.height
+        let padding = fitsWithoutScrolling
+            ? min(Self.scrollingPadding, (visibleBounds.height - contentHeight) / 2)
+            : Self.scrollingPadding
+
+        // Make the container at least the page's height, and tall enough to scroll the padded content clear.
+        let verticalInsets = contentInsets.top + contentInsets.bottom
+        var containerHeight = max(bounds.height, contentHeight + padding * 2 + verticalInsets)
+
+        // Place the content within the container's spare height, never nearer the controls than the padding.
+        let spareHeight = containerHeight - verticalInsets - contentHeight
+        let offset = max(padding, spareHeight * positionRatio)
+        var compositionFrame = CGRect(x: compositionX, y: contentInsets.top + offset,
+                                      width: width, height: contentHeight)
+
+        // The content never starts above the navigation row's top. Normally that's already true,
+        // but a side gutter leaves no button row to give the page breathing room above it.
+        // A page that would still scroll may then rise to meet the footer, as long as it stays
+        // below that top and clears Back and Skip. Resting element frames keep this decision
+        // independent of scrolling and entrance animation.
+        if let navigationRow {
+            // Lower content that starts above the row's top, growing the container to keep padding below it.
+            if compositionFrame.minY < navigationRow.top {
+                compositionFrame.origin.y = navigationRow.top
+                containerHeight = max(containerHeight, compositionFrame.maxY + contentInsets.bottom + padding)
+            }
+
+            // Try resting the content's bottom against the footer's top edge instead.
+            var candidate = compositionFrame
+            candidate.origin.y = (footerTop ?? visibleBounds.maxY) - contentHeight
+
+            // Fractional view sizes can leave an exact fit just below the limit after subtraction.
+            if containerHeight > bounds.height, candidate.minY + 0.001 >= navigationRow.top,
+               !elements(at: candidate.origin, intersect: navigationRow.obstacles) {
+                compositionFrame = candidate
+                containerHeight = bounds.height
+            }
+        }
+
+        // Size the container to the page's full scrollable height.
+        contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)
 
         // A resize interrupts a running entrance, but leaves a prepared page hidden until it activates.
         if composition.bounds.size != compositionFrame.size, !entranceAnimators.isEmpty {
             endEntranceAnimation()
         }
+
+        // Apply the content's resting frame, and let the scroll view cover the whole container.
         composition.frame = compositionFrame
         scrollView.contentSize = contentContainer.bounds.size
 
@@ -305,83 +441,119 @@ internal final class WelcomePageContentView: UIView {
         onContentPositionChange?()
     }
 
-    /// Lays out the heading, descriptions, and options in one column, top to bottom.
+    /// Lays out the heading, descriptions, and options in one column, top to bottom, or only
+    /// measures them.
     /// - Parameters:
     ///   - width: The column's width.
-    ///   - origin: The column's top-leading corner in the composition.
-    /// - Returns: The column's height.
+    ///   - origin: The column's top-leading corner in the composition, or `nil` to measure the
+    ///     column without moving anything.
+    /// - Returns: The column's height, and the width its text and options actually use, which is
+    ///   narrower than the column when every line of text is shorter than it.
     @discardableResult
-    private func layoutText(width: CGFloat, origin: CGPoint) -> CGFloat {
+    private func layoutText(width: CGFloat, origin: CGPoint?) -> (height: CGFloat, width: CGFloat) {
+        // Track the column's running height and the widest line it has used so far.
         var height: CGFloat = 0
+        var usedWidth: CGFloat = 0
 
         // Hidden descriptions contribute neither height nor spacing.
         let labels: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
         for (index, label) in labels.enumerated() {
+            // Space each label below the one before it.
             if index > 0 {
                 height += 16
             }
 
+            // Measure the label, and only move it when laying out rather than measuring.
             let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
             let labelHeight = width > 0 ? ceil(size.height) : 0
-            label.setLayoutFrame(CGRect(x: origin.x, y: origin.y + height, width: width, height: labelHeight))
+            if let origin {
+                label.setLayoutFrame(CGRect(x: origin.x, y: origin.y + height, width: width, height: labelHeight))
+            }
             height += labelHeight
+            usedWidth = max(usedWidth, min(width, ceil(size.width)))
         }
 
-        // Read the configuration's order rather than the dictionary's iteration order.
-        for (index, option) in page.options.enumerated() {
-            guard let row = optionRows[option.id] else {
-                continue
-            }
-
+        // Follow the text with the full-width option rows, set further apart from the text than each other.
+        for (index, row) in optionRows.enumerated() {
             height += index == 0 ? 24 : 12
             let size = row.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-            row.setLayoutFrame(CGRect(x: origin.x, y: origin.y + height, width: width, height: size.height))
+            if let origin {
+                row.setLayoutFrame(CGRect(x: origin.x, y: origin.y + height, width: width, height: size.height))
+            }
             height += size.height
+            usedWidth = width
         }
-        return height
+
+        return (height, usedWidth)
     }
 
-    /// Asks the media view for its size beside the text only when the space it's offered changes.
-    /// - Parameter fitting: The media column's width and the height available without scrolling.
+    /// Asks the media for its size in the space it's offered. Measuring leaves the media's frame
+    /// alone, so the controller can measure pages for the sheet at any time. Media may be narrower
+    /// than its column; the page then aligns it with the text.
+    /// - Parameters:
+    ///   - arrangement: Whether the media sits above the text or beside it.
+    ///   - space: The column's width, and beside the text, the height available without scrolling.
     /// - Returns: The media's size, with its width capped at the column and invalid values replaced.
-    private func updateSideBySideMediaSize(fitting: CGSize) -> CGSize {
-        guard let mediaView, fitting.width > 0 else { return .zero }
-
-        // Ignore minor changes that would repeat the same measurement.
-        if let last = lastSideBySideFitting,
-           abs(last.width - fitting.width) <= 0.5, abs(last.height - fitting.height) <= 0.5 {
-            return sideBySideMediaSize
-        }
-        lastSideBySideFitting = fitting
+    private func mediaSize(_ arrangement: Arrangement, fitting space: CGSize) -> CGSize {
+        guard let mediaView, space.width > 0 else { return .zero }
 
         // A bad host sizing result must not introduce an invalid view frame.
-        let preferred = mediaView.preferredSize(fitting: fitting)
-        let width = preferred.width.isFinite && preferred.width > 0 ? min(preferred.width, fitting.width) : fitting.width
-        let height = preferred.height.isFinite ? max(0, preferred.height) : 240
-        sideBySideMediaSize = CGSize(width: ceil(width), height: ceil(height))
-        return sideBySideMediaSize
+        func validWidth(_ width: CGFloat) -> CGFloat {
+            width.isFinite && width > 0 ? min(width, space.width) : space.width
+        }
+
+        // Beside the text the media picks both dimensions; above it, the media picks a width, then its height.
+        let width: CGFloat
+        let height: CGFloat
+        switch arrangement {
+        case .sideBySide:
+            let preferred = mediaView.preferredSize(fitting: space)
+            width = validWidth(preferred.width)
+            height = preferred.height
+        case .stacked:
+            width = validWidth(mediaView.preferredWidth(fitting: space.width))
+            height = mediaView.preferredHeight(forWidth: width)
+        }
+
+        // Round up to whole points, using a fallback height when the media returns an invalid one.
+        return CGSize(width: ceil(width), height: ceil(height.isFinite ? max(0, height) : 240))
     }
 
-    /// Asks the media view for a new height only when its available width has changed.
-    /// - Parameter width: The width the media view will receive in the page composition.
-    private func updateMediaHeight(forWidth width: CGFloat) {
-        guard let mediaView else {
-            return
+    /// Whether any of the page's elements, with the composition at an origin, would overlap Back
+    /// or Skip at the page's resting scroll position.
+    /// - Parameters:
+    ///   - origin: Where the composition would sit in the page.
+    ///   - obstacles: The visible navigation buttons' frames.
+    /// - Returns: `true` if an element would sit under a button.
+    private func elements(at origin: CGPoint, intersect obstacles: [CGRect]) -> Bool {
+        guard !obstacles.isEmpty else { return false }
+
+        // Gather every visible element that could sit beneath a button.
+        var elements: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
+        if let mediaView {
+            // Custom media may contain empty margins. Give it the current layout before asking
+            // which part is occupied, so those margins don't unnecessarily reserve the whole row.
+            mediaView.layoutIfNeeded()
+            elements.append(mediaView)
         }
+        elements += optionRows
 
-        // Ignore unlaid-out widths and minor changes that would repeat the same measurement.
-        guard width > 0, abs(width - lastMediaWidth) > 0.5 else {
-            return
+        // Check each element's occupied area against every button.
+        return elements.contains { element in
+            // Media reports the part it actually draws in; other elements occupy their whole bounds.
+            let occupiedBounds: CGRect
+            if let mediaView, element === mediaView {
+                occupiedBounds = mediaView.contentBounds
+            } else {
+                occupiedBounds = element.bounds
+            }
+
+            // Translate local content bounds to the resting position. Using bounds and center
+            // keeps an entrance transform from changing the overlap decision.
+            let frame = occupiedBounds.offsetBy(dx: origin.x + element.center.x - element.bounds.midX,
+                                                dy: origin.y + element.center.y - element.bounds.midY)
+            return obstacles.contains { $0.intersects(frame) }
         }
-
-        lastMediaWidth = width
-
-        // Give custom media the same width that its measurement receives.
-        mediaView.setLayoutFrame(CGRect(x: 0, y: 0, width: width, height: mediaHeight))
-        let preferredHeight = mediaView.preferredHeight(forWidth: width)
-
-        // A bad host sizing result must not introduce an invalid view frame.
-        mediaHeight = preferredHeight.isFinite ? max(0, preferredHeight) : 240
     }
 
     /// Refreshes text and media sizing when the user's preferred text size changes.
@@ -390,8 +562,6 @@ internal final class WelcomePageContentView: UIView {
 
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             configureText()
-            lastMediaWidth = -1
-            lastSideBySideFitting = nil
             setNeedsLayout()
         }
     }
@@ -407,6 +577,7 @@ internal final class WelcomePageContentView: UIView {
             return 0
         }
 
+        // Mark the page active and let its media start.
         isActive = true
         mediaView?.didBecomeActive()
 
@@ -420,12 +591,14 @@ internal final class WelcomePageContentView: UIView {
 
     /// Ends the entrance effect and tells active media that this page is no longer active.
     func deactivate() {
+        // Leave the page fully visible, even if it is already inactive.
         endEntranceAnimation()
 
         guard isActive else {
             return
         }
 
+        // Mark the page inactive and let its media stop.
         isActive = false
         mediaView?.didResignActive()
     }
@@ -439,6 +612,11 @@ internal final class WelcomePageContentView: UIView {
         scrollView.isDirectionalLockEnabled = true
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.contentInsetAdjustmentBehavior = .never
+
+        // The indicator insets already include the safe area, so UIKit mustn't add it a second time.
+        scrollView.automaticallyAdjustsScrollIndicatorInsets = false
+
+        // Identify the scroll view for UI tests, and watch it to report scrolling to the controller.
         scrollView.accessibilityIdentifier = "welcome.content.\(page.id.rawValue)"
         scrollView.delegate = self
         addSubview(scrollView)
@@ -473,6 +651,8 @@ internal final class WelcomePageContentView: UIView {
             font: titleFont,
             color: appearance.titleColor
         )
+
+        // Identify the heading and each of its lines for UI tests.
         titleView.accessibilityIdentifier = "welcome.title.\(page.id.rawValue)"
         for (index, label) in titleView.lineLabels.enumerated() {
             label.accessibilityIdentifier = "welcome.title.\(page.id.rawValue).\(index)"
@@ -510,12 +690,15 @@ internal final class WelcomePageContentView: UIView {
         color: UIColor,
         style: UIFont.TextStyle
     ) {
+        // Hide the label when there is no text, and apply the fallback color.
         label.isHidden = text == nil
         label.textColor = color
 
+        // Scale the base font for the current text size.
         let metrics = UIFontMetrics(forTextStyle: style)
         label.font = metrics.scaledFont(for: font, compatibleWith: traitCollection)
 
+        // Assign the text, clearing any attributed text that would otherwise override plain text.
         switch text {
         case .plain(let string):
             label.attributedText = nil
@@ -570,6 +753,7 @@ internal final class WelcomePageContentView: UIView {
             return
         }
 
+        // Remember the entrance to play on activation, and whether it may use motion.
         pendingEntrance = entrance
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
 
@@ -591,6 +775,7 @@ internal final class WelcomePageContentView: UIView {
     /// - Returns: How long the fades run, from the first element starting to the last becoming
     ///   legible. The rises settle shortly after, and the footer follows the fades.
     private func animateEntrance(_ entrance: WelcomeEntrance) -> TimeInterval {
+        // Consume the prepared entrance so it plays only once.
         pendingEntrance = nil
 
         guard !UIAccessibility.isVoiceOverRunning, !entranceElements.isEmpty else {
@@ -601,12 +786,14 @@ internal final class WelcomePageContentView: UIView {
         // Finish layout so every element animates toward its final position.
         layoutIfNeeded()
 
+        // Reduce Motion shortens the fade and starts every element together; the span covers all fades.
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
         let duration = reducesMotion ? min(entrance.duration, 0.4) : max(0, entrance.duration)
         let stagger = reducesMotion ? 0 : max(0, entrance.stagger)
         let span = duration + stagger * Double(entranceElements.count - 1)
 
         for (index, element) in entranceElements.enumerated() {
+            // Start each element a little after the one before it, in reading order.
             let delay = Double(index) * stagger
 
             // A linear fade brings legibility at an even pace. With motion reduced it is the whole animation.
@@ -647,6 +834,7 @@ internal final class WelcomePageContentView: UIView {
 
     /// Removes any transient entrance state and restores every element to its resting appearance.
     private func endEntranceAnimation() {
+        // Discard any entrance that hasn't started, so it can no longer play.
         pendingEntrance = nil
 
         // Stopped animators leave their views where they are, so restore them below.
@@ -655,6 +843,7 @@ internal final class WelcomePageContentView: UIView {
         }
         entranceAnimators.removeAll()
 
+        // Return every element to its resting appearance, then stop tracking them.
         for element in entranceElements {
             element.alpha = 1
             element.transform = .identity
@@ -673,7 +862,7 @@ internal final class WelcomePageContentView: UIView {
         }
         views += titleView.lineLabels
         views += [bodyLabel, captionLabel].filter { !$0.isHidden }
-        views += page.options.compactMap { optionRows[$0.id] }
+        views += optionRows
         return views
     }
 }

@@ -1,0 +1,371 @@
+import UIKit
+import XCTest
+@testable import WelcomeKit
+@testable import WelcomeKitExample
+
+/// A single page's media sizing, scrolling, and use of the navigation row, laid out without a controller.
+final class WelcomePageContentTests: XCTestCase {
+
+    // MARK: - Media Sizing & Dynamic Type
+
+    @MainActor
+    func testMediaSizingUsesAvailableWidthAndUpdatesWhenTheViewportChanges() throws {
+        // Media half as tall as it is wide, on a page hosted alone in a 320-point-wide view.
+        let mediaView = LifecycleMediaView()
+        mediaView.height = { $0 / 2 }
+        let content = WelcomePageContentView(page: informationPage("media", media: WelcomeMedia { mediaView }),
+                                             appearance: WelcomeAppearance()) { _, _ in }
+        let contentController = UIViewController()
+        contentController.view = content
+        let host = ViewHost(contentController, size: CGSize(width: 320, height: 240))
+        defer { host.close() }
+        layout(contentController)
+
+        // The media is measured at the width inside the page's margins, and its height follows.
+        let firstWidth = try XCTUnwrap(mediaView.measuredWidths.last)
+        XCTAssertEqual(firstWidth, 256, accuracy: 0.5)
+        XCTAssertEqual(mediaView.bounds.height, firstWidth / 2, accuracy: 0.5)
+
+        // Widening the view re-measures the media at the new width.
+        content.frame.size.width = 500
+        layout(contentController)
+        let nextWidth = try XCTUnwrap(mediaView.measuredWidths.last)
+        XCTAssertEqual(nextWidth, 436, accuracy: 0.5)
+        XCTAssertEqual(mediaView.bounds.height, nextWidth / 2, accuracy: 0.5)
+
+        // On a wide view, the media stops at the content's maximum width.
+        content.frame.size.width = 1024
+        layout(contentController)
+        XCTAssertEqual(try XCTUnwrap(mediaView.measuredWidths.last), 560, accuracy: 0.5)
+        XCTAssertEqual(mediaView.bounds.height, 280, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testMediaWithoutAHeightOverrideIsMeasuredBySizeThatFits() throws {
+        // The media's own fitting height at the page's content width is a sensible size.
+        let mediaView = FittingMediaView()
+        let expectedHeight = mediaView.sizeThatFits(CGSize(width: 272, height: CGFloat.greatestFiniteMagnitude)).height
+        XCTAssertGreaterThan(expectedHeight, 32)
+        XCTAssertLessThan(expectedHeight, 200)
+
+        // Host the media alone on a page.
+        let content = WelcomePageContentView(page: informationPage("fitting-media", media: WelcomeMedia { mediaView }),
+                                             appearance: WelcomeAppearance()) { _, _ in }
+        let contentController = UIViewController()
+        contentController.view = content
+        let host = ViewHost(contentController, size: CGSize(width: 320, height: 400))
+        defer { host.close() }
+        layout(contentController)
+
+        // The page uses that fitting height, and the media's label fits inside it.
+        XCTAssertEqual(mediaView.bounds.height, expectedHeight, accuracy: 0.5)
+        XCTAssertTrue(mediaView.bounds.contains(mediaView.label.frame))
+    }
+
+    @MainActor
+    func testImageMediaIsSizedToTheImageAspectRatio() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 50)).image { _ in }
+        let mediaView = WelcomeMedia.image(image, accessibilityLabel: "Banner").makeView()
+
+        XCTAssertEqual(mediaView.preferredHeight(forWidth: 300), 75, accuracy: 0.5)
+        XCTAssertTrue(mediaView.isAccessibilityElement)
+        XCTAssertEqual(mediaView.accessibilityLabel, "Banner")
+    }
+
+    @MainActor
+    func testImageMediaWithoutADescriptionIsDecorative() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10)).image { _ in }
+        let mediaView = WelcomeMedia.image(image).makeView()
+
+        XCTAssertFalse(mediaView.isAccessibilityElement)
+    }
+
+    @MainActor
+    func testLargeDynamicTypeContentScrollsInAShortViewportWithoutShrinkingText() throws {
+        // A long options page in a short viewport at the largest accessibility text size.
+        let page = WelcomePage(
+            id: "large-text",
+            title: "Choose how to personalize your experience",
+            body: "These options can be changed later. Your preferences stay under your control.",
+            options: [
+                WelcomeOption(id: "sync", title: "Keep my preferences synchronized",
+                              detail: "Make my preferences available on all of my devices."),
+                WelcomeOption(id: "analytics", title: "Share anonymous usage information",
+                              detail: "Help improve the app with optional reports.")
+            ]
+        )
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        let contentController = UIViewController()
+        contentController.view = content
+        let host = ViewHost(contentController, size: CGSize(width: 320, height: 240))
+        defer { host.close() }
+        setContentSizeCategory(.accessibilityExtraExtraExtraLarge, on: contentController, in: host)
+        layout(contentController)
+
+        // The page scrolls only vertically, and the heading wraps at full size rather than shrinking.
+        let scroll: UIScrollView = try find("welcome.content.large-text", in: content)
+        let heading: UILabel = try find("welcome.title.large-text.0", in: content)
+        let lastOption: UIControl = try find("welcome.option.large-text.analytics", in: content)
+        XCTAssertEqual(content.traitCollection.preferredContentSizeCategory, .accessibilityExtraExtraExtraLarge)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertEqual(scroll.contentSize.width, scroll.bounds.width, accuracy: 0.5)
+        XCTAssertGreaterThan(heading.font.pointSize, 34)
+        XCTAssertFalse(heading.adjustsFontSizeToFitWidth)
+        XCTAssertEqual(heading.numberOfLines, 0)
+
+        // The last option grows with the text and ends within the scrollable content.
+        XCTAssertGreaterThanOrEqual(lastOption.bounds.height, 64)
+        let optionFrame = lastOption.convert(lastOption.bounds, to: scroll)
+        XCTAssertLessThanOrEqual(optionFrame.maxY, scroll.contentSize.height + 0.5)
+    }
+
+    @MainActor
+    func testStackedMediaKeepsTheFullWidthUnlessItAsksForLess() throws {
+        // One page with default-width media and one whose media asks for 200 points.
+        let fullWidth = LifecycleMediaView()
+        let narrow = LifecycleMediaView()
+        narrow.width = { _ in 200 }
+        let controller = WelcomeViewController(pages: [
+            informationPage("full", media: WelcomeMedia { fullWidth }),
+            informationPage("narrow", media: WelcomeMedia { narrow })
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        // Media takes the page's width by default, so it can place its own content; media that
+        // asks for less sits at the leading edge, aligned with the text.
+        let fullScroll: UIScrollView = try find("welcome.content.full", in: controller.view)
+        let fullTitle: UIView = try find("welcome.title.full", in: controller.view)
+        let fullFrame = fullWidth.convert(fullWidth.bounds, to: fullScroll)
+        let fullTitleFrame = fullTitle.convert(fullTitle.bounds, to: fullScroll)
+        XCTAssertEqual(fullFrame.minX, fullTitleFrame.minX, accuracy: 0.5)
+        XCTAssertEqual(fullFrame.width, fullTitleFrame.width, accuracy: 0.5)
+        // The controller also measures pages for the sheet, so look for the on-screen width among the measurements.
+        XCTAssertTrue(fullWidth.measuredWidths.contains { abs($0 - fullTitleFrame.width) < 0.5 })
+
+        // The narrow media keeps its 200 points, aligned with the title's leading edge.
+        let narrowScroll: UIScrollView = try find("welcome.content.narrow", in: controller.view)
+        let narrowTitle: UIView = try find("welcome.title.narrow", in: controller.view)
+        let narrowFrame = narrow.convert(narrow.bounds, to: narrowScroll)
+        let narrowTitleFrame = narrowTitle.convert(narrowTitle.bounds, to: narrowScroll)
+        XCTAssertEqual(narrowFrame.width, 200, accuracy: 0.5)
+        XCTAssertEqual(narrowFrame.minX, narrowTitleFrame.minX, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(narrow.measuredWidths.last), 200, accuracy: 0.5)
+    }
+
+    // MARK: - Scrolling Beneath the Controls
+
+    @MainActor
+    func testTopBarOverlapTracksScrollingAndKeepsTheLastOptionReachable() throws {
+        // A tall options page beneath an 80-point top bar, with no footer.
+        let media = LifecycleMediaView()
+        media.height = { _ in 600 }
+        let page = WelcomePage(id: "topBar", title: "Choose how to begin", media: WelcomeMedia { media },
+                               options: [WelcomeOption(id: "last", title: "Add starter projects")])
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        content.headerBottom = 80
+        content.contentInsets = UIEdgeInsets(top: 84, left: 0, bottom: 34, right: 0)
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 400))
+        defer { host.close() }
+        layout(controller)
+
+        // The page has to scroll, but starts below the top bar.
+        let scroll: UIScrollView = try find("welcome.content.topBar", in: content)
+        let option: UIControl = try find("welcome.option.topBar.last", in: content)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertLessThan(content.contentDepthBeneathControls, 0,
+                          "Content starts below the top bar, even when the page must scroll.")
+
+        // Scrolling moves the beginning beneath the top controls. Returning to the start
+        // clears them again, so the controller can remove the bar's background.
+        scroll.contentOffset.y = 64
+        XCTAssertGreaterThan(content.contentDepthBeneathControls, 16)
+        scroll.contentOffset.y = 0
+        XCTAssertLessThan(content.contentDepthBeneathControls, 0)
+
+        // There is no bottom footer to reserve. The last choice remains fully reachable
+        // between the top bar and the bottom safe area.
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        let visibleBounds = content.bounds.inset(by: content.contentInsets)
+        let optionFrame = option.convert(option.bounds, to: content)
+        XCTAssertTrue(visibleBounds.contains(optionFrame))
+        XCTAssertEqual(visibleBounds.maxY - optionFrame.maxY,
+                       WelcomePageContentView.scrollingPadding, accuracy: 0.5)
+    }
+
+    // MARK: - Navigation Row Reclaim
+
+    @MainActor
+    func testExampleFinalPageUsesEmptyMediaMarginsToKeepItsOptionAboveTheFooter() throws {
+        // The example's final page between a top inset and a footer, with Back in the leading corner.
+        let page = try XCTUnwrap(ExampleWelcome.pages().last)
+        let content = WelcomePageContentView(page: page, appearance: ExampleWelcome.appearance()) { _, _ in }
+        content.contentInsets = UIEdgeInsets(top: 76, left: 0, bottom: 112, right: 0)
+        content.footerTop = 536
+        let back = CGRect(x: 24, y: 24, width: 44, height: 44)
+        content.navigationRow = .init(safeTop: 0, obstacles: [back])
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 540, height: 644))
+        defer { host.close() }
+        layout(controller)
+
+        // Find the card fan, the page's scroll view, and its option.
+        let media = try XCTUnwrap(descendants(content).compactMap { $0 as? SampleCardsView }.first)
+        let scroll: UIScrollView = try find("welcome.content.samples", in: content)
+        let option: UIControl = try find("welcome.option.samples.addSamples", in: content)
+
+        // The fan occupies only the center of its full-width view. Back may overlap an empty
+        // margin, but must remain clear of the cards themselves at the initial scroll position.
+        XCTAssertTrue(media.convert(media.bounds, to: content).intersects(back))
+        XCTAssertGreaterThan(media.convert(media.bounds, to: content).minY, 24,
+                             "The final page derives its top gap from the content ending at the footer.")
+        XCTAssertFalse(media.contentBounds.isEmpty)
+        XCTAssertFalse(media.convert(media.contentBounds, to: content).intersects(back))
+        XCTAssertEqual(scroll.contentOffset, .zero)
+        XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 0.5)
+        XCTAssertEqual(content.contentDepthBeneathControls, 0, accuracy: 0.5)
+
+        // The option is on screen and ends exactly at the footer's top.
+        let optionFrame = option.convert(option.bounds, to: content)
+        XCTAssertGreaterThanOrEqual(optionFrame.minY, 0)
+        XCTAssertEqual(optionFrame.maxY, 536, accuracy: 0.5)
+
+        // The composition may start level with Back, but must not rise above its row even
+        // when the cards themselves would still fit beside the button.
+        let contentHeight = optionFrame.maxY - media.convert(media.bounds, to: content).minY
+        let alignedFooterTop = contentHeight + back.minY
+        content.footerTop = alignedFooterTop
+        content.contentInsets.bottom = content.bounds.maxY - alignedFooterTop + 4
+        layout(controller)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, back.minY, accuracy: 0.5)
+        XCTAssertEqual(option.convert(option.bounds, to: content).maxY, alignedFooterTop, accuracy: 0.5)
+        XCTAssertEqual(content.contentDepthBeneathControls, 0, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+        let occupiedBounds = media.convert(media.contentBounds, to: content)
+        XCTAssertFalse(occupiedBounds.offsetBy(dx: 0, dy: -1).intersects(back))
+
+        // With one point less room, the media drops below Back's row and the page scrolls instead.
+        content.footerTop = alignedFooterTop - 1
+        content.contentInsets.bottom += 1
+        layout(controller)
+        XCTAssertGreaterThanOrEqual(media.convert(media.bounds, to: content).minY, back.maxY)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertEqual(scroll.contentOffset, .zero)
+    }
+
+    @MainActor
+    func testOverflowingPageKeepsRegularScrollingWhenContentWouldStartAboveSafeTop() throws {
+        // A tall options page with a small top inset and a footer-sized bottom inset.
+        let media = LifecycleMediaView()
+        media.height = { _ in 600 }
+        let page = WelcomePage(id: "tall", title: "Choose how to begin", media: WelcomeMedia { media },
+                               options: [WelcomeOption(id: "last", title: "Add starter projects")])
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        content.contentInsets = UIEdgeInsets(top: 8, left: 0, bottom: 100, right: 0)
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 400))
+        defer { host.close() }
+        layout(controller)
+
+        // Without a navigation row, the media starts 32 points down and the page scrolls.
+        let scroll: UIScrollView = try find("welcome.content.tall", in: content)
+        let originalHeight = scroll.contentSize.height
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 32, accuracy: 0.5)
+
+        // Even with a clear top, aligning this tall page to the footer would put it above
+        // the safe edge, so it keeps its regular scrolling layout.
+        content.navigationRow = .init(safeTop: 0, obstacles: [])
+        layout(controller)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 32, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentSize.height, originalHeight, accuracy: 0.5)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+
+        // The bottom padding still lets the final choice scroll fully clear of the footer.
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        let option: UIControl = try find("welcome.option.tall.last", in: content)
+        let optionFrame = option.convert(option.bounds, to: content)
+        let visibleBounds = content.bounds.inset(by: content.contentInsets)
+        XCTAssertTrue(visibleBounds.contains(optionFrame))
+        XCTAssertEqual(visibleBounds.maxY - optionFrame.maxY, WelcomePageContentView.scrollingPadding, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testPageWithoutTopNavigationKeepsThirtyTwoPointsAboveItsContent() throws {
+        // A short options page in a tall host, with a small top inset and a footer-sized bottom inset.
+        let media = LifecycleMediaView()
+        media.height = { _ in 100 }
+        let page = WelcomePage(id: "gutter", title: "Choose how to begin", media: WelcomeMedia { media },
+                               options: [WelcomeOption(id: "last", title: "Add starter projects")])
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        content.contentInsets = UIEdgeInsets(top: 8, left: 0, bottom: 100, right: 0)
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 1000))
+        defer { host.close() }
+        layout(controller)
+
+        // Measure the content from the top of the media to the bottom of the option.
+        let scroll: UIScrollView = try find("welcome.content.gutter", in: content)
+        let option: UIControl = try find("welcome.option.gutter.last", in: content)
+        let contentHeight = option.convert(option.bounds, to: content).maxY
+            - media.convert(media.bounds, to: content).minY
+
+        // Without the gutter, this nearly fitting page uses reduced padding. With it, the
+        // content keeps 32 points above it and can still end exactly at the footer's edge.
+        controller.view.frame.size.height = contentHeight + content.contentInsets.bottom + 32
+        layout(controller)
+        XCTAssertLessThan(media.convert(media.bounds, to: content).minY, 32)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+        content.navigationRow = .init(safeTop: 0, obstacles: [])
+        layout(controller)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 32, accuracy: 0.5)
+        XCTAssertEqual(content.contentDepthBeneathControls, 0, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentOffset, .zero)
+
+        // One point less would bring footer-aligned content too close to the top. Keep the
+        // gap and scrolling instead, with the last option still fully reachable.
+        controller.view.frame.size.height -= 1
+        layout(controller)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, 32, accuracy: 0.5)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        let visibleBounds = content.bounds.inset(by: content.contentInsets)
+        let optionFrame = option.convert(option.bounds, to: content)
+        XCTAssertTrue(visibleBounds.contains(optionFrame))
+        XCTAssertGreaterThan(visibleBounds.maxY - optionFrame.maxY, 0)
+    }
+
+    @MainActor
+    func testFittingPageKeepsItsBalancedPositionWhenSafeTopIsClear() throws {
+        // A short page with small media and generous top and bottom insets.
+        let media = LifecycleMediaView()
+        media.width = { _ in 100 }
+        media.height = { _ in 100 }
+        let content = WelcomePageContentView(page: informationPage("short", media: WelcomeMedia { media }),
+                                             appearance: WelcomeAppearance()) { _, _ in }
+        content.contentInsets = UIEdgeInsets(top: 100, left: 0, bottom: 100, right: 0)
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 500))
+        defer { host.close() }
+        layout(controller)
+
+        // The page fits without scrolling; record where its media starts.
+        let scroll: UIScrollView = try find("welcome.content.short", in: content)
+        let reservedTop = media.convert(media.bounds, to: content).minY
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+
+        // A page that already fits keeps its balanced position, even with clear space above it.
+        content.navigationRow = .init(safeTop: 20, obstacles: [])
+        layout(controller)
+        XCTAssertEqual(media.convert(media.bounds, to: content).minY, reservedTop, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentOffset, .zero)
+    }
+}

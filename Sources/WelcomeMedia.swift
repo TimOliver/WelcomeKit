@@ -35,12 +35,32 @@ public protocol WelcomeMediaView: UIView {
     /// The default implementation returns the height of `sizeThatFits(_:)` for the supplied width.
     func preferredHeight(forWidth width: CGFloat) -> CGFloat
 
+    /// Returns the view's width when it sits above the page's text, in points.
+    /// - Parameter width: The page's width, which is the widest the view may be.
+    /// - Returns: The view's preferred width. WelcomeKit aligns a narrower view with the text at
+    ///   the page's leading edge, which keeps it clear of Skip should a scrolling page lay out
+    ///   into the navigation row. The default implementation uses the full width.
+    func preferredWidth(fitting width: CGFloat) -> CGFloat
+
+    /// The region occupied by the artwork or controls, in the view's local coordinates.
+    /// WelcomeKit reads this after layout when checking whether a tall page can move beside
+    /// Back or Skip. The default is `bounds`; override it when the view has empty margins that
+    /// can safely share the navigation row. Include any decoration that needs to stay clear.
+    var contentBounds: CGRect { get }
+
     /// Returns the view's size when it sits beside the page's text, as on a phone in landscape.
     /// - Parameter size: The widest the view may be, and the height available without scrolling.
     /// - Returns: The view's preferred size. WelcomeKit caps the width at `size.width` and centers
     ///   narrower media in its column. A taller height is allowed; the page then scrolls.
     ///   The default implementation uses the full width and `preferredHeight(forWidth:)`.
     func preferredSize(fitting size: CGSize) -> CGSize
+
+    /// The narrowest the view should be when it sits beside the page's text, in points.
+    /// When the usual split between the columns leaves the media narrower than this, WelcomeKit
+    /// widens the media's column at the text's expense, while keeping the text column readable.
+    /// Use this for media whose content compresses poorly, such as a grid of labeled cards.
+    /// The default implementation returns zero, which keeps the usual split.
+    var minimumWidthBesideText: CGFloat { get }
 
     /// Called after the view's page settles while the controller is visible.
     /// Use this to start playback or animations. The default implementation does nothing.
@@ -58,9 +78,17 @@ public extension WelcomeMediaView {
         sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
     }
 
+    func preferredWidth(fitting width: CGFloat) -> CGFloat {
+        width
+    }
+
+    var contentBounds: CGRect { bounds }
+
     func preferredSize(fitting size: CGSize) -> CGSize {
         CGSize(width: size.width, height: preferredHeight(forWidth: size.width))
     }
+
+    var minimumWidthBesideText: CGFloat { 0 }
 
     func didBecomeActive() {}
 
@@ -110,6 +138,7 @@ internal final class WelcomeImageView: UIImageView, WelcomeMediaView {
     init(image: UIImage, accessibilityLabel: String?) {
         super.init(image: image)
 
+        // Fit the image within its frame, and expose it to VoiceOver only when it has a description.
         contentMode = .scaleAspectFit
         isAccessibilityElement = accessibilityLabel != nil
         self.accessibilityLabel = accessibilityLabel

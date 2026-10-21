@@ -33,9 +33,6 @@ import UIKit
 /// ```swift
 /// WelcomePage(id: "welcome", title: "Welcome to\niComics")
 /// ```
-///
-/// Reduce Motion replaces the movement and blur with a short fade, and the animation is
-/// skipped entirely while VoiceOver is running so focus can land on the heading immediately.
 public struct WelcomeEntrance: Equatable, Sendable {
 
     // MARK: - Public Properties

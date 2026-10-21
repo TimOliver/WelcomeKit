@@ -7,8 +7,11 @@ final class WelcomeKitExampleUITests: XCTestCase {
     private var app: XCUIApplication!
 
     override func setUpWithError() throws {
+        // Stop at the first failure, and start every test in portrait.
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
+
+        // Launch the app and wait for the flow's first page.
         app = XCUIApplication()
         app.launch()
         waitForPage("welcome")
@@ -17,9 +20,12 @@ final class WelcomeKitExampleUITests: XCTestCase {
     // MARK: - Onboarding Flow
 
     func testSelectionSurvivesNavigationAndOnlyGetStartedReportsAnswers() {
+        // The first page shows Skip but not Back.
         capture("01-welcome")
         XCTAssertFalse(backButton.exists)
         XCTAssertTrue(app.buttons["welcome.skip"].exists)
+
+        // Continue and a swipe both advance the flow to the samples page.
         tapPrimary()
         waitForPage("features")
         capture("02-features")
@@ -30,6 +36,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
         waitForPage("samples")
         capture("04-samples")
 
+        // Selecting the option survives going back a page and returning.
         let option = revealSamplesOption()
         XCTAssertEqual(option.value as? String, "Not selected")
         option.tap()
@@ -40,9 +47,12 @@ final class WelcomeKitExampleUITests: XCTestCase {
         waitForPage("samples")
         XCTAssertEqual(revealSamplesOption().value as? String, "Selected")
 
+        // The last page has no Skip, and swiping past it doesn't finish the flow.
         XCTAssertFalse(app.buttons["welcome.skip"].exists)
         app.scrollViews["welcome.content.samples"].swipeLeft()
         XCTAssertFalse(app.staticTexts["example.result"].exists)
+
+        // Only Get Started finishes the flow and reports the selected answer.
         XCTAssertTrue(app.buttons["welcome.primary"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.buttons["welcome.primary"].label, "Get Started")
         tapPrimary()
@@ -51,16 +61,20 @@ final class WelcomeKitExampleUITests: XCTestCase {
     }
 
     func testSkipReportsSkippedInsteadOfPendingSelections() {
+        // Select the option, then step back to a page that still offers Skip.
         advanceToSamples()
         revealSamplesOption().tap()
         backButton.tap()
         waitForPage("content")
+
+        // Skipping reports a plain skip rather than the pending selection.
         app.buttons["welcome.skip"].tap()
         waitForHome(result: "Skipped")
         capture("07-home-skipped")
     }
 
     func testStartOverClearsSelectionsAndShowsTheLatestCompletedAnswer() {
+        // Finish the flow once with the option selected.
         advanceToSamples()
         let option = revealSamplesOption()
         XCTAssertEqual(option.value as? String, "Not selected")
@@ -68,6 +82,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
         tapPrimary()
         waitForHome(result: "Add starter projects: Yes")
 
+        // Starting over clears the selection, and finishing again shows the new answer.
         revealStartOverButton().tap()
         waitForPage("welcome")
         advanceToSamples()
@@ -79,17 +94,23 @@ final class WelcomeKitExampleUITests: XCTestCase {
     // MARK: - Accessibility & Rotation
 
     func testLargeTextRemainsUsableAfterRotation() {
+        // Relaunch at the largest accessibility text size, then rotate to landscape.
         app.terminate()
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
+
         // A failure stops the test without running Swift defers, so restore the orientation in a
         // teardown block. Otherwise every later test would start in landscape.
         addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
+
+        // Continue still reaches each page at this size.
         for page in ["features", "content", "samples"] {
             tapPrimary()
             XCTAssertTrue(app.scrollViews["welcome.content.\(page)"].waitForExistence(timeout: 5))
         }
+
+        // The option can be scrolled to, selected, and submitted.
         let option = revealSamplesOption()
         option.tap()
         XCTAssertEqual(option.value as? String, "Selected")
@@ -97,11 +118,14 @@ final class WelcomeKitExampleUITests: XCTestCase {
         tapPrimary()
         waitForHome(result: "Add starter projects: Yes")
 
+        // The home screen's result can be scrolled into view.
         let result = app.staticTexts["example.result"]
         for _ in 0..<4 where !result.isHittable {
             app.swipeUp()
         }
         XCTAssertTrue(result.isHittable)
+
+        // Start Over is reachable too, and returns to the first page.
         let startOver = revealStartOverButton()
         capture("08-home-accessibility-landscape")
         startOver.tap()
@@ -132,6 +156,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
 
     /// Waits for page transitions to finish before tapping Continue or Get Started.
     private func tapPrimary() {
+        // Wait until the button can be tapped, then tap it.
         let primary = app.buttons["welcome.primary"]
         let enabled = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: primary
@@ -143,6 +168,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
     /// Waits for a page to settle. Continue stays enabled during transitions but ignores taps
     /// until the page lands, so the next action must wait for the page to fill the screen.
     private func waitForPage(_ id: String) {
+        // The page's title exists and is on screen.
         let title = app.staticTexts["welcome.title.\(id)"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: title)
@@ -160,10 +186,13 @@ final class WelcomeKitExampleUITests: XCTestCase {
 
     /// Checks the native navigation title and the latest outcome shown by the host.
     private func waitForHome(result expectedResult: String) {
+        // The home screen shows its title and the expected outcome.
         XCTAssertTrue(app.navigationBars["WelcomeKit"].waitForExistence(timeout: 5))
         let result = app.staticTexts["example.result"]
         XCTAssertTrue(result.waitForExistence(timeout: 5))
         XCTAssertEqual(result.label, expectedResult)
+
+        // Start Over is available, and the flow's controls are gone.
         let startOver = app.buttons["example.startOver"]
         XCTAssertTrue(startOver.waitForExistence(timeout: 5))
         XCTAssertEqual(startOver.label, "Start Over")
@@ -195,8 +224,11 @@ final class WelcomeKitExampleUITests: XCTestCase {
     /// Pages run edge to edge beneath the footer, so a swipe that begins on the
     /// primary button would press the button rather than scroll the page.
     private func dragPageContentUp() {
+        // Read the frames of the pages and the page dots.
         let pagesFrame = app.scrollViews["welcome.pages"].frame
         let progressFrame = app.descendants(matching: .any)["welcome.progress"].firstMatch.frame
+
+        // Drag from just above the dots to near the top of the pages, in screen coordinates.
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let x = progressFrame.midX
         let start = origin.withOffset(CGVector(dx: x, dy: progressFrame.minY - 12))

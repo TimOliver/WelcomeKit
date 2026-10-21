@@ -1,0 +1,14 @@
+{
+  "pins" : [
+    {
+      "identity" : "bluruikit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/TimOliver/BlurUIKit.git",
+      "state" : {
+        "revision" : "3447117b12629439fe6c5832907db2b5b0778f00",
+        "version" : "1.7.0"
+      }
+    }
+  ],
+  "version" : 2
+}

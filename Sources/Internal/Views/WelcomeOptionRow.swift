@@ -22,7 +22,7 @@
 
 import UIKit
 
-/// A full-width checkbox control that exposes its title, detail, and selection as one element.
+/// A full-width switch row that exposes its title, detail, and selection as one element.
 @MainActor
 internal final class WelcomeOptionRow: UIControl {
 
@@ -39,7 +39,7 @@ internal final class WelcomeOptionRow: UIControl {
 
     // MARK: - Content Views
 
-    /// The switch that controls the on or off state
+    /// The switch showing whether the option is on or off.
     private let checkmark = UISwitch()
 
     /// The option's primary label.
@@ -50,7 +50,7 @@ internal final class WelcomeOptionRow: UIControl {
 
     // MARK: - Control State
 
-    /// Updates the checkbox, border, and accessibility state whenever selection changes.
+    /// Updates the accessibility state whenever selection changes.
     override var isSelected: Bool {
         didSet {
             updateSelectionAccessibility()
@@ -78,15 +78,17 @@ internal final class WelcomeOptionRow: UIControl {
         isSelected: Bool,
         onChange: @escaping (Bool) -> Void
     ) {
+        // Store the row's configuration before the control is created.
         self.option = option
         self.appearance = appearance
         self.onChange = onChange
-        
+
         super.init(frame: .zero)
 
+        // Fill the row with the secondary background so it stands out from the page.
         self.backgroundColor = appearance.secondaryBackgroundColor
-        
-        // Style the row as a single touch target with one accessibility element.
+
+        // Apply the initial selection, and round the row into a capsule.
         self.isSelected = isSelected
         if #available(iOS 26.0, *) {
             self.cornerConfiguration = .capsule()
@@ -94,13 +96,17 @@ internal final class WelcomeOptionRow: UIControl {
             layer.cornerRadius = 16
             layer.cornerCurve = .continuous
         }
+
+        // VoiceOver reads the title and detail together as the row's label.
         isAccessibilityElement = true
         accessibilityLabel = [option.title, option.detail].compactMap { $0 }.joined(separator: ". ")
         accessibilityHint = "Double-tap to change this option."
 
+        // Show the option's title in the heading color.
         titleLabel.text = option.title
         titleLabel.textColor = appearance.titleColor
 
+        // Show the optional detail in the body color, hiding it when there is none.
         detailLabel.text = option.detail
         detailLabel.textColor = appearance.bodyColor
         detailLabel.isHidden = option.detail == nil
@@ -114,14 +120,14 @@ internal final class WelcomeOptionRow: UIControl {
             addSubview(label)
         }
 
-        // Align the checkbox to the right side of the text
+        // Add the switch, tinted like the rest of the flow and hidden from VoiceOver in favor of the row.
         checkmark.isAccessibilityElement = false
         checkmark.isOn = isSelected
         checkmark.onTintColor = tintColor
         checkmark.addTarget(self, action: #selector(toggleSelection(_:)), for: .valueChanged)
         addSubview(checkmark)
 
-        // Apply the initial state after all of the row's views have been configured.
+        // Make the whole row tappable, then apply fonts and state once every view is configured.
         addTarget(self, action: #selector(toggleSelection(_:)), for: .touchUpInside)
         updateFonts()
         updateSelectionAccessibility()
@@ -143,13 +149,15 @@ internal final class WelcomeOptionRow: UIControl {
         return CGSize(width: width, height: max(64, textHeight + 32))
     }
 
-    /// Places the checkbox at the leading edge and centers the text beside it.
+    /// Places the switch at the trailing edge and centers the text beside it.
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        // Size the switch first, since the text's position depends on its width.
         checkmark.sizeToFit()
         let checkWidth = checkmark.frame.width
-        
+
+        // Center the text vertically, leaving room for the switch on its trailing side.
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let width = labelWidth(forRowWidth: bounds.width)
         let heights = labelHeights(forWidth: width)
@@ -157,6 +165,7 @@ internal final class WelcomeOptionRow: UIControl {
         let textX: CGFloat = isRightToLeft ? 16 + checkWidth + 14 : 16
         let textY = (bounds.height - textHeight) / 2
 
+        // Stack the detail below the title, with a small gap when the detail is visible.
         titleLabel.frame = CGRect(x: textX, y: textY, width: width, height: heights.title)
         detailLabel.frame = CGRect(
             x: textX,
@@ -165,6 +174,7 @@ internal final class WelcomeOptionRow: UIControl {
             height: heights.detail
         )
 
+        // Center the switch vertically at the row's trailing edge, mirrored for right-to-left.
         checkmark.sizeToFit()
         checkmark.frame.origin = CGPoint(
             x: isRightToLeft ? 16 : bounds.width - 16 - checkWidth,
@@ -201,6 +211,8 @@ internal final class WelcomeOptionRow: UIControl {
         guard previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory else {
             return
         }
+
+        // Rescale the fonts for the new text size, then remeasure the labels.
         updateFonts()
         setNeedsLayout()
     }
@@ -215,9 +227,12 @@ internal final class WelcomeOptionRow: UIControl {
 
     /// Toggles the answer and notifies both control targets and the owning page.
     @objc private func toggleSelection(_ sender: UIView) {
+        // Flip the answer, and report it to the control's targets and the owning page.
         isSelected.toggle()
         sendActions(for: .valueChanged)
         onChange(isSelected)
+
+        // The switch has already moved itself when it was the one tapped, so only sync it otherwise.
         if sender != checkmark {
             checkmark.setOn(isSelected, animated: true)
         }

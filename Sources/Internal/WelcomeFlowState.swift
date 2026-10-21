@@ -24,7 +24,7 @@
 import Foundation
 
 /// Owns navigation, the one-time entrance animation, and uncommitted answers for a single
-/// presentation of a welcome flow. Page views report changes here so answers outlive cell reuse.
+/// presentation of a welcome flow. Page views report changes here so completion returns every answer.
 @MainActor
 final class WelcomeFlowState {
 

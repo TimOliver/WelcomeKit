@@ -58,6 +58,8 @@ enum ExampleWelcome {
         appearance.titleFont = .systemFont(ofSize: 34, weight: .bold)
         appearance.bodyFont = .systemFont(ofSize: 17)
         appearance.captionFont = .systemFont(ofSize: 13)
+
+        // Keep lines of text to a comfortable reading length on wide screens.
         appearance.maximumContentWidth = 520
         return appearance
     }
@@ -80,7 +82,7 @@ enum ExampleWelcome {
             // Introduce features using a media view that measures its own content.
             WelcomePage(
                 id: "features",
-                title: "Make room for\nyour ideas",
+                title: "Make room for your ideas",
                 body: emphasized(
                     "Gather your thoughts, explore something new, and turn inspiration into your next project. Make it your own, one idea at a time.",
                     phrase: "Make it your own"
@@ -91,7 +93,7 @@ enum ExampleWelcome {
             // Show illustrative content sources and lead into the optional starter projects.
             WelcomePage(
                 id: "content",
-                title: "Bring everything\ntogether",
+                title: "Bring everything together",
                 body: "Your ideas can start anywhere. Keep useful files, favorite photos, and interesting links close at hand.",
                 caption: "These sources illustrate an onboarding page. This example doesn’t import your content.",
                 media: WelcomeMedia { ContentSourcesView() }
@@ -100,7 +102,7 @@ enum ExampleWelcome {
             // Keep the sample choice pending until the user taps Get Started.
             WelcomePage(
                 id: "samples",
-                title: "Start with a\nlittle inspiration",
+                title: "Start with a little inspiration",
                 body: "Explore three starter projects, or begin with a blank slate. The choice is yours.",
                 caption: "These are local demo projects. No files are downloaded in this example.",
                 media: WelcomeMedia { SampleCardsView() },
@@ -125,6 +127,7 @@ enum ExampleWelcome {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 0.9
 
+        // Set the whole heading in large bold type, then tint just the accented phrase.
         let attributed = NSMutableAttributedString(string: text, attributes: [
             .font: UIFont.systemFont(ofSize: 45, weight: .bold),
             .paragraphStyle: paragraph
@@ -137,9 +140,11 @@ enum ExampleWelcome {
     /// Sets the first page's body in larger, more openly spaced type than the rest of the flow.
     /// - Parameter text: The body text to display.
     private static func heroBody(_ text: String) -> WelcomeText {
+        // Open up the line spacing proportionally, so it still scales with Dynamic Type.
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1.13
 
+        // Apply the larger body font and spacing to the whole text.
         return .attributed(NSAttributedString(string: text, attributes: [
             .font: UIFont.systemFont(ofSize: 20),
             .paragraphStyle: paragraph

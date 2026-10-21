@@ -57,6 +57,7 @@ internal final class WelcomeTitleView: UIView {
     ///   - font: The fallback font for text without its own font attributes.
     ///   - color: The fallback color for text without its own color attributes.
     func setText(_ text: NSAttributedString, font: UIFont, color: UIColor) {
+        // Split the heading into one attributed string per line.
         let lines = Self.lines(in: text)
 
         // The heading's line count only changes with its text, so reuse labels where possible.
@@ -79,6 +80,7 @@ internal final class WelcomeTitleView: UIView {
             label.attributedText = line
         }
 
+        // VoiceOver reads every line as one heading, and the new text needs measuring again.
         accessibilityLabel = lines.map(\.string).joined(separator: " ")
         setNeedsLayout()
     }
@@ -110,6 +112,7 @@ internal final class WelcomeTitleView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        // Place each line directly below the one before it, at its own wrapped height.
         var y: CGFloat = 0
         for label in lineLabels {
             let height = lineHeight(of: label, width: bounds.width)
