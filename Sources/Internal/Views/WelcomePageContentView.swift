@@ -551,21 +551,19 @@ internal final class WelcomePageContentView: UIView {
         }
         elements += optionRows
 
-        // Check each element's occupied area against every button.
+        // Ask each element whether a button would cover its content at this resting position.
         return elements.contains { element in
-            // Media reports the part it actually draws in; other elements occupy their whole bounds.
-            let occupiedBounds: CGRect
-            if let mediaView, element === mediaView {
-                occupiedBounds = mediaView.contentBounds
-            } else {
-                occupiedBounds = element.bounds
+            // Translate the button into the element's local coordinates. Using bounds and center
+            // keeps the page's entrance transform from changing the overlap decision.
+            let x = origin.x + element.center.x - element.bounds.midX
+            let y = origin.y + element.center.y - element.bounds.midY
+            return obstacles.contains { obstacle in
+                let localRect = obstacle.offsetBy(dx: -x, dy: -y)
+                if let mediaView, element === mediaView {
+                    return mediaView.contentIntersects(localRect)
+                }
+                return element.bounds.intersects(localRect)
             }
-
-            // Translate local content bounds to the resting position. Using bounds and center
-            // keeps an entrance transform from changing the overlap decision.
-            let frame = occupiedBounds.offsetBy(dx: origin.x + element.center.x - element.bounds.midX,
-                                                dy: origin.y + element.center.y - element.bounds.midY)
-            return obstacles.contains { $0.intersects(frame) }
         }
     }
 

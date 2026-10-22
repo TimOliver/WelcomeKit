@@ -509,6 +509,14 @@ final class SampleCardsView: UIView, WelcomeMediaView {
         return cards.union(shadows)
     }
 
+    /// Checks each tilted card separately, so Back can occupy the fan's empty upper corners.
+    /// Include the shadows in the check to leave a little breathing room around the artwork.
+    func contentIntersects(_ rect: CGRect) -> Bool {
+        [left, right, frontCard].contains { card in
+            card.contentIntersects(rect)
+        }
+    }
+
     /// Beside the text, the fan fits the column's height as well as its width.
     func preferredSize(fitting size: CGSize) -> CGSize {
         let height = min(preferredHeight(forWidth: size.width), size.height)
@@ -603,6 +611,40 @@ private final class SampleCardView: UIView {
                                   width: bounds.width * 0.64, height: bounds.height * 0.45)
         titleLabel.frame = CGRect(x: 12, y: bounds.height - 54, width: bounds.width - 24, height: 30)
         subtitleLabel.frame = CGRect(x: 12, y: bounds.height - 23, width: bounds.width - 24, height: 12)
+    }
+
+    /// Tests a rectangle in the fan's coordinates against this card and its shadow.
+    /// Using the tilted outline preserves empty space that its rectangular frame would include.
+    func contentIntersects(_ rect: CGRect) -> Bool {
+        guard !rect.isEmpty, !bounds.isEmpty else { return false }
+
+        // Expand in the card's own coordinates, where the shadow's offset and radius are defined.
+        let shadow = bounds.offsetBy(dx: layer.shadowOffset.width, dy: layer.shadowOffset.height)
+            .insetBy(dx: -layer.shadowRadius, dy: -layer.shadowRadius)
+        let outline = bounds.union(shadow)
+        let corners = [CGPoint(x: outline.minX, y: outline.minY),
+                       CGPoint(x: outline.maxX, y: outline.minY),
+                       CGPoint(x: outline.maxX, y: outline.maxY),
+                       CGPoint(x: outline.minX, y: outline.maxY)].map { point in
+            let rotated = CGPoint(x: point.x - bounds.midX, y: point.y - bounds.midY).applying(transform)
+            return CGPoint(x: center.x + rotated.x, y: center.y + rotated.y)
+        }
+        let rectCorners = [CGPoint(x: rect.minX, y: rect.minY),
+                           CGPoint(x: rect.maxX, y: rect.minY),
+                           CGPoint(x: rect.maxX, y: rect.maxY),
+                           CGPoint(x: rect.minX, y: rect.maxY)]
+
+        // Two rectangles overlap only if their projections overlap along each edge's normal.
+        // Work directly from the card's layout, without including the fan's entrance animation.
+        let axes = [CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1),
+                    CGPoint(x: -transform.b, y: transform.a),
+                    CGPoint(x: -transform.d, y: transform.c)]
+        return axes.allSatisfy { axis in
+            let cardProjection = corners.map { $0.x * axis.x + $0.y * axis.y }
+            let rectProjection = rectCorners.map { $0.x * axis.x + $0.y * axis.y }
+            return cardProjection.max()! > rectProjection.min()! &&
+                rectProjection.max()! > cardProjection.min()!
+        }
     }
 }
 

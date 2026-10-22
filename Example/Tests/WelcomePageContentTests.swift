@@ -199,6 +199,125 @@ final class WelcomePageContentTests: XCTestCase {
     // MARK: - Navigation Row Reclaim
 
     @MainActor
+    func testMediaIntersectionDefaultsToItsReportedContentBounds() {
+        // Existing media can keep describing one occupied rectangle, without implementing a
+        // more detailed shape. Calling through the protocol must honor that rectangle.
+        let media = InsetContentMediaView(frame: CGRect(x: 0, y: 0, width: 200, height: 120))
+        let content: any WelcomeMediaView = media
+        XCTAssertFalse(content.contentIntersects(CGRect(x: 0, y: 0, width: 16, height: 16)))
+        XCTAssertTrue(content.contentIntersects(CGRect(x: 40, y: 40, width: 16, height: 16)))
+
+        // Media without either override occupies its entire bounds.
+        let fullContent: any WelcomeMediaView = LifecycleMediaView(frame: media.frame)
+        XCTAssertTrue(fullContent.contentIntersects(CGRect(x: 0, y: 0, width: 16, height: 16)))
+        XCTAssertFalse(fullContent.contentIntersects(CGRect(x: 210, y: 0, width: 16, height: 16)))
+    }
+
+    @MainActor
+    func testMediaShapeReceivesLocalButtonBoundsAtItsRestingPosition() throws {
+        // The media's empty leading corner can share Back's row. Its remaining content is
+        // solid, so moving Back across into that content must restore regular scrolling.
+        let media = ShapeMediaView()
+        let page = WelcomePage(id: "shape", title: "Shape", media: WelcomeMedia { media },
+                               options: [WelcomeOption(id: "last", title: "Add starter projects")])
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        content.contentInsets = UIEdgeInsets(top: 80, left: 0, bottom: 100, right: 0)
+        content.footerTop = 300
+        let back = CGRect(x: 16, y: 20, width: 44, height: 44)
+        content.navigationRow = .init(safeTop: 20, obstacles: [back])
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 320, height: 400))
+        defer { host.close() }
+        layout(controller)
+
+        let scroll: UIScrollView = try find("welcome.content.shape", in: content)
+        let option: UIControl = try find("welcome.option.shape.last", in: content)
+        let localBack = media.convert(back, from: content)
+        XCTAssertTrue(media.bounds.intersects(localBack))
+        XCTAssertFalse(media.occupiedBounds.intersects(localBack))
+        XCTAssertEqual(try XCTUnwrap(media.intersectionQueries.last), localBack)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+        XCTAssertEqual(option.convert(option.bounds, to: content).maxY, 300, accuracy: 0.5)
+
+        // An entrance moves the rendered view, but overlap checks must still use where it
+        // will settle. Otherwise the same page can start scrolling halfway through its entrance.
+        media.transform = CGAffineTransform(translationX: 60, y: 128)
+        layout(controller)
+        XCTAssertEqual(try XCTUnwrap(media.intersectionQueries.last), localBack)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
+        media.transform = .identity
+
+        // Put the button over the occupied portion of the media at the fitting position.
+        let blockedBack = back.offsetBy(dx: 120, dy: 0)
+        XCTAssertTrue(media.occupiedBounds.intersects(media.convert(blockedBack, from: content)))
+        content.navigationRow = .init(safeTop: 20, obstacles: [blockedBack])
+        layout(controller)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertGreaterThanOrEqual(media.convert(media.bounds, to: content).minY, blockedBack.maxY)
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        XCTAssertLessThan(option.convert(option.bounds, to: content).maxY, 300)
+    }
+
+    @MainActor
+    func testExampleFinalPageUsesTheCardFanShapeToFitBesideBackOnASmallPhone() throws {
+        // Match an SE's portrait viewport and status bar, measuring the real example and the
+        // native controls. The cards' enclosing rectangle overlaps Back, but their edges don't.
+        let appearance = ExampleWelcome.appearance()
+        let page = try XCTUnwrap(ExampleWelcome.pages().last)
+        let content = WelcomePageContentView(page: page, appearance: appearance) { _, _ in }
+        let controls = WelcomeControlsView(numberOfPages: 4, appearance: appearance,
+                                           strings: WelcomeStrings(), animatesEntrance: false)
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 375, height: 667))
+        defer { host.close() }
+        content.addSubview(controls)
+        controls.update(pagePosition: 3, displayedPage: 3, isAnimatingPageChange: false, isEnabled: true)
+
+        func applyControls() -> WelcomeControlsLayout.Result {
+            controls.frame = content.bounds
+            let environment = WelcomeControlsLayout.Environment(
+                bounds: content.bounds,
+                safeAreaInsets: UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0),
+                isCompact: false, isSheet: false, isRightToLeft: false,
+                verticalBarStrip: nil, occlusions: []
+            )
+            let result = controls.applyLayout(in: environment)
+            content.contentInsets = result.contentInsets
+            content.footerTop = result.footerTop
+            content.footerContentBottom = result.footerContentBottom
+            content.navigationRow = .init(safeTop: 20, obstacles: [result.controls.back])
+            layout(controller)
+            return result
+        }
+
+        let result = applyControls()
+        let media = try XCTUnwrap(descendants(content).compactMap { $0 as? SampleCardsView }.first)
+        let scroll: UIScrollView = try find("welcome.content.samples", in: content)
+        let option: UIControl = try find("welcome.option.samples.addSamples", in: content)
+        let mediaFrame = media.convert(media.bounds, to: content)
+        let optionFrame = option.convert(option.bounds, to: content)
+        let geometry = "media=\(mediaFrame), option=\(optionFrame), back=\(result.controls.back), "
+            + "progress=\(result.controls.progress), scroll=\(scroll.contentSize)"
+
+        XCTAssertTrue(media.convert(media.contentBounds, to: content).intersects(result.controls.back), geometry)
+        XCTAssertFalse(media.contentIntersects(media.convert(result.controls.back, from: content)), geometry)
+        XCTAssertGreaterThanOrEqual(mediaFrame.minY, result.controls.back.minY, geometry)
+        XCTAssertLessThanOrEqual(optionFrame.maxY, result.controls.progress.minY, geometry)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5, geometry)
+        XCTAssertEqual(scroll.contentOffset, .zero)
+
+        // Shape-aware fitting must not clip taller content just to eliminate its scroll range.
+        content.frame.size.height -= 80
+        let shorter = applyControls()
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertGreaterThanOrEqual(media.convert(media.bounds, to: content).minY, shorter.controls.back.maxY)
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        XCTAssertLessThan(option.convert(option.bounds, to: content).maxY, shorter.controls.progress.minY)
+    }
+
+    @MainActor
     func testExampleFinalPageDoesNotScrollWhenItClearsThePortraitGutterControls() throws {
         // Measure the real example and live controls in a portrait screen with a system bar
         // down its right edge. Synthetic button sizes miss small differences at this tight fit.

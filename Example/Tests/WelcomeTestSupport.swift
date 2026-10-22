@@ -189,6 +189,31 @@ final class OutcomeRecorder: WelcomeViewControllerDelegate {
 
 // MARK: - Media Fixtures
 
+/// Reports a smaller occupied rectangle while relying on the protocol's default overlap check.
+@MainActor
+final class InsetContentMediaView: UIView, WelcomeMediaView {
+
+    var contentBounds: CGRect { bounds.insetBy(dx: 24, dy: 24) }
+}
+
+/// Records overlap queries for artwork that leaves its leading corner empty.
+@MainActor
+final class ShapeMediaView: UIView, WelcomeMediaView {
+
+    private(set) var intersectionQueries: [CGRect] = []
+
+    var occupiedBounds: CGRect {
+        CGRect(x: 80, y: 0, width: max(0, bounds.width - 80), height: bounds.height)
+    }
+
+    func preferredHeight(forWidth width: CGFloat) -> CGFloat { 100 }
+
+    func contentIntersects(_ rect: CGRect) -> Bool {
+        intersectionQueries.append(rect)
+        return occupiedBounds.intersects(rect)
+    }
+}
+
 /// Records lifecycle calls and measured widths, standing in for a host's custom media view.
 @MainActor
 final class LifecycleMediaView: UIView, WelcomeMediaView {

@@ -43,10 +43,21 @@ public protocol WelcomeMediaView: UIView {
     func preferredWidth(fitting width: CGFloat) -> CGFloat
 
     /// The region occupied by the artwork or controls, in the view's local coordinates.
-    /// WelcomeKit reads this after layout when checking whether a tall page can move beside
-    /// Back or Skip. The default is `bounds`; override it when the view has empty margins that
-    /// can safely share the navigation row. Include any decoration that needs to stay clear.
+    /// Used by the default `contentIntersects(_:)` implementation after layout. The default is
+    /// `bounds`; override it when the view has empty margins that can safely share the navigation
+    /// row. Include any decoration that needs to stay clear.
     var contentBounds: CGRect { get }
+
+    /// Whether the supplied rectangle overlaps artwork or controls that must stay clear of navigation.
+    /// - Parameter rect: A navigation button's rectangle in this view's local coordinates.
+    /// - Returns: `true` if placing the button there would obscure content. The default checks
+    ///   `contentBounds`, preserving rectangular clearance for existing media views.
+    /// WelcomeKit calls this after layout when deciding whether a tall page can rise beside Back
+    /// or Skip. Override it for separate or irregular shapes whose combined bounding rectangle
+    /// includes empty space. Include any desired shadow clearance. Use the media's resting layout,
+    /// allowing for all positions of animated artwork; the page's entrance transform is excluded.
+    /// This is a layout query, independent of the view's touch handling.
+    func contentIntersects(_ rect: CGRect) -> Bool
 
     /// Returns the view's size when it sits beside the page's text, as on a phone in landscape.
     /// - Parameter size: The widest the view may be, and the height available without scrolling.
@@ -83,6 +94,10 @@ public extension WelcomeMediaView {
     }
 
     var contentBounds: CGRect { bounds }
+
+    func contentIntersects(_ rect: CGRect) -> Bool {
+        contentBounds.intersects(rect)
+    }
 
     func preferredSize(fitting size: CGSize) -> CGSize {
         CGSize(width: size.width, height: preferredHeight(forWidth: size.width))
