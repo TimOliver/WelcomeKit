@@ -109,7 +109,7 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         XCTAssertEqual(layout.controls.skip.minY, status.maxY + 8)
         XCTAssertEqual(layout.controls.back.midY, layout.controls.primary.midY)
 
-        // The primary button keeps its usual margin; the page runs from near the top to the button column.
+        // The primary button leaves clearance for the home indicator even while it is hidden.
         XCTAssertEqual(bounds.maxY - layout.controls.primary.maxY, 24)
         XCTAssertEqual(layout.navigationRowTop, 0)
         XCTAssertEqual(layout.contentInsets.top, 8)

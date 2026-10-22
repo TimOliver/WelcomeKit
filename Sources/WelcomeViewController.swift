@@ -433,10 +433,14 @@ public final class WelcomeViewController: UIViewController {
                     if index > 0 { obstacles.append(frames.back) }
                     if index < contentViews.count - 1 { obstacles.append(frames.skip) }
                 }
-                return WelcomePageContentView.NavigationRow(safeTop: safeTop, obstacles: obstacles)
+                return WelcomePageContentView.NavigationRow(
+                    safeTop: safeTop, obstacles: obstacles,
+                    minimumTopPaddingWithoutButtons: layout.hasVerticalGutter ? 20 : 24
+                )
             }
             content.contentInsets = layout.contentInsets
             content.footerTop = layout.footerTop
+            content.footerContentBottom = layout.footerContentBottom
             content.headerBottom = layout.headerBottom
             content.arrangement = arrangement
         }

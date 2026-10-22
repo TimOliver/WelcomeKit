@@ -202,6 +202,12 @@ internal struct WelcomeControlsLayout {
 
         var footerTop: CGFloat? { isAtTop ? nil : background.minY }
         var headerBottom: CGFloat? { isAtTop ? background.maxY : nil }
+
+        /// The first footer control's edge. Content can use the background's empty top margin
+        /// before it needs to scroll, while the background itself still follows `footerTop`.
+        var footerContentBottom: CGFloat? {
+            isAtTop ? nil : min(controls.progress.minY, controls.primary.minY)
+        }
     }
 
     // MARK: - Layout
@@ -316,8 +322,8 @@ internal struct WelcomeControlsLayout {
                           y: rowTop + (rowHeight - skipSize.height) / 2,
                           width: skipSize.width, height: skipSize.height)
 
-        // A sheet or gutter uses its own edge, a home indicator's zone serves as the margin, and a
-        // screen without one keeps a smaller margin.
+        // A sheet keeps its corner inset. A side gutter uses the same margin to clear the home
+        // indicator even when it fades back in; elsewhere the safe area supplies the clearance.
         let bottomMargin: CGFloat
         if environment.isSheet || hasVerticalGutter {
             bottomMargin = Self.footerEdgeMargin

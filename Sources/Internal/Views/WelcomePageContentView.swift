@@ -163,6 +163,15 @@ internal final class WelcomePageContentView: UIView {
         }
     }
 
+    /// The first footer control's top edge. A page that fits before it can use the background's
+    /// empty margin without retaining scroll padding. Standalone pages fall back to `footerTop`.
+    var footerContentBottom: CGFloat? {
+        didSet {
+            guard footerContentBottom != oldValue else { return }
+            setNeedsLayout()
+        }
+    }
+
     /// The element the controller should focus after settling on this page.
     var headingAccessibilityElement: Any? {
         titleView
@@ -179,13 +188,13 @@ internal final class WelcomePageContentView: UIView {
         var obstacles: [CGRect]
 
         /// The minimum space below the safe area's top without a button row above the content,
-        /// such as when navigation sits beside the page. It keeps artwork away from the screen edge.
-        static let minimumTopPaddingWithoutButtons: CGFloat = 32
+        /// such as when navigation sits beside the page. A side gutter can use a smaller gap.
+        var minimumTopPaddingWithoutButtons: CGFloat = 24
 
         /// The highest the page's content may start: the top of the buttons, or the minimum
         /// padding below the safe area when there are none.
         var top: CGFloat {
-            obstacles.map(\.minY).min() ?? safeTop + Self.minimumTopPaddingWithoutButtons
+            obstacles.map(\.minY).min() ?? safeTop + minimumTopPaddingWithoutButtons
         }
     }
 
@@ -399,15 +408,19 @@ internal final class WelcomePageContentView: UIView {
         // below that top and clears Back and Skip. Resting element frames keep this decision
         // independent of scrolling and entrance animation.
         if let navigationRow {
-            // Lower content that starts above the row's top, growing the container to keep padding below it.
-            if compositionFrame.minY < navigationRow.top {
+            // Respect the top clearance, and use it for scrolling pages without a button row
+            // instead of adding the usual scrolling padding above the content as well.
+            if compositionFrame.minY < navigationRow.top ||
+                (containerHeight > bounds.height && navigationRow.obstacles.isEmpty) {
                 compositionFrame.origin.y = navigationRow.top
-                containerHeight = max(containerHeight, compositionFrame.maxY + contentInsets.bottom + padding)
+                containerHeight = max(bounds.height, compositionFrame.maxY + contentInsets.bottom + padding)
             }
 
-            // Try resting the content's bottom against the footer's top edge instead.
+            // Remove trailing scroll padding if the content clears the footer's controls.
+            // Move it up only when needed, preserving its top gap if it already fits.
             var candidate = compositionFrame
-            candidate.origin.y = (footerTop ?? visibleBounds.maxY) - contentHeight
+            let bottomLimit = footerContentBottom ?? footerTop ?? visibleBounds.maxY
+            candidate.origin.y = min(candidate.minY, bottomLimit - contentHeight)
 
             // Fractional view sizes can leave an exact fit just below the limit after subtraction.
             if containerHeight > bounds.height, candidate.minY + 0.001 >= navigationRow.top,
