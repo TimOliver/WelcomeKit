@@ -22,8 +22,8 @@
 
 import UIKit
 
-/// Builds and restyles the flow's buttons. The controller owns them, wires their actions, and
-/// places them; this only decides how they look.
+/// Builds and restyles the flow's buttons. The controls overlay owns them, wires their actions,
+/// and places them; this only decides how they look.
 @MainActor
 internal enum WelcomeButtons {
 

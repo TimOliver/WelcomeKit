@@ -63,15 +63,6 @@ public final class WelcomeViewController: UIViewController {
     /// The animation the first page plays once per presentation, or `nil` for none.
     private let entrance: WelcomeEntrance?
 
-    /// Returns to the previous page. Hidden on the first page, and fades with the pages' scroll position.
-    private lazy var backButton = WelcomeButtons.makeBack(title: strings.back)
-
-    /// Ends the flow early. Hidden on the final page, and fades with the pages' scroll position.
-    private lazy var skipButton = WelcomeButtons.makeSkip(title: strings.skip)
-
-    /// In a compact bar, the page indicator's frames in the view without and with Back beside it.
-    private var pageIndicatorSlide: (withoutBack: CGRect, withBack: CGRect)?
-
     /// One content view per page for the life of the flow, so media is created once and option
     /// rows keep their own state.
     /// The first page is prepared for the entrance so it never appears before it animates in.
@@ -95,17 +86,10 @@ public final class WelcomeViewController: UIViewController {
     /// Pages horizontally between every page's content view, and owns their geometry.
     private lazy var pagingView = WelcomePagingView(pages: contentViews)
 
-    /// Advances to the next page, or completes the flow on the last page.
-    private lazy var primaryButton = WelcomeButtons.makePrimary(textColor: appearance.buttonTextColor)
-
-    /// Displays the current position without accepting navigation gestures.
-    private let pageControl = UIPageControl()
-
-    /// Contains the page indicator and primary button, which page content scrolls beneath.
-    private let footerView = WelcomeFooterView()
-
-    /// The footer's opacity during the first page's entrance, which its background also follows.
-    private var footerEntranceVisibility: CGFloat = 1
+    /// Owns the fixed controls above the pages, passing touches through its empty space.
+    private lazy var controlsView = WelcomeControlsView(numberOfPages: state.pages.count,
+                                                        appearance: appearance, strings: strings,
+                                                        animatesEntrance: entrance != nil)
 
     /// The settled page whose content lifecycle is active.
     private weak var activeContent: WelcomePageContentView?
@@ -124,15 +108,6 @@ public final class WelcomeViewController: UIViewController {
 
     /// The last page size, used to detect rotation and changes to the available window size.
     private var previousViewportSize: CGSize = .zero
-
-    /// Whether the footer is hidden until the first page's entrance animation brings it in.
-    private var isFooterAwaitingEntrance = false
-
-    /// Waits until near the end of the entrance, then fades the footer in. Retained so it can be interrupted.
-    private var footerEntranceTask: Task<Void, Never>?
-
-    /// Fades the footer in, retained so it can be interrupted.
-    private var footerEntranceAnimator: UIViewPropertyAnimator?
 
     // MARK: - View Creation
 
@@ -254,20 +229,11 @@ public final class WelcomeViewController: UIViewController {
             safeAreaInsets: view.safeAreaInsets, isCompact: traitCollection.verticalSizeClass == .compact,
             isSheet: true, isRightToLeft: isRightToLeft
         )
-        let insets = controlsLayout(in: environment).contentInsets
+        let insets = controlsView.measure(in: environment).contentInsets
 
         // Fit the tallest page and its padding between the controls, within the sheet's size limits.
         let height = ceil(insets.top + WelcomePageContentView.scrollingPadding * 2 + tallestPage + insets.bottom)
         return sheetLayout.size(width: width, fittingHeight: height)
-    }
-
-    /// Lays out the live controls in an environment, for both frame layout and sheet measurement.
-    private func controlsLayout(in environment: WelcomeControlsLayout.Environment) -> WelcomeControlsLayout.Result {
-        let measurements = WelcomeControlsLayout.Measurements(back: backButton, skip: skipButton,
-                                                              primary: primaryButton, pageControl: pageControl)
-        return WelcomeControlsLayout(environment: environment,
-                                     maximumContentWidth: appearance.maximumContentWidth,
-                                     measurements: measurements).makeLayout()
     }
 
     // MARK: - Presentation
@@ -319,7 +285,6 @@ public final class WelcomeViewController: UIViewController {
 
         // Configure and scale all of the views
         configurePagingView()
-        configureNavigationButtons()
         configureControls()
         updateControls()
         updateSheetSize()
@@ -342,6 +307,7 @@ public final class WelcomeViewController: UIViewController {
 
         // Stop the active page's media while the flow is off screen.
         isVisible = false
+        updateFooterBackground()
         deactivateContent()
 
         // Resolve an interrupted transition before the next appearance. A swipe snaps to the nearest page.
@@ -398,14 +364,9 @@ public final class WelcomeViewController: UIViewController {
         stopTransition()
     }
 
-    /// Refreshes the primary button's font when the user's Dynamic Type size changes.
+    /// Reflows the pages and controls when the available space or text size changes.
     public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-
-        // A new Dynamic Type size rescales the primary button's title.
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            WelcomeButtons.applyPrimaryFont(to: primaryButton, for: traitCollection)
-        }
 
         // Rotating a phone changes its vertical size class, which moves the controls and rearranges
         // the pages. The layout runs inside the rotation's animation, so they move into place.
@@ -450,36 +411,13 @@ public final class WelcomeViewController: UIViewController {
 
     /// Applies the measured controls and keeps each page clear of the visible navigation buttons.
     private func layoutControls() {
-        // Measure the controls for the current geometry, after restyling the buttons whose sizes depend on it.
+        // The overlay shares the page viewport, with the root view supplying its safe area and occlusions.
+        controlsView.frame = view.bounds
         let environment = WelcomeControlsLayout.Environment(view: view, traits: traitCollection,
                                                             isSheet: isPresentedAsSheet)
-        updateNavigationButtonSize()
-        WelcomeButtons.setSkip(skipButton, showsIcon: environment.verticalGutter != nil, title: strings.skip)
-        let layout = controlsLayout(in: environment)
-
-        // Round the sheet to match the buttons, then place Back, Skip, and the footer.
+        let layout = controlsView.applyLayout(in: environment)
         let frames = layout.controls
         updateSheetCorners(buttonHeight: frames.back.height)
-        backButton.frame = frames.back
-        skipButton.frame = frames.skip
-        footerView.frame = layout.background
-
-        // Place the primary button in the footer's coordinates, noting whether its width changed.
-        let footerOrigin = layout.background.origin
-        let primaryWidthChanged = abs(primaryButton.bounds.width - frames.primary.width) > 0.5
-        primaryButton.frame = frames.primary.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
-
-        // Resizing inside a rotation's animation does not always reach the button's own layout.
-        // Lay its title out here so it stays centered throughout the same animation.
-        if primaryWidthChanged {
-            primaryButton.setNeedsLayout()
-            primaryButton.layoutIfNeeded()
-        }
-
-        // Place the page indicator, sliding it toward Back's place when it shares a compact bar.
-        pageIndicatorSlide = frames.progressWithoutBack.map { (withoutBack: $0, withBack: frames.progress) }
-        pageControl.frame = frames.progress.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
-        updatePageIndicatorPosition()
 
         // Resize and reposition the pages for the current viewport and reading direction.
         pagingView.isRightToLeft = isRightToLeft
@@ -507,14 +445,6 @@ public final class WelcomeViewController: UIViewController {
         updateFooterBackground()
     }
 
-    /// In a compact bar the primary button drops to the system's standard size, like Back and
-    /// Skip beside it, so the row stays short on a short screen. Elsewhere it's large.
-    private func updateNavigationButtonSize() {
-        let size: UIButton.Configuration.Size = traitCollection.verticalSizeClass == .compact ? .medium : .large
-        guard primaryButton.configuration?.buttonSize != size else { return }
-        primaryButton.configuration?.buttonSize = size
-    }
-
     // MARK: - View Configuration
 
     /// Adds the pager beneath the controls added after it, and connects its paging events.
@@ -530,52 +460,18 @@ public final class WelcomeViewController: UIViewController {
         pagingView.onSettle = { [weak self] in self?.pagesDidSettle() }
     }
 
-    /// Adds Back and Skip, connected to their actions. They fade independently with the pages.
-    private func configureNavigationButtons() {
-        backButton.addTarget(self, action: #selector(goBack), for: .touchUpInside)
-        skipButton.addTarget(self, action: #selector(skip), for: .touchUpInside)
-        presentationContentView.addSubview(backButton)
-        presentationContentView.addSubview(skipButton)
-    }
-
-    /// Creates the footer containing page progress and the primary action.
+    /// Adds the fixed overlay above the pages and routes its actions back to the flow.
     private func configureControls() {
-        // Connect the primary button to advancing the flow.
-        primaryButton.addTarget(self, action: #selector(advance), for: .touchUpInside)
-
-        // Progress is informational; buttons and horizontal swipes drive navigation.
-        pageControl.numberOfPages = state.pages.count
-        pageControl.currentPageIndicatorTintColor = appearance.titleColor
-        pageControl.pageIndicatorTintColor = appearance.captionColor.withAlphaComponent(0.35)
-        pageControl.isUserInteractionEnabled = false
-        pageControl.accessibilityTraits = .staticText
-        pageControl.accessibilityIdentifier = "welcome.progress"
-
-        // Group the page indicator and primary button in the footer, above the pages.
-        footerView.addSubview(pageControl)
-        footerView.addSubview(primaryButton)
-        presentationContentView.addSubview(footerView)
-
-        // On short screens Back and Skip join the footer's bar, so keep them above its background.
-        presentationContentView.bringSubviewToFront(backButton)
-        presentationContentView.bringSubviewToFront(skipButton)
-
-        // Apply the primary button's title font for the current Dynamic Type size.
-        WelcomeButtons.applyPrimaryFont(to: primaryButton, for: traitCollection)
-
-        // Like the first page, the footer starts hidden so it doesn't appear before the entrance.
-        // VoiceOver skips the entrance, so the footer is shown immediately.
-        if entrance != nil, !UIAccessibility.isVoiceOverRunning {
-            isFooterAwaitingEntrance = true
-            setFooterAlpha(0)
-        }
+        controlsView.onBack = { [weak self] in self?.goBack() }
+        controlsView.onSkip = { [weak self] in self?.skip() }
+        controlsView.onAdvance = { [weak self] in self?.advance() }
+        controlsView.onSizeChange = { [weak self] in self?.view.setNeedsLayout() }
+        presentationContentView.addSubview(controlsView)
     }
 
     /// Refreshes the controls from the flow state and the visible scroll position.
     private func updateControls() {
-        // Fade Back and Skip, and point the dots and title, to match the current scroll position.
-        updateNavigationButtonVisibility()
-        updateDisplayedPage()
+        updateControlState()
 
         // Every page is in the scroll view, so keep VoiceOver on the current one rather than
         // letting it wander onto pages off screen.
@@ -583,60 +479,18 @@ public final class WelcomeViewController: UIViewController {
             content.accessibilityElementsHidden = index != state.index
         }
 
-        // Controls stay enabled during transitions so nothing flickers at the edges of the screen
-        // between swipes. Each action decides what a tap mid-transition does. Only a finished
-        // flow disables them.
-        let enabled = !state.isFinished
-        backButton.isEnabled = enabled
-        skipButton.isEnabled = enabled
-        primaryButton.isEnabled = enabled
-
         // Lay out again, since a new primary title may need a different height.
         view.setNeedsLayout()
     }
 
+    /// Supplies the overlay with presentation state, keeping navigation decisions in the controller.
+    private func updateControlState() {
+        controlsView.update(pagePosition: pagingView.position, displayedPage: displayedPage,
+                            isAnimatingPageChange: pageTransition.programmaticDestination != nil,
+                            isEnabled: !state.isFinished)
+    }
+
     // MARK: - Navigation Actions
-
-    /// Fades Back in after the first page and Skip out before the last, following the pages'
-    /// scroll position so both change in step with a swipe or an animated transition.
-    private func updateNavigationButtonVisibility() {
-        // Fade over the first and last page gaps, held back while the footer is still fading in.
-        let position = pagingView.position
-        let lastIndex = CGFloat(state.pages.count - 1)
-        let entrance = footerEntranceVisibility
-        setVisibility(min(max(position, 0), 1) * entrance, of: backButton)
-        setVisibility(min(max(lastIndex - position, 0), 1) * entrance, of: skipButton)
-
-        // Keep the page indicator in step with Back as it fades.
-        updatePageIndicatorPosition()
-    }
-
-    /// Slides the page indicator between Back's place and its own as Back fades, following the
-    /// pages' scroll position so it moves in step with a swipe or an animated transition.
-    private func updatePageIndicatorPosition() {
-        guard let slide = pageIndicatorSlide else { return }
-
-        // Interpolate between the two positions, then convert from the view's coordinates to the footer's.
-        let progress = min(max(pagingView.position, 0), 1)
-        let x = slide.withoutBack.minX + (slide.withBack.minX - slide.withoutBack.minX) * progress
-        let footerOrigin = footerView.frame.origin
-        pageControl.frame = CGRect(x: x - footerOrigin.x, y: slide.withBack.minY - footerOrigin.y,
-                                   width: slide.withBack.width, height: slide.withBack.height)
-    }
-
-    /// Sets a navigation button's opacity, removing it from hit testing and VoiceOver once it's invisible.
-    /// During Continue or Back the opacity animates, so the button is only hidden once that finishes.
-    /// - Parameters:
-    ///   - alpha: The button's opacity.
-    ///   - button: Back or Skip.
-    private func setVisibility(_ alpha: CGFloat, of button: UIButton) {
-        button.alpha = alpha
-        if alpha >= 0.01 {
-            button.isHidden = false
-        } else if pageTransition.programmaticDestination == nil {
-            button.isHidden = true
-        }
-    }
 
     /// Whether pages and controls run from right to left.
     private var isRightToLeft: Bool {
@@ -644,7 +498,7 @@ public final class WelcomeViewController: UIViewController {
     }
 
     /// Advances one page, or returns the final answers when Get Started is tapped.
-    @objc private func advance() {
+    private func advance() {
         guard !state.isFinished else { return }
 
         // During Continue or Back, another tap carries on from that transition's destination.
@@ -670,13 +524,13 @@ public final class WelcomeViewController: UIViewController {
 
     /// Returns to the previous page, or to the one before a transition's destination while
     /// Continue or Back is still moving.
-    @objc private func goBack() {
+    private func goBack() {
         navigate(to: (pageTransition.programmaticDestination ?? state.index) - 1)
     }
 
     /// Ends an unfinished flow without returning its pending answers.
     /// Skipping may interrupt a swipe before the final page settles.
-    @objc private func skip() {
+    private func skip() {
         finish(state.skip())
     }
 
@@ -769,14 +623,14 @@ public final class WelcomeViewController: UIViewController {
 
         // Start the page's media, with the first page's entrance once, and fade the footer in as it ends.
         let entranceDuration = content.activate(animatingEntrance: state.consumeEntranceAnimation())
-        revealFooter(endingWith: entranceDuration)
+        controlsView.reveal(endingWith: entranceDuration)
     }
 
     /// Stops the active page's media and any unfinished entrance animation.
     private func deactivateContent() {
         // Leaving the page before its entrance finishes shows the footer straight away.
         if activeContent != nil {
-            finishFooterEntrance()
+            controlsView.finishEntrance()
         }
 
         // Stop the page's media and entrance, and leave no page active.
@@ -784,92 +638,14 @@ public final class WelcomeViewController: UIViewController {
         activeContent = nil
     }
 
-    // MARK: - Footer Entrance
-
-    /// Fades the footer in over the final moments of the first page's entrance.
-    /// - Parameter entranceDuration: How long the page's entrance runs, or zero to show the footer now.
-    private func revealFooter(endingWith entranceDuration: TimeInterval) {
-        guard isFooterAwaitingEntrance, footerEntranceTask == nil, footerEntranceAnimator == nil else { return }
-        guard entranceDuration > 0 else {
-            finishFooterEntrance()
-            return
-        }
-
-        // A plain fade, starting shortly before the content settles and finishing just after.
-        // The delay is a task rather than the animator's own delay, which would set the final
-        // opacity straight away and leave the invisible button tappable until the fade begins.
-        let delay = max(0, entranceDuration - 0.4)
-        let fadeDuration = min(0.6, entranceDuration)
-        footerEntranceTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled, let self else { return }
-            self.footerEntranceTask = nil
-            self.startFooterFade(duration: fadeDuration)
-        }
-    }
-
-    /// Starts the footer's fade to full opacity.
-    ///
-    /// Kept synchronous rather than awaiting the animator's completion, since `finishFooterEntrance()`
-    /// stops the animator without running completions, which would leave an awaiting task suspended.
-    /// - Parameter duration: How long the fade runs.
-    private func startFooterFade(duration: TimeInterval) {
-        // Fades run at a constant rate throughout the flow; easing reads unevenly on opacity.
-        let animator = UIViewPropertyAnimator(duration: duration, curve: .linear) { [weak self] in
-            self?.setFooterAlpha(1)
-        }
-
-        // Mark the entrance finished once the fade completes.
-        animator.addCompletion { [weak self] _ in
-            self?.footerEntranceAnimator = nil
-            self?.isFooterAwaitingEntrance = false
-        }
-
-        // Retain the animator so a page change can interrupt it, then start the fade.
-        footerEntranceAnimator = animator
-        animator.startAnimation()
-    }
-
-    /// Ends any footer fade and shows the footer at full opacity.
-    private func finishFooterEntrance() {
-        guard isFooterAwaitingEntrance else { return }
-
-        // Cancel a fade that is still waiting to begin.
-        footerEntranceTask?.cancel()
-        footerEntranceTask = nil
-
-        // Stop a fade in progress without running its completion.
-        if let animator = footerEntranceAnimator, animator.state == .active {
-            animator.stopAnimation(true)
-        }
-        footerEntranceAnimator = nil
-
-        // End the entrance with the footer fully shown.
-        isFooterAwaitingEntrance = false
-        setFooterAlpha(1)
-    }
-
-    /// Sets the opacity of the page indicator and primary button together.
-    /// - Parameter alpha: The footer's opacity.
-    private func setFooterAlpha(_ alpha: CGFloat) {
-        // Fade the footer's controls and background together, recording the level for Back and Skip.
-        pageControl.alpha = alpha
-        primaryButton.alpha = alpha
-        footerEntranceVisibility = alpha
-        updateFooterBackground()
-
-        // Back and Skip fade in with the primary button, rather than appearing before it.
-        updateNavigationButtonVisibility()
-    }
-
     /// Shows the control bar's background only while the page in view has content flowing beneath
     /// it, switching mid-swipe as the next page becomes the one mostly on screen.
     private func updateFooterBackground() {
         guard !contentViews.isEmpty else { return }
 
-        // Content more than 8 points beneath the bar shows the background, unless the footer is still hidden.
+        // The overlay waits for its entrance before revealing the background over obscured content.
         let depth = contentViews[pagingView.nearestPage].contentDepthBeneathControls
-        footerView.setShowsBackground(depth > 8 && footerEntranceVisibility > 0.5, animated: isVisible)
+        controlsView.setShowsBackground(depth > 8, animated: isVisible)
     }
 
     // MARK: - Flow Completion
@@ -908,25 +684,8 @@ public final class WelcomeViewController: UIViewController {
         guard !state.isFinished else { return }
 
         // Fade Back and Skip, and blend the footer's background, with the scroll position.
-        updateNavigationButtonVisibility()
+        updateControlState()
         updateFooterBackground()
-        updateDisplayedPage()
-    }
-
-    /// Points the dots and the primary title at the displayed page, touching each only when it changes.
-    private func updateDisplayedPage() {
-        // Move the current dot as soon as the displayed page changes.
-        let page = displayedPage
-        if pageControl.currentPage != page {
-            pageControl.currentPage = page
-        }
-
-        // Offer Get Started for the last page, and lay out again in case the new title wraps differently.
-        let title = page == state.pages.count - 1 ? strings.getStarted : strings.continue
-        if primaryButton.configuration?.title != title {
-            primaryButton.configuration?.title = title
-            view.setNeedsLayout()
-        }
     }
 
     /// Notes where a swipe will land as soon as the user lets go, so the primary button's title

@@ -5,6 +5,102 @@ import XCTest
 /// The controller's frame layout in hosted views, independent of the simulator's screen.
 final class WelcomeLayoutTests: XCTestCase {
 
+    // MARK: - Controls Overlay
+
+    @MainActor
+    func testControlsShareAnOverlayAboveThePages() throws {
+        let controller = WelcomeViewController(pages: [informationPage("first"), informationPage("second")],
+                                               entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        // The overlay belongs to the same presentation content as the pager, so both take part
+        // in the controller's zoom and fade while the shared background stays separate.
+        let overlay: UIView = try find("welcome.controls", in: controller.view)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        XCTAssertTrue(overlay.superview === controller.presentationContentView)
+        XCTAssertTrue(pages.superview === controller.presentationContentView)
+        XCTAssertEqual(overlay.frame, controller.presentationContentView.bounds)
+        XCTAssertEqual(descendants(controller.view).filter {
+            $0.accessibilityIdentifier == "welcome.controls"
+        }.count, 1)
+        let order = controller.presentationContentView.subviews
+        XCTAssertGreaterThan(try XCTUnwrap(order.firstIndex(of: overlay)),
+                             try XCTUnwrap(order.firstIndex(of: pages)))
+
+        // All fixed controls and the decorative footer belong to that one overlay.
+        for identifier in ["welcome.back", "welcome.skip", "welcome.primary", "welcome.progress",
+                           "welcome.footer.background"] {
+            let control: UIView = try find(identifier, in: controller.view)
+            XCTAssertTrue(control.isDescendant(of: overlay), identifier)
+        }
+
+        // The overlay continues to cover the pager when its controls change to a landscape row.
+        controller.view.frame.size = CGSize(width: 844, height: 390)
+        setVerticalSizeClass(.compact, on: controller, in: host)
+        XCTAssertEqual(overlay.frame, controller.presentationContentView.bounds)
+        XCTAssertEqual(overlay.frame, pages.frame)
+    }
+
+    @MainActor
+    func testOverlayReceivesButtonTouchesAndPassesOtherTouchesToThePages() throws {
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second"), informationPage("third")
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        let overlay: UIView = try find("welcome.controls", in: controller.view)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        let back = try navigationButton("welcome.back", in: controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+
+        func center(of view: UIView) -> CGPoint {
+            view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: controller.view)
+        }
+
+        func assertButtonReceivesTouch(_ button: UIButton, file: StaticString = #filePath,
+                                       line: UInt = #line) throws {
+            let hit = try XCTUnwrap(controller.view.hitTest(center(of: button), with: nil),
+                                   file: file, line: line)
+            XCTAssertTrue(hit.isDescendant(of: button), file: file, line: line)
+        }
+
+        func assertTouchReachesPage(_ point: CGPoint, file: StaticString = #filePath,
+                                    line: UInt = #line) throws {
+            XCTAssertNil(overlay.hitTest(overlay.convert(point, from: controller.view), with: nil),
+                         file: file, line: line)
+            let hit = try XCTUnwrap(controller.view.hitTest(point, with: nil), file: file, line: line)
+            // The pager remains an ancestor of the touched view, allowing its pan gesture to
+            // begin anywhere outside an active button, including the noninteractive dots.
+            XCTAssertTrue(hit.isDescendant(of: pages), file: file, line: line)
+        }
+
+        // Back is absent on the first page. Empty space and the indicator are also transparent
+        // to touches, while Skip and Continue remain interactive.
+        XCTAssertFalse(isShown(back))
+        try assertTouchReachesPage(center(of: back))
+        try assertTouchReachesPage(center(of: progress))
+        try assertTouchReachesPage(CGPoint(x: controller.view.bounds.midX, y: controller.view.bounds.midY))
+        try assertButtonReceivesTouch(skip)
+        try assertButtonReceivesTouch(primary)
+
+        // Moving through the flow changes which navigation button receives a touch without
+        // changing the overlay's ability to pass touches through its other regions.
+        try tap("welcome.primary", in: controller)
+        try assertButtonReceivesTouch(back)
+        try assertButtonReceivesTouch(skip)
+        try tap("welcome.primary", in: controller)
+        XCTAssertFalse(isShown(skip))
+        try assertTouchReachesPage(center(of: skip))
+        try assertButtonReceivesTouch(back)
+        try assertButtonReceivesTouch(primary)
+    }
+
     // MARK: - Rotation & Short Screens
 
     @MainActor
@@ -467,6 +563,15 @@ final class WelcomeLayoutTests: XCTestCase {
         XCTAssertNotNil(background.effect)
         XCTAssertNil(background.mask)
         XCTAssertFalse(background.isUserInteractionEnabled)
+
+        // The blur may cover visible page content, but swiping its unoccupied margin must
+        // still reach that page's vertical scroll view through both overlay containers.
+        let overlay: UIView = try find("welcome.controls", in: controller.view)
+        let backgroundFrame = background.convert(background.bounds, to: controller.view)
+        let point = CGPoint(x: backgroundFrame.minX + 2, y: backgroundFrame.midY)
+        XCTAssertNil(overlay.hitTest(overlay.convert(point, from: controller.view), with: nil))
+        let hit = try XCTUnwrap(controller.view.hitTest(point, with: nil))
+        XCTAssertTrue(hit.isDescendant(of: scroll))
 
         // Scrolled to the end, the content finishes above the footer.
         scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height

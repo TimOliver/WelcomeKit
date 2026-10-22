@@ -23,7 +23,7 @@
 import UIKit
 
 /// Measures the fixed controls and the usable page area from the window's current geometry.
-/// It has no view state: the controller supplies measurements and applies the returned frames.
+/// It has no view state: the controls overlay supplies measurements and applies the returned frames.
 @MainActor
 internal struct WelcomeControlsLayout {
 
@@ -124,7 +124,7 @@ internal struct WelcomeControlsLayout {
         let primaryHeight: (CGFloat) -> CGFloat
         let progressDotInset: CGFloat
 
-        /// Measures the controller's live controls. Navigation buttons keep a 44-point touch target.
+        /// Measures the overlay's live controls. Navigation buttons keep a 44-point touch target.
         @MainActor
         init(back: UIButton, skip: UIButton, primary: UIButton, pageControl: UIPageControl) {
             // Measure Back and Skip at their natural size, padded out to the minimum touch target.
@@ -188,7 +188,7 @@ internal struct WelcomeControlsLayout {
         var progressWithoutBack: CGRect? = nil
     }
 
-    /// Everything the controller needs to apply this layout to its controls and pages.
+    /// The overlay's control geometry and the surrounding space available for the controller's pages.
     struct Result {
         let controls: ControlFrames
         let background: CGRect
