@@ -50,7 +50,7 @@
 		06E993C5C205558754F2E03A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		2759C3C22C348F159C90F11B /* WelcomeSheetSizingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeSheetSizingTests.swift; sourceTree = "<group>"; };
 		2934BA2B9869B04DFE62EA1D /* DemoHomeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoHomeViewController.swift; sourceTree = "<group>"; };
-		30C46F0D497885395CA0676E /* WelcomeKitExample.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = WelcomeKitExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		30C46F0D497885395CA0676E /* WelcomeKitExample.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WelcomeKitExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3E3B789F5AF1EA71D6FA06F3 /* WelcomePageContentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomePageContentTests.swift; sourceTree = "<group>"; };
 		4242784A60A7DF3E28EF027F /* WelcomeLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeLayoutTests.swift; sourceTree = "<group>"; };
 		4317C0B2639688B3512D369B /* WelcomePresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomePresentationTests.swift; sourceTree = "<group>"; };
@@ -377,6 +377,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2D9S2U3NJW;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -397,6 +398,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 2D9S2U3NJW;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

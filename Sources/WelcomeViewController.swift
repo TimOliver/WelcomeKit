@@ -64,13 +64,10 @@ public final class WelcomeViewController: UIViewController {
     private let entrance: WelcomeEntrance?
 
     /// Returns to the previous page. Hidden on the first page, and fades with the pages' scroll position.
-    private let backButton = UIButton(type: .system)
+    private lazy var backButton = WelcomeButtons.makeBack(title: strings.back)
 
     /// Ends the flow early. Hidden on the final page, and fades with the pages' scroll position.
-    private let skipButton = UIButton(type: .system)
-
-    /// Whether Skip shows an icon in place of its title, as it does in the vertical bar's gutter.
-    private var skipButtonShowsIcon = false
+    private lazy var skipButton = WelcomeButtons.makeSkip(title: strings.skip)
 
     /// In a compact bar, the page indicator's frames in the view without and with Back beside it.
     private var pageIndicatorSlide: (withoutBack: CGRect, withBack: CGRect)?
@@ -99,7 +96,7 @@ public final class WelcomeViewController: UIViewController {
     private lazy var pagingView = WelcomePagingView(pages: contentViews)
 
     /// Advances to the next page, or completes the flow on the last page.
-    private let primaryButton = UIButton(type: .system)
+    private lazy var primaryButton = WelcomeButtons.makePrimary(textColor: appearance.buttonTextColor)
 
     /// Displays the current position without accepting navigation gestures.
     private let pageControl = UIPageControl()
@@ -407,7 +404,7 @@ public final class WelcomeViewController: UIViewController {
 
         // A new Dynamic Type size rescales the primary button's title.
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            configurePrimaryButtonFont()
+            WelcomeButtons.applyPrimaryFont(to: primaryButton, for: traitCollection)
         }
 
         // Rotating a phone changes its vertical size class, which moves the controls and rearranges
@@ -457,7 +454,7 @@ public final class WelcomeViewController: UIViewController {
         let environment = WelcomeControlsLayout.Environment(view: view, traits: traitCollection,
                                                             isSheet: isPresentedAsSheet)
         updateNavigationButtonSize()
-        setSkipButtonShowsIcon(environment.verticalGutter != nil)
+        WelcomeButtons.setSkip(skipButton, showsIcon: environment.verticalGutter != nil, title: strings.skip)
         let layout = controlsLayout(in: environment)
 
         // Round the sheet to match the buttons, then place Back, Skip, and the footer.
@@ -510,21 +507,6 @@ public final class WelcomeViewController: UIViewController {
         updateFooterBackground()
     }
 
-    /// Shows Skip as an icon, which fits the narrow gutter, or as its title. A double chevron
-    /// reads as jumping ahead, pairs with Back's single chevron, and, unlike a close button, isn't
-    /// expected on the final page, where Skip is hidden.
-    /// - Parameter showsIcon: Whether to show the icon.
-    private func setSkipButtonShowsIcon(_ showsIcon: Bool) {
-        guard showsIcon != skipButtonShowsIcon else { return }
-        skipButtonShowsIcon = showsIcon
-
-        // The forward double chevron mirrors automatically in right-to-left interfaces.
-        let image = showsIcon ? UIImage(systemName: "chevron.forward.2") : nil
-        skipButton.configuration?.title = showsIcon ? nil : strings.skip
-        skipButton.configuration?.image = image
-        skipButton.largeContentImage = image
-    }
-
     /// In a compact bar the primary button drops to the system's standard size, like Back and
     /// Skip beside it, so the row stays short on a short screen. Elsewhere it's large.
     private func updateNavigationButtonSize() {
@@ -548,97 +530,17 @@ public final class WelcomeViewController: UIViewController {
         pagingView.onSettle = { [weak self] in self?.pagesDidSettle() }
     }
 
-    /// Creates Back and Skip with the same appearance, so they can fade independently with the pages.
+    /// Adds Back and Skip, connected to their actions. They fade independently with the pages.
     private func configureNavigationButtons() {
-        // The backward chevron mirrors automatically in right-to-left interfaces.
-        let chevron = UIImage(systemName: "chevron.backward")
-
-        // Use Liquid Glass where it's available, and a blurred capsule on earlier releases.
-        var configuration: UIButton.Configuration
-        if #available(iOS 26.0, *) {
-            configuration = .glass()
-        } else {
-            // Earlier releases draw capsules over a blur because page content can scroll beneath them.
-            configuration = .plain()
-            configuration.cornerStyle = .capsule
-            configuration.background.visualEffect = UIBlurEffect(style: .systemThinMaterial)
-        }
-
-        // Share one foreground color, button size, and symbol weight across both buttons.
-        configuration.baseForegroundColor = .label
-        configuration.buttonSize = .medium
-        configuration.preferredSymbolConfigurationForImage =
-            UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
-
-        // Like bar items, the titles don't grow with Dynamic Type. The Large Content
-        // Viewer shows them enlarged when people with large text sizes press and hold.
-        let font = UIFont.systemFont(ofSize: 19, weight: .regular)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var result = attributes
-            result.font = font
-            return result
-        }
-
-        // Back shows only the chevron, and is padded out to a circle further below.
-        var backConfiguration = configuration
-        backConfiguration.image = chevron
-        backConfiguration.contentInsets = .zero
-
-        // Skip starts with its title, which it swaps for an icon in a vertical bar's gutter.
-        var skipConfiguration = configuration
-        skipConfiguration.title = strings.skip
-        // A little more room around Skip's title than the system gives a capsule.
-        skipConfiguration.contentInsets.leading += 4
-        skipConfiguration.contentInsets.trailing += 4
-
-        // Apply each button's style, accessibility, Large Content Viewer support, and action, then add it.
-        let buttons: [(UIButton, UIButton.Configuration, String, String, Selector)] = [
-            (backButton, backConfiguration, strings.back, "welcome.back", #selector(goBack)),
-            (skipButton, skipConfiguration, strings.skip, "welcome.skip", #selector(skip))
-        ]
-        for (button, configuration, title, identifier, action) in buttons {
-            button.configuration = configuration
-            button.accessibilityIdentifier = identifier
-            button.accessibilityLabel = title
-            button.showsLargeContentViewer = true
-            button.largeContentTitle = title
-            button.addInteraction(UILargeContentViewerInteraction())
-            button.addTarget(self, action: action, for: .touchUpInside)
-            presentationContentView.addSubview(button)
-        }
-        backButton.largeContentImage = chevron
-
-        // The chevron alone is shorter than Skip's title, and a button's background only reaches
-        // its natural size, so Back is padded out to the same 44-point circle that Skip's capsule
-        // reaches, rather than drawing a smaller background inside its touch target.
-        // Measured twice: the style's minimum size masks the chevron's true size on the first pass.
-        var insets = NSDirectionalEdgeInsets.zero
-        for _ in 0..<2 {
-            backButton.configuration?.contentInsets = insets
-            let natural = backButton.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude,
-                                                         height: CGFloat.greatestFiniteMagnitude))
-            insets.top += max(0, (44 - natural.height) / 2)
-            insets.bottom = insets.top
-            insets.leading += max(0, (44 - natural.width) / 2)
-            insets.trailing = insets.leading
-        }
-        backButton.configuration?.contentInsets = insets
+        backButton.addTarget(self, action: #selector(goBack), for: .touchUpInside)
+        skipButton.addTarget(self, action: #selector(skip), for: .touchUpInside)
+        presentationContentView.addSubview(backButton)
+        presentationContentView.addSubview(skipButton)
     }
 
     /// Creates the footer containing page progress and the primary action.
     private func configureControls() {
-        // Use a filled capsule for Continue and Get Started, with space for larger text.
-        var configuration = UIButton.Configuration.filled()
-        // An unset background color lets UIKit use the button's inherited tint.
-        configuration.baseForegroundColor = appearance.buttonTextColor
-        configuration.cornerStyle = .capsule
-        configuration.buttonSize = .large
-        configuration.titleAlignment = .center
-        configuration.titleLineBreakMode = .byWordWrapping
-
-        // Apply the style and connect the button to advancing the flow.
-        primaryButton.configuration = configuration
-        primaryButton.accessibilityIdentifier = "welcome.primary"
+        // Connect the primary button to advancing the flow.
         primaryButton.addTarget(self, action: #selector(advance), for: .touchUpInside)
 
         // Progress is informational; buttons and horizontal swipes drive navigation.
@@ -659,7 +561,7 @@ public final class WelcomeViewController: UIViewController {
         presentationContentView.bringSubviewToFront(skipButton)
 
         // Apply the primary button's title font for the current Dynamic Type size.
-        configurePrimaryButtonFont()
+        WelcomeButtons.applyPrimaryFont(to: primaryButton, for: traitCollection)
 
         // Like the first page, the footer starts hidden so it doesn't appear before the entrance.
         // VoiceOver skips the entrance, so the footer is shown immediately.
@@ -667,23 +569,6 @@ public final class WelcomeViewController: UIViewController {
             isFooterAwaitingEntrance = true
             setFooterAlpha(0)
         }
-    }
-
-    /// Lets the primary button configuration apply its scaled title font across state changes.
-    private func configurePrimaryButtonFont() {
-        // Supply the scaled headline font through the configuration, so every button state keeps it.
-        let headlineFont = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
-        primaryButton.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var result = attributes
-            result.font = headlineFont
-            return result
-        }
-
-        // Let the title wrap and stay centered at large sizes, then lay out for its new size.
-        primaryButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        primaryButton.titleLabel?.numberOfLines = 0
-        primaryButton.titleLabel?.textAlignment = .center
-        view.setNeedsLayout()
     }
 
     /// Refreshes the controls from the flow state and the visible scroll position.
