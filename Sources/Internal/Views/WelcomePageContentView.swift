@@ -78,6 +78,9 @@ internal final class WelcomePageContentView: UIView {
     /// by only a few points when content nearly fits.
     private static let minimumFittingPadding: CGFloat = 8
 
+    /// The space between the media and text when they sit in one column.
+    private static let mediaTextGap: CGFloat = 24
+
     /// The space between the text and media columns when they sit side by side.
     private static let columnGap: CGFloat = 40
 
@@ -285,7 +288,7 @@ internal final class WelcomePageContentView: UIView {
     /// - Parameter width: The content column's width.
     /// - Returns: The column's height, without the padding the page keeps around it.
     func stackedHeight(forWidth width: CGFloat) -> CGFloat {
-        let mediaHeight = mediaView == nil ? 0 : mediaSize(.stacked, fitting: CGSize(width: width, height: 0)).height + 36
+        let mediaHeight = mediaView == nil ? 0 : mediaSize(.stacked, fitting: CGSize(width: width, height: 0)).height + Self.mediaTextGap
         return mediaHeight + layoutText(width: width, origin: nil).height
     }
 
@@ -373,7 +376,7 @@ internal final class WelcomePageContentView: UIView {
                 let size = mediaSize(.stacked, fitting: CGSize(width: width, height: 0))
                 let mediaX = effectiveUserInterfaceLayoutDirection == .rightToLeft ? width - size.width : 0
                 mediaView.setLayoutFrame(CGRect(x: mediaX, y: 0, width: size.width, height: size.height))
-                mediaSpace = size.height + 36
+                mediaSpace = size.height + Self.mediaTextGap
             }
 
             // Lay out the text below the media, and total the column's height.
