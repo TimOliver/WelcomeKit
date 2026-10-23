@@ -50,13 +50,13 @@ final class WelcomeKitExampleUITests: XCTestCase {
         // The last page has no Skip, and swiping past it doesn't finish the flow.
         XCTAssertFalse(app.buttons["welcome.skip"].exists)
         app.scrollViews["welcome.content.samples"].swipeLeft()
-        XCTAssertFalse(app.staticTexts["example.result"].exists)
+        XCTAssertFalse(app.cells["example.result.status"].exists)
 
         // Only Get Started finishes the flow and reports the selected answer.
         XCTAssertTrue(app.buttons["welcome.primary"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.buttons["welcome.primary"].label, "Get Started")
         tapPrimary()
-        waitForHome(result: "Add starter projects: Yes")
+        waitForHome(status: "Completed", starterProjects: "Added")
         capture("06-home-selected")
     }
 
@@ -69,26 +69,26 @@ final class WelcomeKitExampleUITests: XCTestCase {
 
         // Skipping reports a plain skip rather than the pending selection.
         app.buttons["welcome.skip"].tap()
-        waitForHome(result: "Skipped")
+        waitForHome(status: "Skipped")
         capture("07-home-skipped")
     }
 
-    func testStartOverClearsSelectionsAndShowsTheLatestCompletedAnswer() {
+    func testPresentAgainClearsSelectionsAndShowsTheLatestCompletedAnswer() {
         // Finish the flow once with the option selected.
         advanceToSamples()
         let option = revealSamplesOption()
         XCTAssertFalse(option.isSelected)
         option.tap()
         tapPrimary()
-        waitForHome(result: "Add starter projects: Yes")
+        waitForHome(status: "Completed", starterProjects: "Added")
 
-        // Starting over clears the selection, and finishing again shows the new answer.
-        revealStartOverButton().tap()
+        // Presenting again clears the selection, and finishing again shows the new answer.
+        revealPresentButton().tap()
         waitForPage("welcome")
         advanceToSamples()
         XCTAssertFalse(revealSamplesOption().isSelected)
         tapPrimary()
-        waitForHome(result: "Add starter projects: No")
+        waitForHome(status: "Completed", starterProjects: "Not added")
     }
 
     // MARK: - Accessibility & Rotation
@@ -116,19 +116,19 @@ final class WelcomeKitExampleUITests: XCTestCase {
         XCTAssertTrue(option.isSelected)
         capture("05-accessibility-landscape")
         tapPrimary()
-        waitForHome(result: "Add starter projects: Yes")
+        waitForHome(status: "Completed", starterProjects: "Added")
 
         // The home screen's result can be scrolled into view.
-        let result = app.staticTexts["example.result"]
+        let result = app.cells["example.result.status"]
         for _ in 0..<4 where !result.isHittable {
             app.swipeUp()
         }
         XCTAssertTrue(result.isHittable)
 
-        // Start Over is reachable too, and returns to the first page.
-        let startOver = revealStartOverButton()
+        // Present Again is reachable too, and returns to the first page.
+        let presentAgain = revealPresentButton()
         capture("08-home-accessibility-landscape")
-        startOver.tap()
+        presentAgain.tap()
         XCTAssertTrue(app.scrollViews["welcome.content.welcome"].waitForExistence(timeout: 5))
     }
 
@@ -184,24 +184,36 @@ final class WelcomeKitExampleUITests: XCTestCase {
         XCTAssertEqual(page.frame.minX, pages.frame.minX, accuracy: 0.5, "\(id) did not settle")
     }
 
-    /// Checks the native navigation title and the latest outcome shown by the host.
-    private func waitForHome(result expectedResult: String) {
-        // The home screen shows its title and the expected outcome.
+    /// Checks the native navigation title and the latest outcome listed by the host.
+    /// - Parameters:
+    ///   - status: The expected Status row value.
+    ///   - starterProjects: The expected Starter projects row value, or `nil` if the row should be absent.
+    private func waitForHome(status: String, starterProjects: String? = nil) {
+        // The home screen shows its title and the expected status.
         XCTAssertTrue(app.navigationBars["WelcomeKit"].waitForExistence(timeout: 5))
-        let result = app.staticTexts["example.result"]
-        XCTAssertTrue(result.waitForExistence(timeout: 5))
-        XCTAssertEqual(result.label, expectedResult)
+        let statusRow = app.cells["example.result.status"]
+        XCTAssertTrue(statusRow.waitForExistence(timeout: 5))
+        XCTAssertEqual(statusRow.value as? String, status)
 
-        // Start Over is available, and the flow's controls are gone.
-        let startOver = app.buttons["example.startOver"]
-        XCTAssertTrue(startOver.waitForExistence(timeout: 5))
-        XCTAssertEqual(startOver.label, "Start Over")
+        // The starter projects row appears only for a completed flow.
+        let samplesRow = app.cells["example.result.samples"]
+        if let starterProjects {
+            XCTAssertTrue(samplesRow.exists)
+            XCTAssertEqual(samplesRow.value as? String, starterProjects)
+        } else {
+            XCTAssertFalse(samplesRow.exists)
+        }
+
+        // Present Again is available, and the flow's controls are gone.
+        let presentAgain = app.buttons["example.present"]
+        XCTAssertTrue(presentAgain.waitForExistence(timeout: 5))
+        XCTAssertEqual(presentAgain.label, "Present Again")
         XCTAssertFalse(app.buttons["welcome.primary"].exists)
     }
 
     /// Keeps the host's action reachable when larger text needs vertical scrolling.
-    private func revealStartOverButton() -> XCUIElement {
-        let button = app.buttons["example.startOver"]
+    private func revealPresentButton() -> XCUIElement {
+        let button = app.buttons["example.present"]
         for _ in 0..<4 where !button.isHittable {
             app.swipeUp()
         }

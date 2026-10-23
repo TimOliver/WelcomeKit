@@ -8,52 +8,91 @@
 import UIKit
 import WelcomeKit
 
-/// Shows the latest welcome result and lets the user start another flow.
+/// Describes the library, lists what the latest welcome flow returned, and lets the user present another.
 @MainActor
 final class DemoHomeViewController: UIViewController {
 
+    // MARK: - Result Rows
+
+    /// One row of the result section.
+    private enum Row {
+
+        /// Invites the user to present the flow, before any flow has finished.
+        case placeholder
+
+        /// A named part of the outcome, with its value on the trailing side.
+        /// - Parameters:
+        ///   - title: The name of the reported value.
+        ///   - value: The value the flow returned.
+        ///   - color: The value's text color.
+        ///   - identifier: The row's accessibility identifier, used by the UI tests.
+        case value(title: String, value: String, color: UIColor, identifier: String)
+    }
+
     // MARK: - Private Properties
 
-    /// Creates a fresh welcome flow when the user taps Start Over.
-    private let onStartOver: () -> Void
+    /// Presents a fresh welcome flow when the user taps the button.
+    private let onPresent: () -> Void
 
-    /// Keeps the result and button reachable at larger text sizes.
-    private let scrollView = UIScrollView()
+    /// The inset grouped table that hosts the description, results, and button.
+    private let tableView = UITableView(frame: .zero, style: .insetGrouped)
 
-    /// Displays the completed choice, or indicates that the flow was skipped.
-    private let resultLabel = UILabel()
+    /// Explains what WelcomeKit does, in the table's header above the results.
+    private let descriptionLabel = UILabel.example(
+        "WelcomeKit presents a polished, multi-page welcome flow in your UIKit app, " +
+        "complete with custom media, options, and support for every screen size.",
+        style: .body, color: ExampleTheme.secondary
+    )
 
-    /// Starts a new flow with its default selections.
-    private let startOverButton = UIButton(type: .system)
+    /// Holds the description as the table's header view.
+    private let headerView = UIView()
+
+    /// Holds the button as the table's footer view.
+    private let footerView = UIView()
+
+    /// Presents a new flow with its default selections.
+    private let presentButton = UIButton(type: .system)
+
+    /// The rows describing the latest outcome. Before any flow finishes, a placeholder.
+    private var rows: [Row] = [.placeholder]
 
     // MARK: - View Creation
 
-    /// Creates the screen the welcome flow presents over. It shows no result until the first flow finishes.
-    init(onStartOver: @escaping () -> Void) {
-        self.onStartOver = onStartOver
+    /// Creates the screen the welcome flow presents over. It shows a placeholder until the first flow finishes.
+    init(onPresent: @escaping () -> Void) {
+        self.onPresent = onPresent
         super.init(nibName: nil, bundle: nil)
 
-        // Use a large title, and keep the result hidden until there is one to show.
+        // Use a large title above the description.
         title = "WelcomeKit"
         navigationItem.largeTitleDisplayMode = .always
-        resultLabel.isHidden = true
     }
 
-    /// Summarizes the latest outcome without carrying choices over from earlier flows.
+    /// Lists the latest outcome without carrying choices over from earlier flows.
     /// - Parameter outcome: What the most recent welcome flow returned.
     func show(_ outcome: WelcomeOutcome) {
-        // Describe the sample choice, or note that the user skipped the flow.
+        // Report the status, and the sample choice when the user completed the flow.
         switch outcome {
         case .completed(let answers):
             let selected = answers[.addSamples] == true
-            resultLabel.text = "Add starter projects: \(selected ? "Yes" : "No")"
+            rows = [
+                .value(title: "Status", value: "Completed", color: .systemGreen,
+                       identifier: "example.result.status"),
+                .value(title: "Starter projects", value: selected ? "Added" : "Not added",
+                       color: .secondaryLabel, identifier: "example.result.samples")
+            ]
         case .skipped:
-            resultLabel.text = "Skipped"
+            rows = [
+                .value(title: "Status", value: "Skipped", color: .secondaryLabel,
+                       identifier: "example.result.status")
+            ]
         }
 
-        // Reveal the label and remeasure it, since its text may now wrap differently.
-        resultLabel.isHidden = false
-        view.setNeedsLayout()
+        // Show the new rows, and retitle the button now that a flow has run.
+        // Before the view loads, viewDidLoad applies both instead.
+        guard isViewLoaded else { return }
+        tableView.reloadData()
+        updateButtonTitle()
     }
 
     required init?(coder: NSCoder) {
@@ -62,43 +101,48 @@ final class DemoHomeViewController: UIViewController {
 
     // MARK: - View Lifecycle
 
-    /// Adds the result and a standard button beneath the navigation bar's large title.
+    /// Uses the table as the root view, so the large title collapses as its content scrolls.
+    override func loadView() {
+        view = tableView
+    }
+
+    /// Configures the table, with the description in its header and a standard button in its footer.
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        // Fill the screen with a scroll view that bounces even when its content fits.
-        view.backgroundColor = .systemBackground
+        // Show the result rows on the plain background, without selection.
         view.accessibilityIdentifier = "example.home"
+        tableView.backgroundColor = .systemBackground
+        tableView.allowsSelection = false
+        tableView.dataSource = self
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
 
         // Let the content column set the view's margins, which are shared with the navigation bar,
-        // so the large title lines up with the result and button below it.
+        // so the large title lines up with the description and the inset section below it.
         viewRespectsSystemMinimumLayoutMargins = false
-        scrollView.alwaysBounceVertical = true
-        view.addSubview(scrollView)
 
-        // Show the result in multiline body text that follows Dynamic Type.
-        resultLabel.font = .preferredFont(forTextStyle: .body)
-        resultLabel.adjustsFontForContentSizeCategory = true
-        resultLabel.numberOfLines = 0
-        resultLabel.accessibilityIdentifier = "example.result"
-        scrollView.addSubview(resultLabel)
+        // Introduce the library above the results, in secondary text that follows Dynamic Type.
+        headerView.addSubview(descriptionLabel)
+        tableView.tableHeaderView = headerView
 
         // Configure a large filled button whose title can wrap at larger text sizes.
         var configuration = UIButton.Configuration.filled()
-        configuration.title = "Start Over"
         configuration.buttonSize = .large
+        configuration.cornerStyle = .capsule
         configuration.titleLineBreakMode = .byWordWrapping
-        startOverButton.configuration = configuration
-        startOverButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        startOverButton.titleLabel?.numberOfLines = 0
-        startOverButton.accessibilityIdentifier = "example.startOver"
-        startOverButton.addTarget(self, action: #selector(startOver), for: .touchUpInside)
-        scrollView.addSubview(startOverButton)
+        presentButton.configuration = configuration
+        presentButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        presentButton.titleLabel?.numberOfLines = 0
+        presentButton.accessibilityIdentifier = "example.present"
+        presentButton.addTarget(self, action: #selector(presentWelcome), for: .touchUpInside)
+        footerView.addSubview(presentButton)
+        tableView.tableFooterView = footerView
+        updateButtonTitle()
     }
 
     /// Sets the side margins to a centered column of up to 520 points, clear of the safe area.
-    /// The navigation bar receives the same leading margin, so the large title starts at the
-    /// same edge as the content.
+    /// The inset grouped section follows these margins, and the navigation bar receives the same
+    /// leading margin, so the large title starts at the same edge as the content.
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
 
@@ -120,31 +164,27 @@ final class DemoHomeViewController: UIViewController {
         }
     }
 
-    /// Measures both controls at the available width and lets UIKit adjust for the navigation bar.
+    /// Sizes the header and footer to their content within the column between the view's margins.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
 
         // Fill the column between the view's margins, which the large title shares.
-        scrollView.frame = view.bounds
         let width = max(0, view.bounds.width - view.layoutMargins.left - view.layoutMargins.right)
         let x = view.layoutMargins.left
         let fittingSize = CGSize(width: width, height: .greatestFiniteMagnitude)
 
-        // Place the result label at the top of the column.
-        let resultHeight = ceil(resultLabel.sizeThatFits(fittingSize).height)
-        resultLabel.frame = CGRect(x: x, y: 24, width: width, height: resultHeight)
+        // Place the description at the top of the header, leaving a little room above the results.
+        let descriptionHeight = ceil(descriptionLabel.sizeThatFits(fittingSize).height)
+        descriptionLabel.frame = CGRect(x: x, y: 8, width: width, height: descriptionHeight)
+        resize(headerView, height: descriptionLabel.frame.maxY + 8) { tableView.tableHeaderView = $0 }
 
-        // Place the button below the result, keeping at least a 44-point touch target.
-        let buttonHeight = max(44, ceil(startOverButton.sizeThatFits(fittingSize).height))
-        startOverButton.frame = CGRect(x: x, y: resultLabel.frame.maxY + 24,
-                                       width: width, height: buttonHeight)
-
-        // Let the content scroll once the button extends past the bottom of the screen.
-        scrollView.contentSize = CGSize(width: scrollView.bounds.width,
-                                        height: startOverButton.frame.maxY + 24)
+        // Place the button below the results, keeping at least a 50-point touch target.
+        let buttonHeight = max(50, ceil(presentButton.sizeThatFits(fittingSize).height))
+        presentButton.frame = CGRect(x: x, y: 8, width: width, height: buttonHeight)
+        resize(footerView, height: presentButton.frame.maxY + 24) { tableView.tableFooterView = $0 }
     }
 
-    /// Remeasures the controls after UIKit updates their Dynamic Type fonts.
+    /// Remeasures the header and footer after UIKit updates their Dynamic Type fonts.
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
 
@@ -153,10 +193,85 @@ final class DemoHomeViewController: UIViewController {
         }
     }
 
+    // MARK: - Private Helpers
+
+    /// Changes a table header or footer view's height, then reinstalls it, since the table
+    /// only reads the height of these views when they are assigned.
+    /// - Parameters:
+    ///   - supplementaryView: The header or footer view to resize.
+    ///   - height: The height that fits its content.
+    ///   - install: Assigns the view back to the table.
+    private func resize(_ supplementaryView: UIView, height: CGFloat, install: (UIView) -> Void) {
+        guard supplementaryView.frame.height != height else { return }
+        supplementaryView.frame.size.height = height
+        install(supplementaryView)
+    }
+
+    /// Invites the user to present the flow for the first time, or to present it again once it has run.
+    private func updateButtonTitle() {
+        let hasResult: Bool
+        if case .placeholder = rows.first { hasResult = false } else { hasResult = true }
+        presentButton.configuration?.title = hasResult ? "Present Again" : "Present WelcomeKit"
+    }
+
     // MARK: - Actions
 
     /// Asks the coordinator to present fresh page definitions.
-    @objc private func startOver() {
-        onStartOver()
+    @objc private func presentWelcome() {
+        onPresent()
+    }
+}
+
+// MARK: - Table View Data Source
+
+extension DemoHomeViewController: UITableViewDataSource {
+
+    /// A single section lists the result.
+    func numberOfSections(in tableView: UITableView) -> Int {
+        1
+    }
+
+    /// One row per reported value, or the placeholder before any flow finishes.
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        rows.count
+    }
+
+    /// Labels the section with the standard grouped header style.
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        "Result"
+    }
+
+    /// Configures a centered placeholder, or a value row with its value on the trailing side.
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
+
+        switch rows[indexPath.row] {
+        case .placeholder:
+            // Center a short invitation in secondary text, padded like a taller row.
+            var content = UIListContentConfiguration.cell()
+            content.text = "Present the welcome flow to see the options it returns."
+            content.textProperties.color = .secondaryLabel
+            content.textProperties.alignment = .center
+            content.directionalLayoutMargins.top = 16
+            content.directionalLayoutMargins.bottom = 16
+            cell.contentConfiguration = content
+            cell.accessibilityIdentifier = "example.result.placeholder"
+            cell.accessibilityLabel = nil
+            cell.accessibilityValue = nil
+
+        case let .value(title, value, color, identifier):
+            // Show the name on the leading side and its value on the trailing side.
+            var content = UIListContentConfiguration.valueCell()
+            content.text = title
+            content.secondaryText = value
+            content.secondaryTextProperties.color = color
+            cell.contentConfiguration = content
+
+            // Expose the value separately from its name, so VoiceOver and the UI tests can read it.
+            cell.accessibilityIdentifier = identifier
+            cell.accessibilityLabel = title
+            cell.accessibilityValue = value
+        }
+        return cell
     }
 }

@@ -17,6 +17,6 @@ Each media view lives in its own file under `Sources/Media`, with its supporting
 
 The example uses the UIKit scene lifecycle. `SceneDelegate` creates a `UIWindow` attached to its `UIWindowScene` and retains the window's `ExampleCoordinator`. The scene manifest configures one application scene; the app supports a single window.
 
-`ExampleCoordinator` starts onboarding on every app launch and displays its latest outcome. Get Started produces **Add starter projects: Yes** or **Add starter projects: No**, matching the completed choice; Skip produces **Skipped**. The result screen uses a native navigation controller with a large **WelcomeKit** title, one outcome label, and a **Start Over** button. Starting over creates a fresh flow with the starter-project option off.
+`ExampleCoordinator` starts onboarding on every app launch and displays its latest outcome. The result screen is an inset grouped table beneath a native navigation controller's large **WelcomeKit** title, with a short description of the library above a **Result** section. Get Started lists a **Completed** status and whether starter projects were **Added** or **Not added**; Skip lists a **Skipped** status. Before any flow finishes, the section shows a placeholder, visible behind the sheet on wide screens. The **Present Again** button creates a fresh flow with the starter-project option off.
 
 The example keeps no persistent state. Artwork and starter projects are original placeholders used to demonstrate page content and option handling.
