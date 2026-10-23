@@ -91,6 +91,11 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # Measure the library itself, which the example app links as a package, as well as the app.
+      gatherCoverageData: true
+      coverageTargets:
+        - WelcomeKitExample
+        - package: WelcomeKit/WelcomeKit
       targets:
         - WelcomeKitExampleTests
         - WelcomeKitExampleUITests
