@@ -187,26 +187,50 @@ public final class WelcomeViewController: UIViewController {
                                   usesAccessibilityText: traitCollection.preferredContentSizeCategory.isAccessibilityCategory)
     }
 
+    /// Everything the measured sheet size depends on besides the pages' own content, which stays
+    /// fixed for the life of the flow. The controls report title and font changes separately.
+    private struct SheetMeasurementInputs: Equatable {
+        let sheetLayout: WelcomeSheetLayout
+        let verticalSizeClass: UIUserInterfaceSizeClass
+        let contentSizeCategory: UIContentSizeCategory
+        let safeAreaInsets: UIEdgeInsets
+        let isRightToLeft: Bool
+    }
+
+    /// The inputs the current preferred size was measured with, or `nil` when it needs measuring
+    /// again. Measuring every page is expensive, and layout runs often, such as during swipes.
+    private var sheetMeasurementInputs: SheetMeasurementInputs?
+
     /// Sizes the sheet to the flow unless the host chose a size: as wide as the content and its
     /// margins, and tall enough for the tallest page between the controls. Smaller portrait
     /// windows cap that height to leave the app visible around the sheet; taller pages scroll.
-    /// Runs on every layout pass, by which time trait changes have reached every page's text.
+    /// Runs on every layout pass, by which time trait changes have reached every page's text,
+    /// but measures again only when something the size depends on has changed.
     private func updateSheetSize() {
         guard !hasHostPreferredContentSize else { return }
 
+        // Skip measuring when nothing the size depends on has changed since the last time.
+        let inputs = SheetMeasurementInputs(
+            sheetLayout: sheetLayout, verticalSizeClass: traitCollection.verticalSizeClass,
+            contentSizeCategory: traitCollection.preferredContentSizeCategory,
+            safeAreaInsets: view.safeAreaInsets, isRightToLeft: isRightToLeft
+        )
+        guard inputs != sheetMeasurementInputs else { return }
+        sheetMeasurementInputs = inputs
+
         // Assign only a changed size, since every assignment asks the presentation to lay out again.
-        let size = measuredSheetSize()
+        let size = measuredSheetSize(sheetLayout: inputs.sheetLayout)
         if super.preferredContentSize != size {
             super.preferredContentSize = size
         }
     }
 
     /// Measures the sheet from the tallest page and the controls the sheet layout keeps around it.
+    /// - Parameter sheetLayout: The sizing policy for the window the sheet floats in.
     /// - Returns: The measured size, using the actual width the screen can offer. Wide sheets
     ///   fit their side-by-side pages; small portrait sheets cap their height and let pages scroll.
-    private func measuredSheetSize() -> CGSize {
+    private func measuredSheetSize(sheetLayout: WelcomeSheetLayout) -> CGSize {
         // Find the sheet's width from the content width and its margins, within the space available.
-        let sheetLayout = self.sheetLayout
         let maximumContentWidth = max(1, appearance.maximumContentWidth)
         let width = sheetLayout.width(forContentWidth: maximumContentWidth,
                                       horizontalMargin: WelcomePageContentView.horizontalMargin)
@@ -455,7 +479,11 @@ public final class WelcomeViewController: UIViewController {
         controlsView.onBack = { [weak self] in self?.goBack() }
         controlsView.onSkip = { [weak self] in self?.skip() }
         controlsView.onAdvance = { [weak self] in self?.advance() }
-        controlsView.onSizeChange = { [weak self] in self?.view.setNeedsLayout() }
+        controlsView.onSizeChange = { [weak self] in
+            // A new title or font changes the space the controls leave the pages, so measure again.
+            self?.sheetMeasurementInputs = nil
+            self?.view.setNeedsLayout()
+        }
         presentationContentView.addSubview(controlsView)
     }
 

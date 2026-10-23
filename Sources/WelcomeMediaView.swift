@@ -22,48 +22,50 @@
 
 import UIKit
 
+/// Where a page places its media relative to its text.
+public enum WelcomeMediaPlacement: Sendable {
+
+    /// Above the text, in one column, as on a tall screen.
+    case aboveText
+
+    /// In its own column beside the text, as on a phone in landscape or in a wide sheet.
+    case besideText
+}
+
 /// A view displayed above a page's text. Conforming views measure themselves for the
-/// available width and can respond when their page becomes active or inactive.
+/// available space and can respond when their page becomes active or inactive.
 /// WelcomeKit assigns the view's frame; the view lays out its own children in `layoutSubviews()`.
 @MainActor
 public protocol WelcomeMediaView: UIView {
 
-    /// Returns the view's height for the supplied width, in points.
-    /// Called during page layout, including when the available width or Dynamic Type size changes.
-    /// Text-bearing media should measure its layout at the supplied width instead of scaling down its text.
-    /// The default implementation returns the height of `sizeThatFits(_:)` for the supplied width.
-    func preferredHeight(forWidth width: CGFloat) -> CGFloat
-
-    /// Returns the view's width when it sits above the page's text, in points.
-    /// - Parameter width: The page's width, which is the widest the view may be.
-    /// - Returns: The view's preferred width. WelcomeKit aligns a narrower view with the text at
-    ///   the page's leading edge, which keeps it clear of Skip should a scrolling page lay out
-    ///   into the navigation row. The default implementation uses the full width.
-    func preferredWidth(fitting width: CGFloat) -> CGFloat
-
-    /// The region occupied by the artwork or controls, in the view's local coordinates.
-    /// Used by the default `contentIntersects(_:)` implementation after layout. The default is
-    /// `bounds`; override it when the view has empty margins that can safely share the navigation
-    /// row. Include any decoration that needs to stay clear.
-    var contentBounds: CGRect { get }
+    /// Returns the view's size where the page places it, in points.
+    /// Called during page layout, including when the available space or Dynamic Type size changes,
+    /// and when WelcomeKit measures pages to size its sheet. Text-bearing media should measure its
+    /// layout at the supplied width instead of scaling down its text.
+    /// - Parameters:
+    ///   - size: The widest the view may be, and the most height it may take without the page
+    ///     scrolling. Above the text, the height is unlimited. Beside the text, it's the height the
+    ///     screen has available, or unlimited while WelcomeKit measures pages for its sheet.
+    ///   - placement: Whether the view sits above the page's text or beside it.
+    /// - Returns: The view's preferred size. WelcomeKit caps the width at `size.width`. Above the
+    ///   text, a narrower view aligns with the text at the page's leading edge, which keeps it clear
+    ///   of Skip should a scrolling page lay out into the navigation row. Beside the text, a
+    ///   narrower view sits centered in its column, and a taller one makes the page scroll.
+    ///   The default implementation uses the full width and the height of `sizeThatFits(_:)` at
+    ///   that width, in either placement.
+    func preferredSize(fitting size: CGSize, placement: WelcomeMediaPlacement) -> CGSize
 
     /// Whether the supplied rectangle overlaps artwork or controls that must stay clear of navigation.
     /// - Parameter rect: A navigation button's rectangle in this view's local coordinates.
     /// - Returns: `true` if placing the button there would obscure content. The default checks
-    ///   `contentBounds`, preserving rectangular clearance for existing media views.
+    ///   `bounds`, so the whole view stays clear.
     /// WelcomeKit calls this after layout when deciding whether a tall page can rise beside Back
-    /// or Skip. Override it for separate or irregular shapes whose combined bounding rectangle
-    /// includes empty space. Include any desired shadow clearance. Use the media's resting layout,
-    /// allowing for all positions of animated artwork; the page's entrance transform is excluded.
+    /// or Skip. Override it when the view has empty margins, or separate or irregular shapes whose
+    /// combined bounding rectangle includes empty space. Include any decoration or shadow that
+    /// needs to stay clear. Use the media's resting layout, allowing for all positions of
+    /// animated artwork; the page's entrance transform is excluded.
     /// This is a layout query, independent of the view's touch handling.
     func contentIntersects(_ rect: CGRect) -> Bool
-
-    /// Returns the view's size when it sits beside the page's text, as on a phone in landscape.
-    /// - Parameter size: The widest the view may be, and the height available without scrolling.
-    /// - Returns: The view's preferred size. WelcomeKit caps the width at `size.width` and centers
-    ///   narrower media in its column. A taller height is allowed; the page then scrolls.
-    ///   The default implementation uses the full width and `preferredHeight(forWidth:)`.
-    func preferredSize(fitting size: CGSize) -> CGSize
 
     /// The narrowest the view should be when it sits beside the page's text, in points.
     /// When the usual split between the columns leaves the media narrower than this, WelcomeKit
@@ -84,23 +86,14 @@ public protocol WelcomeMediaView: UIView {
 /// Default values for the WelcomeMediaView protocol
 public extension WelcomeMediaView {
 
-    /// Measures the view with an unbounded height at the supplied width.
-    func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-        sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    /// Takes the full width, measuring the view with an unbounded height at that width.
+    func preferredSize(fitting size: CGSize, placement: WelcomeMediaPlacement) -> CGSize {
+        let height = sizeThatFits(CGSize(width: size.width, height: .greatestFiniteMagnitude)).height
+        return CGSize(width: size.width, height: height)
     }
-
-    func preferredWidth(fitting width: CGFloat) -> CGFloat {
-        width
-    }
-
-    var contentBounds: CGRect { bounds }
 
     func contentIntersects(_ rect: CGRect) -> Bool {
-        contentBounds.intersects(rect)
-    }
-
-    func preferredSize(fitting size: CGSize) -> CGSize {
-        CGSize(width: size.width, height: preferredHeight(forWidth: size.width))
+        bounds.intersects(rect)
     }
 
     var minimumWidthBesideText: CGFloat { 0 }

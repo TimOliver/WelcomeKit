@@ -48,14 +48,10 @@ internal final class WelcomeImageView: UIImageView, WelcomeMediaView {
 
     // MARK: - Media Sizing
 
-    /// Preserves the image's aspect ratio without dividing by an invalid image width.
-    func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-        guard let image = image, image.size.width > 0 else { return 0 }
-        return width * image.size.height / image.size.width
-    }
-
-    /// Beside the text, scales the image to fit both the column and the screen's height.
-    func preferredSize(fitting size: CGSize) -> CGSize {
+    /// Scales the image to fit the available width, and beside the text the screen's height as
+    /// well, preserving its aspect ratio without dividing by an invalid image size. Above the
+    /// text the height is unlimited, so the image always fills the width there.
+    func preferredSize(fitting size: CGSize, placement: WelcomeMediaPlacement) -> CGSize {
         guard let image = image, image.size.width > 0, image.size.height > 0 else { return .zero }
         let scale = min(size.width / image.size.width, size.height / image.size.height)
         return CGSize(width: image.size.width * scale, height: image.size.height * scale)

@@ -443,7 +443,7 @@ internal final class WelcomePageContentView: UIView {
             if let mediaView {
                 // Media narrower than the column sits at its leading edge, aligned with the text,
                 // which keeps it clear of Skip should the page lay out into the navigation row.
-                let size = mediaSize(.stacked, fitting: CGSize(width: width, height: 0))
+                let size = mediaSize(.aboveText, fitting: CGSize(width: width, height: .greatestFiniteMagnitude))
                 if applying {
                     mediaView.setLayoutFrame(CGRect(origin: .zero, size: size)
                         .mirrored(in: compositionBounds, when: isRightToLeft))
@@ -460,7 +460,7 @@ internal final class WelcomePageContentView: UIView {
         // The media chooses its own size within its column, so narrow media isn't stretched.
         // Measure the text and media in their own columns, and use whichever is taller.
         let columns = sideBySideColumns(forWidth: width, mediaView: mediaView)
-        let media = mediaSize(.sideBySide, fitting: CGSize(width: columns.media, height: mediaHeightLimit))
+        let media = mediaSize(.besideText, fitting: CGSize(width: columns.media, height: mediaHeightLimit))
         let text = layoutText(width: columns.text, origin: nil)
         let height = max(text.height, media.height)
         guard applying else { return height }
@@ -529,32 +529,18 @@ internal final class WelcomePageContentView: UIView {
     /// alone, so the controller can measure pages for the sheet at any time. Media may be narrower
     /// than its column; the page then aligns it with the text.
     /// - Parameters:
-    ///   - arrangement: Whether the media sits above the text or beside it.
+    ///   - placement: Whether the media sits above the text or beside it.
     ///   - space: The column's width, and beside the text, the height available without scrolling.
     /// - Returns: The media's size, with its width capped at the column and invalid values replaced.
-    private func mediaSize(_ arrangement: Arrangement, fitting space: CGSize) -> CGSize {
+    private func mediaSize(_ placement: WelcomeMediaPlacement, fitting space: CGSize) -> CGSize {
         guard let mediaView, space.width > 0 else { return .zero }
+        let preferred = mediaView.preferredSize(fitting: space, placement: placement)
 
         // A bad host sizing result must not introduce an invalid view frame.
-        func validWidth(_ width: CGFloat) -> CGFloat {
-            width.isFinite && width > 0 ? min(width, space.width) : space.width
-        }
-
-        // Beside the text the media picks both dimensions; above it, the media picks a width, then its height.
-        let width: CGFloat
-        let height: CGFloat
-        switch arrangement {
-        case .sideBySide:
-            let preferred = mediaView.preferredSize(fitting: space)
-            width = validWidth(preferred.width)
-            height = preferred.height
-        case .stacked:
-            width = validWidth(mediaView.preferredWidth(fitting: space.width))
-            height = mediaView.preferredHeight(forWidth: width)
-        }
+        let width = preferred.width.isFinite && preferred.width > 0 ? min(preferred.width, space.width) : space.width
 
         // Round up to whole points, using a fallback height when the media returns an invalid one.
-        return CGSize(width: ceil(width), height: ceil(height.isFinite ? max(0, height) : 240))
+        return CGSize(width: ceil(width), height: ceil(preferred.height.isFinite ? max(0, preferred.height) : 240))
     }
 
     /// Whether any of the page's elements, with the composition at an origin, would overlap Back

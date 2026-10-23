@@ -90,26 +90,7 @@ extension WelcomePage {
     ///     static let privacy: Self = "privacy"
     /// }
     /// ```
-    public struct ID: RawRepresentable, Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
-
-        /// The underlying string value.
-        public let rawValue: String
-
-        /// Creates an ID from its string value.
-        /// - Parameter rawValue: A nonempty value that is unique within the flow.
-        public init(rawValue: String) {
-            self.rawValue = rawValue
-        }
-
-        /// Creates an ID from a string literal.
-        /// - Parameter value: A nonempty value that is unique within the flow.
-        public init(stringLiteral value: String) {
-            rawValue = value
-        }
-
-        /// The underlying string value, so IDs read naturally in logs and failure messages.
-        public var description: String { rawValue }
-    }
+    public typealias ID = WelcomeIdentifier<WelcomePage>
 }
 
 /// Page text that uses the flow's appearance or supplies its own inline attributes for emphasis.
@@ -175,24 +156,29 @@ extension WelcomeOption {
     ///     static let addSamples: Self = "addSamples"
     /// }
     /// ```
-    public struct ID: RawRepresentable, Hashable, Sendable, ExpressibleByStringLiteral, CustomStringConvertible {
+    public typealias ID = WelcomeIdentifier<WelcomeOption>
+}
 
-        /// The underlying string value.
-        public let rawValue: String
+/// A stable, string-based identity for a page or an option. The owner keeps page and option IDs
+/// distinct types, so one can't be passed where the other is expected.
+public struct WelcomeIdentifier<Owner>: RawRepresentable, Hashable, Sendable, ExpressibleByStringLiteral,
+                                        CustomStringConvertible {
 
-        /// Creates an ID from its string value.
-        /// - Parameter rawValue: A nonempty value that is unique within the flow.
-        public init(rawValue: String) {
-            self.rawValue = rawValue
-        }
+    /// The underlying string value.
+    public let rawValue: String
 
-        /// Creates an ID from a string literal.
-        /// - Parameter value: A nonempty value that is unique within the flow.
-        public init(stringLiteral value: String) {
-            rawValue = value
-        }
-
-        /// The underlying string value, so IDs read naturally in logs and failure messages.
-        public var description: String { rawValue }
+    /// Creates an ID from its string value.
+    /// - Parameter rawValue: A nonempty value that is unique within the flow.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
     }
+
+    /// Creates an ID from a string literal.
+    /// - Parameter value: A nonempty value that is unique within the flow.
+    public init(stringLiteral value: String) {
+        rawValue = value
+    }
+
+    /// The underlying string value, so IDs read naturally in logs and failure messages.
+    public var description: String { rawValue }
 }
