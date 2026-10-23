@@ -20,11 +20,14 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+
 import UIKit
 
-/// One rounded card in a grid, with an image above its title and subtitle.
+/// The built-in content of a grid card: an item's image above its title and subtitle.
+/// It fills the card the grid draws behind it, supplying its own padding, and reads as one
+/// VoiceOver element.
 @MainActor
-internal final class WelcomeGridItemView: UIView {
+public final class WelcomeGridItemView: UIView {
 
     // MARK: - Content Views
 
@@ -53,16 +56,13 @@ internal final class WelcomeGridItemView: UIView {
 
     // MARK: - Creation
 
-    /// Creates a card for one item, using labels that scale with Dynamic Type.
+    /// Creates the content for one item, using labels that scale with Dynamic Type.
     /// - Parameters:
-    ///   - item: The card's image, title, and subtitle.
-    ///   - appearance: The flow's appearance, which supplies the card's colors.
-    init(item: WelcomeMediaItem, appearance: WelcomeAppearance) {
+    ///   - item: The image, title, and subtitle. An untinted image is drawn in the appearance's
+    ///     body color.
+    ///   - appearance: The flow's appearance, which supplies the text colors.
+    public init(item: WelcomeMediaItem, appearance: WelcomeAppearance) {
         super.init(frame: .zero)
-
-        // Style the card as a rounded tile on the page's secondary background.
-        backgroundColor = appearance.secondaryBackgroundColor
-        layer.cornerRadius = 16
 
         // Tone the image down to the body color by default, so the item's name stands out.
         imageView.image = item.image
@@ -97,25 +97,25 @@ internal final class WelcomeGridItemView: UIView {
 
     // MARK: - Sizing and Layout
 
-    /// Includes the image, the wrapped text, and the card's padding.
-    override func sizeThatFits(_ size: CGSize) -> CGSize {
+    /// Includes the image, the wrapped text, and the padding.
+    public override func sizeThatFits(_ size: CGSize) -> CGSize {
         CGSize(width: size.width, height: layoutContent(width: size.width, applying: false))
     }
 
     /// Stacks the image above the text, keeping the image at the reading direction's leading edge.
-    override func layoutSubviews() {
+    public override func layoutSubviews() {
         super.layoutSubviews()
         layoutContent(width: bounds.width, applying: true)
     }
 
-    /// Lays out the image, title, and subtitle from the top of the card, or only measures them.
+    /// Lays out the image, title, and subtitle from the top, or only measures them.
     /// - Parameters:
-    ///   - width: The card's width.
+    ///   - width: The content's width.
     ///   - applying: Whether to move the views, rather than only measure them.
-    /// - Returns: The card's height.
+    /// - Returns: The content's height.
     @discardableResult
     private func layoutContent(width: CGFloat, applying: Bool) -> CGFloat {
-        // Measure the labels inside the card's side padding.
+        // Measure the labels inside the side padding.
         let padding = Self.padding
         let textWidth = max(0, width - padding.left - padding.right)
         let textSize = CGSize(width: textWidth, height: .greatestFiniteMagnitude)

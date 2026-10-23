@@ -8,7 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		0A05A59CC3C4B571B46FC1C3 /* WelcomeNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8F3417388FB5ED8D04A758 /* WelcomeNavigationTests.swift */; };
-		2288A63B308B5EB40074D00D /* WelcomeMediaEntranceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2288A63A308B5EB40074D00D /* WelcomeMediaEntranceTests.swift */; };
+		21EED5686CC70D74DDE7CEEE /* LinkRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9AB656AEEDC9CC80D882F31 /* LinkRowView.swift */; };
+		369C62C5C5EB4740EFD7B7DE /* WelcomeMediaEntranceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1058F064BA93E69B25DA0B68 /* WelcomeMediaEntranceTests.swift */; };
 		3A208B5B71F0059D12AC5B3D /* WelcomePageContentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E3B789F5AF1EA71D6FA06F3 /* WelcomePageContentTests.swift */; };
 		3CA716BA341C13A7E50708F7 /* DemoHomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2934BA2B9869B04DFE62EA1D /* DemoHomeViewController.swift */; };
 		3EBB28030A8281A7FD3E1F8D /* UILabel+Example.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED78C3A62134C116E8251D5 /* UILabel+Example.swift */; };
@@ -55,10 +56,10 @@
 		04DE34D170FF31B29409C964 /* ExampleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExampleCoordinator.swift; sourceTree = "<group>"; };
 		06E993C5C205558754F2E03A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		07710195F7264EA9E46FF748 /* SampleCardsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleCardsView.swift; sourceTree = "<group>"; };
-		2288A63A308B5EB40074D00D /* WelcomeMediaEntranceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeMediaEntranceTests.swift; sourceTree = "<group>"; };
+		1058F064BA93E69B25DA0B68 /* WelcomeMediaEntranceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeMediaEntranceTests.swift; sourceTree = "<group>"; };
 		2759C3C22C348F159C90F11B /* WelcomeSheetSizingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeSheetSizingTests.swift; sourceTree = "<group>"; };
 		2934BA2B9869B04DFE62EA1D /* DemoHomeViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoHomeViewController.swift; sourceTree = "<group>"; };
-		30C46F0D497885395CA0676E /* WelcomeKitExample.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WelcomeKitExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		30C46F0D497885395CA0676E /* WelcomeKitExample.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = WelcomeKitExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3E3B789F5AF1EA71D6FA06F3 /* WelcomePageContentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomePageContentTests.swift; sourceTree = "<group>"; };
 		4242784A60A7DF3E28EF027F /* WelcomeLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeLayoutTests.swift; sourceTree = "<group>"; };
 		4317C0B2639688B3512D369B /* WelcomePresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomePresentationTests.swift; sourceTree = "<group>"; };
@@ -77,6 +78,7 @@
 		C86E8406E553EF97A25B09D4 /* AppTileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTileView.swift; sourceTree = "<group>"; };
 		D06449C733F63360DAA4499A /* ExampleWelcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExampleWelcome.swift; sourceTree = "<group>"; };
 		D2D40DA52AF784DCC963AEAD /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		D9AB656AEEDC9CC80D882F31 /* LinkRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkRowView.swift; sourceTree = "<group>"; };
 		DA8F3417388FB5ED8D04A758 /* WelcomeNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeNavigationTests.swift; sourceTree = "<group>"; };
 		E3DD4CCDDD378382D83C21E6 /* WelcomeKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = WelcomeKit; path = ..; sourceTree = SOURCE_ROOT; };
 		EE131AEE4DD91A8B8C032A2B /* WelcomeTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeTestSupport.swift; sourceTree = "<group>"; };
@@ -142,6 +144,7 @@
 			isa = PBXGroup;
 			children = (
 				C86E8406E553EF97A25B09D4 /* AppTileView.swift */,
+				D9AB656AEEDC9CC80D882F31 /* LinkRowView.swift */,
 				BFA59358BB2659FCB854391B /* SampleCardView.swift */,
 			);
 			path = Components;
@@ -174,6 +177,7 @@
 				43BA5A4DEC53D688D9C27A2C /* WelcomeControlsLayoutTests.swift */,
 				82B3B9A3218EA6CB8719E59B /* WelcomeEntranceTests.swift */,
 				4242784A60A7DF3E28EF027F /* WelcomeLayoutTests.swift */,
+				1058F064BA93E69B25DA0B68 /* WelcomeMediaEntranceTests.swift */,
 				DA8F3417388FB5ED8D04A758 /* WelcomeNavigationTests.swift */,
 				3E3B789F5AF1EA71D6FA06F3 /* WelcomePageContentTests.swift */,
 				4317C0B2639688B3512D369B /* WelcomePresentationTests.swift */,
@@ -181,7 +185,6 @@
 				2759C3C22C348F159C90F11B /* WelcomeSheetSizingTests.swift */,
 				EE131AEE4DD91A8B8C032A2B /* WelcomeTestSupport.swift */,
 				48D87F2CD1043FBB3BA52A28 /* WelcomeTintTests.swift */,
-				2288A63A308B5EB40074D00D /* WelcomeMediaEntranceTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -313,6 +316,7 @@
 				9A285F9E3A91513FB60E0818 /* ExampleCoordinator.swift in Sources */,
 				F2A4C05DA0F087F72CD7AF35 /* ExampleTheme.swift in Sources */,
 				B9E3387E5E303D05B075F302 /* ExampleWelcome.swift in Sources */,
+				21EED5686CC70D74DDE7CEEE /* LinkRowView.swift in Sources */,
 				7C084F9597BD8A392BFAA784 /* SampleCardView.swift in Sources */,
 				4E9AB7071A90F51A394D1C76 /* SampleCardsView.swift in Sources */,
 				A2CD5689A93A190CA0EFEC7E /* SceneDelegate.swift in Sources */,
@@ -335,6 +339,7 @@
 				EEEE116BBE80898DF6CCA6D3 /* WelcomeControlsLayoutTests.swift in Sources */,
 				DE66AD20BAC395B24E01B8D8 /* WelcomeEntranceTests.swift in Sources */,
 				C1A1B443679161AB8D29407A /* WelcomeLayoutTests.swift in Sources */,
+				369C62C5C5EB4740EFD7B7DE /* WelcomeMediaEntranceTests.swift in Sources */,
 				0A05A59CC3C4B571B46FC1C3 /* WelcomeNavigationTests.swift in Sources */,
 				3A208B5B71F0059D12AC5B3D /* WelcomePageContentTests.swift in Sources */,
 				BCD7D82F73828D3895A8E814 /* WelcomePresentationTests.swift in Sources */,
@@ -342,7 +347,6 @@
 				A6367FAAB89975FF60F4FF15 /* WelcomeSheetSizingTests.swift in Sources */,
 				C21FD0BD4393FEFE8437DB15 /* WelcomeTestSupport.swift in Sources */,
 				AE1316001453FA62720C3941 /* WelcomeTintTests.swift in Sources */,
-				2288A63B308B5EB40074D00D /* WelcomeMediaEntranceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -425,7 +429,6 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 2D9S2U3NJW;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -446,7 +449,6 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 2D9S2U3NJW;
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

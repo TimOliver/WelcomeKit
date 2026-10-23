@@ -40,10 +40,13 @@ public struct WelcomeMedia {
         factory = { _ in makeView() }
     }
 
-    /// Creates a media configuration whose view is styled from the flow's appearance.
-    /// - Parameter factory: Returns the configured media view for an appearance.
-    init(styledBy factory: @escaping (WelcomeAppearance) -> any WelcomeMediaView) {
-        self.factory = factory
+    /// Creates a media configuration whose view is styled from the flow's appearance, as the
+    /// built-in media is. Use this to build a `WelcomeGridView` or `WelcomeListView` with your
+    /// own content, or any media that should match the flow's colors.
+    /// - Parameter makeView: Returns the configured media view for the flow's appearance. Called
+    ///   once for each presentation of the page.
+    public init(styledBy makeView: @escaping (WelcomeAppearance) -> any WelcomeMediaView) {
+        factory = makeView
     }
 
     /// Creates the page's media view.
@@ -84,7 +87,20 @@ public struct WelcomeMedia {
     /// - Returns: A media configuration that creates the grid for the page.
     public static func grid(_ items: [WelcomeMediaItem], columns: Int = 2) -> WelcomeMedia {
         WelcomeMedia(styledBy: { appearance in
-            WelcomeGridMediaView(items: items, columns: columns, appearance: appearance)
+            WelcomeGridView(items: items, columns: columns, appearance: appearance)
+        })
+    }
+
+    /// Creates a grid of cards around your own content views, filled in reading order, with the
+    /// same entrance as the built-in grid. Each cell's style sets its card's fill and corner
+    /// radius, defaulting to the appearance's secondary background color and the grid's corners.
+    /// - Parameters:
+    ///   - cells: The cards' contents and styles, in reading order.
+    ///   - columns: How many cards sit side by side. Defaults to 2.
+    /// - Returns: A media configuration that creates the grid for the page.
+    public static func grid(_ cells: [WelcomeCell], columns: Int = 2) -> WelcomeMedia {
+        WelcomeMedia(styledBy: { appearance in
+            WelcomeGridView(cells: cells, columns: columns, appearance: appearance)
         })
     }
 
@@ -100,7 +116,18 @@ public struct WelcomeMedia {
     /// - Returns: A media configuration that creates the list for the page.
     public static func list(_ items: [WelcomeMediaItem]) -> WelcomeMedia {
         WelcomeMedia(styledBy: { appearance in
-            WelcomeListMediaView(items: items, appearance: appearance)
+            WelcomeListView(items: items, appearance: appearance)
+        })
+    }
+
+    /// Creates a list of rows around your own content views, with the same entrance as the
+    /// built-in list. Each cell's style sets its row's fill and corner radius, defaulting to the
+    /// appearance's secondary background color and the list's corners.
+    /// - Parameter cells: The rows' contents and styles, from top to bottom.
+    /// - Returns: A media configuration that creates the list for the page.
+    public static func list(_ cells: [WelcomeCell]) -> WelcomeMedia {
+        WelcomeMedia(styledBy: { appearance in
+            WelcomeListView(cells: cells, appearance: appearance)
         })
     }
 }

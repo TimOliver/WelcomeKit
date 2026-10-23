@@ -257,11 +257,13 @@ final class WelcomeMediaEntranceTests: XCTestCase {
             WelcomeMediaItem(title: "Tinted", systemImage: "star", tintColor: .systemTeal)
         ]).makeView(appearance: appearance)
 
-        // Each card is one VoiceOver stop, and an untinted image uses the body color.
+        // Each card's content is one VoiceOver stop, and an untinted image uses the body color.
         let cards = grid.subviews
-        XCTAssertTrue(cards[0].isAccessibilityElement)
-        XCTAssertEqual(cards[0].accessibilityLabel, "Share, Make it a team effort")
-        XCTAssertEqual(cards[1].accessibilityLabel, "Tinted")
+        let contents = cards.map { $0.subviews.first }
+        XCTAssertFalse(cards[0].isAccessibilityElement)
+        XCTAssertTrue(contents[0]?.isAccessibilityElement ?? false)
+        XCTAssertEqual(contents[0]?.accessibilityLabel, "Share, Make it a team effort")
+        XCTAssertEqual(contents[1]?.accessibilityLabel, "Tinted")
         let images = cards.map { try? XCTUnwrap(descendants($0).compactMap { $0 as? UIImageView }.first) }
         XCTAssertEqual(images[0]?.tintColor, .systemPink)
         XCTAssertEqual(images[1]?.tintColor, .systemTeal)
@@ -294,7 +296,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
             XCTAssertEqual(row.backgroundView.frame, row.bounds)
             XCTAssertEqual(row.backgroundView.alpha, 1)
             XCTAssertTrue(row.contentViews.allSatisfy { $0.alpha == 1 })
-            XCTAssertGreaterThan(beginTime(of: row.contentViews[1], key: "opacity"),
+            XCTAssertGreaterThan(beginTime(of: row.content, key: "opacity"),
                                  beginTime(of: row.backgroundView, key: "opacity"))
         }
         let starts = rows.map { beginTime(of: $0.backgroundView, key: "opacity") }
@@ -341,12 +343,87 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         defer { window.isHidden = true }
         window.tintColor = .systemOrange
 
-        // Each row is one VoiceOver stop, and an untinted tile follows the inherited tint.
+        // Each row's content is one VoiceOver stop, and an untinted tile follows the inherited tint.
         let rows = list.subviews.compactMap { $0 as? WelcomeListRowView }
-        XCTAssertEqual(rows[0].accessibilityLabel, "Files. Your documents")
-        XCTAssertEqual(rows[1].accessibilityLabel, "Links")
-        XCTAssertEqual(rows[0].contentViews[0].backgroundColor, .systemOrange)
-        XCTAssertEqual(rows[1].contentViews[0].backgroundColor, .systemGreen)
+        XCTAssertEqual(rows[0].content.accessibilityLabel, "Files. Your documents")
+        XCTAssertEqual(rows[1].content.accessibilityLabel, "Links")
+        let tiles = rows.map { descendants($0.content).compactMap { $0 as? UIImageView }.first }
+        XCTAssertEqual(tiles[0]?.backgroundColor, .systemOrange)
+        XCTAssertEqual(tiles[1]?.backgroundColor, .systemGreen)
+    }
+
+    // MARK: - Custom Cells
+
+    @MainActor
+    func testGridAndListWrapCustomContentInStyledCardsAndRows() throws {
+        var appearance = WelcomeAppearance()
+        appearance.secondaryBackgroundColor = .systemGray5
+        let tall = UILabel()
+        tall.numberOfLines = 0
+        tall.text = String(repeating: "Custom content that wraps. ", count: 6)
+        let cells = [
+            WelcomeCell(content: tall),
+            WelcomeCell(content: UILabel(), style: WelcomeCellStyle(backgroundColor: .systemIndigo, cornerRadius: 4))
+        ]
+
+        // A grid draws a card around each content view, in the appearance's color unless the
+        // cell's style chooses, sized to the content at the card's width.
+        let grid = WelcomeMedia.grid(cells, columns: 2).makeView(appearance: appearance)
+        grid.frame = CGRect(x: 0, y: 0, width: 360, height: grid.sizeThatFits(CGSize(width: 360, height: 1000)).height)
+        grid.layoutIfNeeded()
+        let cards = grid.subviews
+        XCTAssertEqual(cards.count, 2)
+        XCTAssertTrue(cards[0].subviews.first === tall)
+        XCTAssertEqual(cards[0].backgroundColor, .systemGray5)
+        XCTAssertEqual(cards[0].layer.cornerRadius, 16)
+        XCTAssertEqual(cards[1].backgroundColor, .systemIndigo)
+        XCTAssertEqual(cards[1].layer.cornerRadius, 4)
+        XCTAssertEqual(tall.frame, cards[0].bounds)
+        XCTAssertEqual(cards[0].frame.height, ceil(tall.sizeThatFits(CGSize(width: 174, height: 1000)).height), accuracy: 0.5)
+
+        // A list draws a growable row around each content view, styled the same way.
+        let list = WelcomeMedia.list(cells).makeView(appearance: appearance)
+        list.frame = CGRect(x: 0, y: 0, width: 320, height: list.sizeThatFits(CGSize(width: 320, height: 1000)).height)
+        list.layoutIfNeeded()
+        let rows = list.subviews.compactMap { $0 as? WelcomeListRowView }
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertTrue(rows[0].content === tall)
+        XCTAssertEqual(rows[0].backgroundView.backgroundColor, .systemGray5)
+        XCTAssertEqual(rows[0].backgroundView.layer.cornerRadius, 17)
+        XCTAssertEqual(rows[1].backgroundView.backgroundColor, .systemIndigo)
+        XCTAssertEqual(rows[1].backgroundView.layer.cornerRadius, 4)
+        XCTAssertEqual(tall.frame, rows[0].bounds)
+    }
+
+    @MainActor
+    func testCustomListContentFadesInOverItsGrowingRow() throws {
+        let content = UILabel()
+        content.text = "Custom"
+        let (list, window) = hosted(WelcomeMedia.list([WelcomeCell(content: content)]).makeView())
+        defer { window.isHidden = true }
+        let row = try XCTUnwrap(list.subviews.first as? WelcomeListRowView)
+
+        // The custom content is hidden with the row, and both animate in with the entrance.
+        list.prepareForEntrance()
+        XCTAssertEqual(content.alpha, 0)
+        XCTAssertTrue(row.isCollapsed)
+        list.playEntrance(reducingMotion: false)
+        XCTAssertNotNil(content.layer.animation(forKey: "opacity"))
+        XCTAssertNotNil(row.backgroundView.layer.animation(forKey: "opacity"))
+        XCTAssertFalse(row.isCollapsed)
+    }
+
+    @MainActor
+    func testStyledFactoryReceivesTheFlowsAppearance() {
+        var appearance = WelcomeAppearance()
+        appearance.secondaryBackgroundColor = .systemTeal
+        var received: WelcomeAppearance?
+        let media = WelcomeMedia(styledBy: { appearance in
+            received = appearance
+            return WelcomeListView(cells: [], appearance: appearance)
+        })
+        XCTAssertTrue(media.makeView(appearance: appearance) is WelcomeListView)
+        XCTAssertEqual(received?.secondaryBackgroundColor, .systemTeal)
     }
 
     // MARK: - Example Card Fan

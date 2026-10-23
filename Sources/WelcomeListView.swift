@@ -1,5 +1,5 @@
 //
-//  WelcomeListMediaView.swift
+//  WelcomeListView.swift
 //
 //  Copyright 2026 Timothy Oliver. All rights reserved.
 //
@@ -20,12 +20,24 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+
 import UIKit
 
-/// Stacks rows vertically at their measured heights, whose entrance grows each row's
+/// A vertical list of rows at their measured heights, whose entrance grows each row's
 /// background from its leading edge one after another, fading its content in as it grows.
+///
+/// The list draws each row's rounded background and animates it; the cell's content fills the
+/// row and fades in over it. Use `WelcomeMedia.list(_:)` for rows made from `WelcomeMediaItem`s,
+/// or build the list yourself with custom content:
+///
+/// ```swift
+/// WelcomeMedia { appearance in
+///     WelcomeListView(cells: sources.map { WelcomeCell(content: SourceRow($0)) },
+///                     appearance: appearance)
+/// }
+/// ```
 @MainActor
-internal final class WelcomeListMediaView: UIView, WelcomeMediaView {
+public final class WelcomeListView: UIView, WelcomeMediaView {
 
     // MARK: - Content
 
@@ -61,35 +73,45 @@ internal final class WelcomeListMediaView: UIView, WelcomeMediaView {
 
     /// Creates a list of rows styled from the flow's appearance.
     /// - Parameters:
-    ///   - items: The rows to display, from top to bottom.
-    ///   - appearance: The flow's appearance, which supplies the rows' colors.
-    init(items: [WelcomeMediaItem], appearance: WelcomeAppearance) {
-        rows = items.map { WelcomeListRowView(item: $0, appearance: appearance) }
+    ///   - cells: The rows' contents and styles, from top to bottom.
+    ///   - appearance: The flow's appearance, which supplies the rows' default fill.
+    public init(cells: [WelcomeCell], appearance: WelcomeAppearance) {
+        rows = cells.map { WelcomeListRowView(cell: $0, appearance: appearance) }
         super.init(frame: .zero)
 
         rows.forEach(addSubview)
     }
 
+    /// Creates a list of the built-in rows, each showing an item's image on a tinted tile
+    /// beside its title and subtitle.
+    /// - Parameters:
+    ///   - items: The rows to display, from top to bottom.
+    ///   - appearance: The flow's appearance, which supplies the rows' colors.
+    public convenience init(items: [WelcomeMediaItem], appearance: WelcomeAppearance) {
+        self.init(cells: items.map { WelcomeCell(content: WelcomeListItemView(item: $0, appearance: appearance)) },
+                  appearance: appearance)
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("Use init(items:appearance:)")
+        fatalError("Use init(cells:appearance:)")
     }
 
     // MARK: - Sizing and Layout
 
     /// Widens the rows beside the text so most descriptions fit on one line, while leaving the
     /// title room to wrap onto just two.
-    var minimumWidthBesideText: CGFloat { 312 }
+    public var minimumWidthBesideText: CGFloat { 312 }
 
     /// Measures each row independently so longer descriptions can wrap naturally.
-    override func sizeThatFits(_ size: CGSize) -> CGSize {
+    public override func sizeThatFits(_ size: CGSize) -> CGSize {
         let rowSize = CGSize(width: size.width, height: .greatestFiniteMagnitude)
         let height = rows.reduce(CGFloat(0)) { $0 + $1.sizeThatFits(rowSize).height }
         return CGSize(width: size.width, height: height + CGFloat(max(0, rows.count - 1)) * Self.spacing)
     }
 
     /// Places the rows at their measured heights with a consistent gap between them.
-    override func layoutSubviews() {
+    public override func layoutSubviews() {
         super.layoutSubviews()
 
         let rowSize = CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
@@ -106,7 +128,7 @@ internal final class WelcomeListMediaView: UIView, WelcomeMediaView {
     // MARK: - Entrance
 
     /// Hides every row, with its background collapsed to the leading edge, ready to grow.
-    func prepareForEntrance() {
+    public func prepareForEntrance() {
         for row in rows {
             row.isCollapsed = true
             row.backgroundView.alpha = 0
@@ -118,7 +140,7 @@ internal final class WelcomeListMediaView: UIView, WelcomeMediaView {
     /// content fades in partway through. Animating the background's width, rather than masking
     /// the row, keeps its corners round without an off-screen render pass.
     /// Reduce Motion fades every row in together, at its full width.
-    func playEntrance(reducingMotion: Bool) {
+    public func playEntrance(reducingMotion: Bool) {
         guard !reducingMotion else {
             for row in rows {
                 row.isCollapsed = false
@@ -146,7 +168,7 @@ internal final class WelcomeListMediaView: UIView, WelcomeMediaView {
                 row.layoutIfNeeded()
             }
 
-            // The tile and text fade in while the background is still growing beneath them.
+            // The content fades in while the background is still growing beneath it.
             UIView.animate(withDuration: Self.contentFadeDuration, delay: delay + Self.contentDelay,
                            options: [.allowUserInteraction]) {
                 row.contentViews.forEach { $0.alpha = 1 }

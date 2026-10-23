@@ -108,7 +108,20 @@ let sources = WelcomeMedia.list([
 
 Both draw their cards on the appearance's `secondaryBackgroundColor`, with titles in `titleColor` and subtitles in `bodyColor`, and read each item to VoiceOver as one element. A grid fills its rows in reading order, leaving a short last row at the leading edge, and draws untinted images in `bodyColor`. A list fills each image's tile with the item's tint, or the flow's tint color, and draws the image in white. Each plays a one-time entrance as its page first arrives: the grid's cards zoom and fade in, spreading from the leading corner in a diagonal wave, and the list's rows grow from their leading edges one after another as their content fades in.
 
-For custom media, make a `UIView` subclass conform to `WelcomeMediaView` and pass a factory:
+The grid and list are also available as `WelcomeGridView` and `WelcomeListView` for your own content. Each takes `WelcomeCell`s: a content view plus a `WelcomeCellStyle` for the card or row drawn behind it. The grid or list owns that card or row, so it can zoom or grow it as the page arrives and fade the content in over it. The content is any view that sizes itself for a width in `sizeThatFits(_:)` and follows Dynamic Type; it fills the card or row, so it supplies its own padding. `WelcomeGridItemView` and `WelcomeListItemView` are the built-in contents, so you can mix them with your own. Build the grid or list in a factory that receives the flow's appearance, which also styles any other custom media to match:
+
+```swift
+let sources = WelcomeMedia(styledBy: { appearance in
+    WelcomeListView(cells: [
+        WelcomeCell(content: WelcomeListItemView(item: files, appearance: appearance)),
+        WelcomeCell(content: SourceRow(link), style: WelcomeCellStyle(backgroundColor: .systemIndigo, cornerRadius: 20))
+    ], appearance: appearance)
+})
+```
+
+`WelcomeMedia.grid(_:columns:)` and `.list(_:)` accept cells too. A cell's style defaults to the appearance's `secondaryBackgroundColor` and the grid or list's own corner radius.
+
+For other custom media, make a `UIView` subclass conform to `WelcomeMediaView` and pass a factory:
 
 ```swift
 final class ProgressChartView: UIView, WelcomeMediaView {
@@ -183,7 +196,7 @@ The public API lives directly under `Sources`. `WelcomeViewController` coordinat
 - `Internal/Layout/WelcomeControlsLayout` calculates control frames and usable page space from safe areas, traits, and occlusions. It also supplies the control spacing used when measuring a sheet.
 - `Internal/Layout/WelcomeSheetLayout` owns floating-sheet proportions, available window space, and centering.
 - `Internal/WelcomePageTransition` represents idle, swiping, and button-driven navigation as mutually exclusive states.
-- `Internal/Views` contains page composition, option rows, text, the built-in grid and list media, and the fixed controls. `WelcomeControlsView` lays out navigation, progress, and the primary action in one coordinate space above `WelcomeBarBackgroundView`, passing touches through empty space. `WelcomePagingView` holds the pages side by side, owns their geometry and right-to-left order, and reports swipes as page-level events.
+- `Internal/Views` contains page composition, option rows, text, the cards and rows the public grid and list draw behind their cells, and the fixed controls. `WelcomeControlsView` lays out navigation, progress, and the primary action in one coordinate space above `WelcomeBarBackgroundView`, passing touches through empty space. `WelcomePagingView` holds the pages side by side, owns their geometry and right-to-left order, and reports swipes as page-level events.
 - `Internal/Animation/WelcomePageEntranceAnimator` owns the first page's prepared and running entrance, including cleanup when navigation or resizing interrupts it.
 - `Internal/Presentation` separates the modal transitioning delegate, zoom-and-fade animator, and sheet presentation controller.
 

@@ -1,5 +1,5 @@
 //
-//  WelcomeGridMediaView.swift
+//  WelcomeGridView.swift
 //
 //  Copyright 2026 Timothy Oliver. All rights reserved.
 //
@@ -20,17 +20,29 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+
 import UIKit
 
-/// Arranges cards in equal-width columns, filled in reading order, whose entrance zooms and
+/// A grid of cards in equal-width columns, filled in reading order, whose entrance zooms and
 /// fades each card in, spreading from the leading corner in a diagonal wave.
+///
+/// The grid draws each card's rounded background and animates the card as a whole; the cell's
+/// content fills the card and fades in with it. Use `WelcomeMedia.grid(_:columns:)` for cards
+/// made from `WelcomeMediaItem`s, or build the grid yourself with custom content:
+///
+/// ```swift
+/// WelcomeMedia { appearance in
+///     WelcomeGridView(cells: features.map { WelcomeCell(content: FeatureCard($0)) },
+///                     appearance: appearance)
+/// }
+/// ```
 @MainActor
-internal final class WelcomeGridMediaView: UIView, WelcomeMediaView {
+public final class WelcomeGridView: UIView, WelcomeMediaView {
 
     // MARK: - Content
 
     /// The cards in reading order.
-    private let cards: [WelcomeGridItemView]
+    private let cards: [WelcomeGridCardView]
 
     /// How many cards sit side by side in each row.
     private let columns: Int
@@ -64,11 +76,12 @@ internal final class WelcomeGridMediaView: UIView, WelcomeMediaView {
 
     /// Creates a grid of cards styled from the flow's appearance.
     /// - Parameters:
-    ///   - items: The cards to display, in reading order.
-    ///   - columns: How many cards sit side by side, at least one.
-    ///   - appearance: The flow's appearance, which supplies the cards' colors.
-    init(items: [WelcomeMediaItem], columns: Int, appearance: WelcomeAppearance) {
-        cards = items.map { WelcomeGridItemView(item: $0, appearance: appearance) }
+    ///   - cells: The cards' contents and styles, in reading order.
+    ///   - columns: How many cards sit side by side. Defaults to 2. Rows hold this many cards,
+    ///     except the last, whose cards sit at the leading edge.
+    ///   - appearance: The flow's appearance, which supplies the cards' default fill.
+    public init(cells: [WelcomeCell], columns: Int = 2, appearance: WelcomeAppearance) {
+        cards = cells.map { WelcomeGridCardView(cell: $0, appearance: appearance) }
         self.columns = max(1, columns)
         super.init(frame: .zero)
 
@@ -77,27 +90,38 @@ internal final class WelcomeGridMediaView: UIView, WelcomeMediaView {
         cards.forEach(addSubview)
     }
 
+    /// Creates a grid of the built-in cards, each showing an item's image above its title and
+    /// subtitle.
+    /// - Parameters:
+    ///   - items: The cards to display, in reading order.
+    ///   - columns: How many cards sit side by side. Defaults to 2.
+    ///   - appearance: The flow's appearance, which supplies the cards' colors.
+    public convenience init(items: [WelcomeMediaItem], columns: Int = 2, appearance: WelcomeAppearance) {
+        self.init(cells: items.map { WelcomeCell(content: WelcomeGridItemView(item: $0, appearance: appearance)) },
+                  columns: columns, appearance: appearance)
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("Use init(items:columns:appearance:)")
+        fatalError("Use init(cells:columns:appearance:)")
     }
 
     // MARK: - Sizing and Layout
 
     /// Keeps each card wide enough beside the text that short titles stay on one line.
-    var minimumWidthBesideText: CGFloat {
+    public var minimumWidthBesideText: CGFloat {
         CGFloat(columns) * Self.minimumCardWidth + CGFloat(columns - 1) * Self.spacing
     }
 
     /// Measures every row using the tallest card in it.
-    override func sizeThatFits(_ size: CGSize) -> CGSize {
+    public override func sizeThatFits(_ size: CGSize) -> CGSize {
         let heights = rowHeights(for: size.width)
         let height = heights.reduce(0, +) + CGFloat(max(0, heights.count - 1)) * Self.spacing
         return CGSize(width: size.width, height: height)
     }
 
     /// Keeps the columns equal and mirrors their reading order for right-to-left layouts.
-    override func layoutSubviews() {
+    public override func layoutSubviews() {
         super.layoutSubviews()
 
         // The cards fill the width, so their outer edges line up with the page's text.
@@ -122,7 +146,7 @@ internal final class WelcomeGridMediaView: UIView, WelcomeMediaView {
     }
 
     /// The cards in one row, in reading order.
-    private func cardsInRow(_ row: Int) -> ArraySlice<WelcomeGridItemView> {
+    private func cardsInRow(_ row: Int) -> ArraySlice<WelcomeGridCardView> {
         let start = row * columns
         return cards[start..<min(start + columns, cards.count)]
     }
@@ -139,7 +163,7 @@ internal final class WelcomeGridMediaView: UIView, WelcomeMediaView {
     // MARK: - Entrance
 
     /// Hides every card, slightly shrunk, ready to zoom in.
-    func prepareForEntrance() {
+    public func prepareForEntrance() {
         for card in cards {
             card.alpha = 0
             card.transform = CGAffineTransform(scaleX: Self.entranceScale, y: Self.entranceScale)
@@ -149,7 +173,7 @@ internal final class WelcomeGridMediaView: UIView, WelcomeMediaView {
     /// Zooms and fades each card in, a diagonal at a time from the leading corner, so each
     /// card starts alongside those the same number of steps away from it.
     /// Reduce Motion fades every card in together, at its full size.
-    func playEntrance(reducingMotion: Bool) {
+    public func playEntrance(reducingMotion: Bool) {
         guard !reducingMotion else {
             cards.forEach { $0.transform = .identity }
             UIView.animate(withDuration: Self.reducedFadeDuration, delay: 0, options: [.allowUserInteraction]) {
