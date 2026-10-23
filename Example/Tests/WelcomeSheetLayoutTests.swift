@@ -52,6 +52,18 @@ final class WelcomeSheetLayoutTests: XCTestCase {
         XCTAssertEqual(width(of: hostSized), 664)
     }
 
+    func testFullScreenFlowsUseTheContentSizeWithoutAWindowToFit() {
+        // Covering the screen, or before presentation, there's no window space to fit or to go wide in.
+        let layout = WelcomeSheetLayout(space: nil)
+        XCTAssertFalse(layout.isWide)
+        XCTAssertFalse(layout.hasHostPreferredContentSize)
+        XCTAssertFalse(layout.usesAccessibilityText)
+
+        // The measured size is the content and its margins, at least the default, without a cap.
+        XCTAssertEqual(width(of: layout), 664)
+        XCTAssertEqual(layout.size(width: 664, fittingHeight: 2000).height, 2000)
+    }
+
     func testNarrowWindowsClampTheWidthToTheAvailableSpace() {
         XCTAssertEqual(width(of: sheetLayout(window: CGSize(width: 500, height: 951))), 500 - 32)
     }

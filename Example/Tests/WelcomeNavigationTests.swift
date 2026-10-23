@@ -606,6 +606,26 @@ final class WelcomeNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testScrollingAnimationRunByUIKitSettlesOnItsPage() throws {
+        // Host a three-page flow on its first page.
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second"), informationPage("third")
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        appear(controller)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+
+        // VoiceOver's three-finger scroll moves the pages with UIKit's own animation, without a
+        // drag. When it ends, the flow commits the page it landed on.
+        pages.contentOffset = pages.offset(forPage: 1)
+        pages.scrollViewDidEndScrollingAnimation(pages)
+        XCTAssertEqual(controller.currentPageID, "second")
+        XCTAssertTrue(try navigationButton("welcome.back", in: controller).isEnabled)
+    }
+
+    @MainActor
     func testSkipInterruptsASwipe() throws {
         // Host a three-page flow that records its outcome.
         let recorder = OutcomeRecorder()

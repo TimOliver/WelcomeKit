@@ -122,6 +122,25 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         }
     }
 
+    func testGutterOnTheLeftMovesThePageEdgeToTheRightOfItsColumn() {
+        // The same portrait screen with its system bar, camera, and status items down the left edge.
+        let bounds = CGRect(x: 0, y: 0, width: 466, height: 678)
+        let camera = CGRect(x: 28, y: 28, width: 38, height: 38)
+        let status = CGRect(x: 0, y: 100, width: 84, height: 100)
+        let layout = measure(bounds: bounds,
+                             safeAreaInsets: UIEdgeInsets(top: 0, left: 84, bottom: 34, right: 0),
+                             compact: false, strip: CGRect(x: 0, y: 0, width: 84, height: 644),
+                             occlusions: [camera, status])
+
+        // Back and Skip share the camera's column, and the page begins where that column ends,
+        // leaving the right edge at the screen's.
+        XCTAssertTrue(layout.hasVerticalGutter)
+        XCTAssertEqual(layout.controls.back.midX, camera.midX)
+        XCTAssertEqual(layout.controls.skip.midX, camera.midX)
+        XCTAssertEqual(layout.contentInsets.left, layout.controls.back.maxX)
+        XCTAssertEqual(layout.contentInsets.right, 0)
+    }
+
     func testStandardMarginsPreserveHomeIndicatorAndSquareScreenSpacing() {
         // A portrait phone screen, measured with square bottom corners and with a home indicator.
         let bounds = CGRect(x: 0, y: 0, width: 390, height: 844)

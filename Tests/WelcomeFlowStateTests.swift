@@ -57,6 +57,30 @@ final class WelcomeFlowStateTests: XCTestCase {
         XCTAssertNil(WelcomeFlowState.validate(pages))
     }
 
+    func testConfigurationErrorsNameTheProblemAndTheOffendingID() {
+        // The controller stops with these messages, so each must say what to fix and where.
+        XCTAssertEqual(WelcomeConfigurationError.emptyPages.description, "Onboarding needs at least one page.")
+        XCTAssertEqual(WelcomeConfigurationError.emptyPageID.description, "Each page needs a nonempty ID.")
+        XCTAssertEqual(WelcomeConfigurationError.duplicatePageID("intro").description,
+                       "Page IDs must be unique: intro.")
+        XCTAssertEqual(WelcomeConfigurationError.emptyOptionID(pageID: "settings").description,
+                       "Each option on page settings needs a nonempty ID.")
+        XCTAssertEqual(WelcomeConfigurationError.duplicateOptionID("sync").description,
+                       "Option IDs must be unique across the flow: sync.")
+    }
+
+    // MARK: - Identifiers
+
+    func testIdentifiersFromRawValuesMatchTheirLiterals() {
+        // An ID built at runtime, such as from stored answers, equals the same literal.
+        let pageID = WelcomePage.ID(rawValue: "intro")
+        let optionID = WelcomeOption.ID(rawValue: "sync")
+        XCTAssertEqual(pageID, "intro")
+        XCTAssertEqual(optionID, "sync")
+        XCTAssertEqual(pageID.rawValue, "intro")
+        XCTAssertEqual(optionID.description, "sync")
+    }
+
     // MARK: - Pending Answers
 
     @MainActor

@@ -199,6 +199,59 @@ final class WelcomePageContentTests: XCTestCase {
                        WelcomePageContentView.scrollingPadding, accuracy: 0.5)
     }
 
+    // MARK: - Components
+
+    @MainActor
+    func testRepeatedActivationAndDeactivationReachTheMediaOnlyOnce() {
+        // A page whose media counts its lifecycle calls.
+        let media = LifecycleMediaView()
+        var activations = 0
+        var deactivations = 0
+        media.onActive = { activations += 1 }
+        media.onInactive = { deactivations += 1 }
+        let content = WelcomePageContentView(page: informationPage("media", media: WelcomeMedia { media }),
+                                             appearance: WelcomeAppearance()) { _, _ in }
+
+        // Activating an active page, or deactivating an inactive one, changes nothing.
+        content.deactivate()
+        XCTAssertEqual(deactivations, 0)
+        content.activate(animatingEntrance: false)
+        XCTAssertEqual(content.activate(animatingEntrance: true), 0)
+        XCTAssertEqual(activations, 1)
+        content.deactivate()
+        content.deactivate()
+        XCTAssertEqual(deactivations, 1)
+        XCTAssertFalse(content.isActive)
+    }
+
+    @MainActor
+    func testDraggingFromAnOptionRowScrollsThePageInsteadOfToggling() {
+        // Large text can fill the page with option rows, so a drag starting on one must still scroll.
+        let scrollView = WelcomePageScrollView()
+        XCTAssertTrue(scrollView.touchesShouldCancel(in: UIControl()))
+    }
+
+    @MainActor
+    func testOptionRowKeepsItsTouchTargetBeforeItHasAWidth() {
+        // Measured before layout gives it any width, a row still reserves its minimum height.
+        let row = WelcomeOptionRow(option: WelcomeOption(id: "sync", title: "Sync", detail: "Across devices"),
+                                   appearance: WelcomeAppearance(), isSelected: false) { _ in }
+        XCTAssertEqual(row.sizeThatFits(.zero), CGSize(width: 0, height: 64))
+    }
+
+    @MainActor
+    func testRetitledHeadingRemovesTheLinesItNoLongerNeeds() {
+        // A three-line heading replaced with one line keeps only one label.
+        let title = WelcomeTitleView()
+        let font = UIFont.systemFont(ofSize: 34)
+        title.setText(NSAttributedString(string: "One\nTwo\nThree"), font: font, color: .label)
+        XCTAssertEqual(title.lineLabels.count, 3)
+        title.setText(NSAttributedString(string: "One"), font: font, color: .label)
+        XCTAssertEqual(title.lineLabels.map(\.text), ["One"])
+        XCTAssertEqual(title.subviews.count, 1)
+        XCTAssertEqual(title.accessibilityLabel, "One")
+    }
+
     // MARK: - Navigation Row Reclaim
 
     @MainActor

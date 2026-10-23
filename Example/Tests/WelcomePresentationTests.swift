@@ -128,6 +128,36 @@ final class WelcomePresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testCancelledPresentationRemovesTheBackdrop() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+
+        // Present the flow as a sheet, which adds the blur and dimming behind it.
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let host = try await presentSheet(controller, animated: false)
+        defer { host.close() }
+        let presentation = try XCTUnwrap(controller.presentationController)
+        let container = try XCTUnwrap(presentation.containerView)
+        let backdrop = container.subviews.filter { $0 !== controller.view }
+        XCTAssertEqual(backdrop.count, 2)
+
+        // If UIKit reports the presentation as cancelled, as when an interactive one is abandoned,
+        // the backdrop goes with it rather than leaving the app blurred.
+        presentation.presentationTransitionDidEnd(false)
+        XCTAssertTrue(backdrop.allSatisfy { $0.superview == nil })
+    }
+
+    @MainActor
+    func testAnimatorCompletesAFailedTransitionWithoutItsController() {
+        // A transition context missing the flow's controller can't be animated, but must still end,
+        // or UIKit would wait on it indefinitely.
+        for isPresenting in [true, false] {
+            let context = EmptyTransitionContext()
+            WelcomeSheetAnimator(isPresenting: isPresenting).animateTransition(using: context)
+            XCTAssertEqual(context.completions, [false])
+        }
+    }
+
+    @MainActor
     func testPresentationAnimationLeavesTheSheetSettled() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
 
@@ -347,4 +377,30 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertEqual(contentLayer.allowsGroupOpacity, originalGroupOpacity)
         XCTAssertFalse(contentLayer.shouldRasterize)
     }
+}
+
+// MARK: - Fixtures
+
+/// A transition context without any controllers or views, recording how the transition completes.
+@MainActor
+private final class EmptyTransitionContext: NSObject, UIViewControllerContextTransitioning {
+
+    private(set) var completions: [Bool] = []
+
+    let containerView = UIView()
+    var isAnimated: Bool { true }
+    var isInteractive: Bool { false }
+    var transitionWasCancelled: Bool { false }
+    var presentationStyle: UIModalPresentationStyle { .custom }
+    var targetTransform: CGAffineTransform { .identity }
+
+    func updateInteractiveTransition(_ percentComplete: CGFloat) {}
+    func finishInteractiveTransition() {}
+    func cancelInteractiveTransition() {}
+    func pauseInteractiveTransition() {}
+    func completeTransition(_ didComplete: Bool) { completions.append(didComplete) }
+    func viewController(forKey key: UITransitionContextViewControllerKey) -> UIViewController? { nil }
+    func view(forKey key: UITransitionContextViewKey) -> UIView? { nil }
+    func initialFrame(for vc: UIViewController) -> CGRect { .zero }
+    func finalFrame(for vc: UIViewController) -> CGRect { .zero }
 }

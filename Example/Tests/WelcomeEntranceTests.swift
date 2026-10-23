@@ -202,6 +202,44 @@ final class WelcomeEntranceTests: XCTestCase {
         XCTAssertFalse(descendants(page).contains { $0 is UIVisualEffectView })
     }
 
+    @MainActor
+    func testInstantEntranceShowsTheFooterAsThePageSettles() throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("The entrance animation is skipped while VoiceOver is running.")
+        }
+
+        // An entrance with no duration or stagger finishes as soon as it starts.
+        let controller = WelcomeViewController(pages: [informationPage("first"), informationPage("second")],
+                                               entrance: WelcomeEntrance(duration: 0, stagger: 0))
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+
+        // The footer starts hidden for the entrance, then appears without waiting for a fade.
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        XCTAssertEqual(primary.alpha, 0)
+        appear(controller)
+        XCTAssertEqual(primary.alpha, 1)
+    }
+
+    @MainActor
+    func testEntranceAnimatorDoesNothingWithoutPreparedElements() {
+        guard !UIAccessibility.isVoiceOverRunning else { return }
+        let page = UIView()
+
+        // Starting without a prepared entrance plays nothing.
+        let unprepared = WelcomePageEntranceAnimator()
+        XCTAssertEqual(unprepared.start(in: page), 0)
+        XCTAssertFalse(unprepared.isAnimating)
+
+        // A page without elements has nothing to reveal, and its entrance is used up either way.
+        let empty = WelcomePageEntranceAnimator()
+        empty.prepare(.standard, elements: [])
+        XCTAssertEqual(empty.start(in: page), 0)
+        XCTAssertFalse(empty.isAnimating)
+        XCTAssertEqual(empty.start(in: page), 0)
+    }
+
     /// Whether a view carries a layer filter, which is how the entrance blurs each element.
     @MainActor
     private func isBlurred(_ view: UIView) -> Bool {
