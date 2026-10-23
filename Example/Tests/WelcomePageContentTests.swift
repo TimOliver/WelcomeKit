@@ -164,8 +164,8 @@ final class WelcomePageContentTests: XCTestCase {
         let page = WelcomePage(id: "topBar", title: "Choose how to begin", media: WelcomeMedia { media },
                                options: [WelcomeOption(id: "last", title: "Add starter projects")])
         let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
-        content.headerBottom = 80
-        content.contentInsets = UIEdgeInsets(top: 84, left: 0, bottom: 34, right: 0)
+        content.geometry.headerBottom = 80
+        content.geometry.contentInsets = UIEdgeInsets(top: 84, left: 0, bottom: 34, right: 0)
         let controller = UIViewController()
         controller.view = content
         let host = ViewHost(controller, size: CGSize(width: 320, height: 400))
@@ -189,7 +189,7 @@ final class WelcomePageContentTests: XCTestCase {
         // There is no bottom footer to reserve. The last choice remains fully reachable
         // between the top bar and the bottom safe area.
         scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
-        let visibleBounds = content.bounds.inset(by: content.contentInsets)
+        let visibleBounds = content.bounds.inset(by: content.geometry.contentInsets)
         let optionFrame = option.convert(option.bounds, to: content)
         XCTAssertTrue(visibleBounds.contains(optionFrame))
         XCTAssertEqual(visibleBounds.maxY - optionFrame.maxY,
@@ -221,10 +221,10 @@ final class WelcomePageContentTests: XCTestCase {
         let page = WelcomePage(id: "shape", title: "Shape", media: WelcomeMedia { media },
                                options: [WelcomeOption(id: "last", title: "Add starter projects")])
         let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
-        content.contentInsets = UIEdgeInsets(top: 80, left: 0, bottom: 100, right: 0)
-        content.footerTop = 300
+        content.geometry.contentInsets = UIEdgeInsets(top: 80, left: 0, bottom: 100, right: 0)
+        content.geometry.footerTop = 300
         let back = CGRect(x: 16, y: 20, width: 44, height: 44)
-        content.navigationRow = .init(safeTop: 20, obstacles: [back])
+        content.geometry.navigationRow = .init(top: back.minY, obstacles: [back])
         let controller = UIViewController()
         controller.view = content
         let host = ViewHost(controller, size: CGSize(width: 320, height: 400))
@@ -251,7 +251,7 @@ final class WelcomePageContentTests: XCTestCase {
         // Put the button over the occupied portion of the media at the fitting position.
         let blockedBack = back.offsetBy(dx: 120, dy: 0)
         XCTAssertTrue(media.occupiedBounds.intersects(media.convert(blockedBack, from: content)))
-        content.navigationRow = .init(safeTop: 20, obstacles: [blockedBack])
+        content.geometry.navigationRow = .init(top: blockedBack.minY, obstacles: [blockedBack])
         layout(controller)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
         XCTAssertGreaterThanOrEqual(media.convert(media.bounds, to: content).minY, blockedBack.maxY)
@@ -284,10 +284,7 @@ final class WelcomePageContentTests: XCTestCase {
                 verticalBarStrip: nil, occlusions: []
             )
             let result = controls.applyLayout(in: environment)
-            content.contentInsets = result.contentInsets
-            content.footerTop = result.footerTop
-            content.footerContentBottom = result.footerContentBottom
-            content.navigationRow = .init(safeTop: 20, obstacles: [result.controls.back])
+            content.geometry = result.pageGeometry(navigationObstacles: [result.controls.back])
             layout(controller)
             return result
         }
@@ -344,10 +341,7 @@ final class WelcomePageContentTests: XCTestCase {
                              CGRect(x: 382, y: 100, width: 84, height: 100)]
             )
             let result = controls.applyLayout(in: environment)
-            content.contentInsets = result.contentInsets
-            content.footerTop = result.footerTop
-            content.footerContentBottom = result.footerContentBottom
-            content.navigationRow = .init(safeTop: 0, obstacles: [], minimumTopPaddingWithoutButtons: 20)
+            content.geometry = result.pageGeometry(navigationObstacles: [result.controls.back])
             layout(controller)
             return result
         }
@@ -390,10 +384,10 @@ final class WelcomePageContentTests: XCTestCase {
         // The example's final page between a top inset and a footer, with Back in the leading corner.
         let page = try XCTUnwrap(ExampleWelcome.pages().last)
         let content = WelcomePageContentView(page: page, appearance: ExampleWelcome.appearance()) { _, _ in }
-        content.contentInsets = UIEdgeInsets(top: 76, left: 0, bottom: 112, right: 0)
-        content.footerTop = 536
+        content.geometry.contentInsets = UIEdgeInsets(top: 76, left: 0, bottom: 112, right: 0)
+        content.geometry.footerTop = 536
         let back = CGRect(x: 24, y: 24, width: 44, height: 44)
-        content.navigationRow = .init(safeTop: 0, obstacles: [back])
+        content.geometry.navigationRow = .init(top: back.minY, obstacles: [back])
         let controller = UIViewController()
         controller.view = content
         let host = ViewHost(controller, size: CGSize(width: 540, height: 644))
@@ -425,8 +419,8 @@ final class WelcomePageContentTests: XCTestCase {
         // when the cards themselves would still fit beside the button.
         let contentHeight = optionFrame.maxY - media.convert(media.bounds, to: content).minY
         let alignedFooterTop = contentHeight + back.minY
-        content.footerTop = alignedFooterTop
-        content.contentInsets.bottom = content.bounds.maxY - alignedFooterTop + 4
+        content.geometry.footerTop = alignedFooterTop
+        content.geometry.contentInsets.bottom = content.bounds.maxY - alignedFooterTop + 4
         layout(controller)
         XCTAssertEqual(media.convert(media.bounds, to: content).minY, back.minY, accuracy: 0.5)
         XCTAssertEqual(option.convert(option.bounds, to: content).maxY, alignedFooterTop, accuracy: 0.5)
@@ -436,8 +430,8 @@ final class WelcomePageContentTests: XCTestCase {
         XCTAssertFalse(occupiedBounds.offsetBy(dx: 0, dy: -1).intersects(back))
 
         // With one point less room, the media drops below Back's row and the page scrolls instead.
-        content.footerTop = alignedFooterTop - 1
-        content.contentInsets.bottom += 1
+        content.geometry.footerTop = alignedFooterTop - 1
+        content.geometry.contentInsets.bottom += 1
         layout(controller)
         XCTAssertGreaterThanOrEqual(media.convert(media.bounds, to: content).minY, back.maxY)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
@@ -452,7 +446,7 @@ final class WelcomePageContentTests: XCTestCase {
         let page = WelcomePage(id: "tall", title: "Choose how to begin", media: WelcomeMedia { media },
                                options: [WelcomeOption(id: "last", title: "Add starter projects")])
         let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
-        content.contentInsets = UIEdgeInsets(top: 8, left: 0, bottom: 100, right: 0)
+        content.geometry.contentInsets = UIEdgeInsets(top: 8, left: 0, bottom: 100, right: 0)
         let controller = UIViewController()
         controller.view = content
         let host = ViewHost(controller, size: CGSize(width: 320, height: 400))
@@ -466,7 +460,7 @@ final class WelcomePageContentTests: XCTestCase {
 
         // Even with a clear top, aligning this tall page to the footer would put it above
         // the safe edge, so it scrolls with the smaller clearance used without navigation buttons.
-        content.navigationRow = .init(safeTop: 0, obstacles: [])
+        content.geometry.navigationRow = .init(top: 24, obstacles: [])
         layout(controller)
         XCTAssertEqual(media.convert(media.bounds, to: content).minY, 24, accuracy: 0.5)
         XCTAssertEqual(scroll.contentSize.height, originalHeight - 8, accuracy: 0.5)
@@ -476,7 +470,7 @@ final class WelcomePageContentTests: XCTestCase {
         scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
         let option: UIControl = try find("welcome.option.tall.last", in: content)
         let optionFrame = option.convert(option.bounds, to: content)
-        let visibleBounds = content.bounds.inset(by: content.contentInsets)
+        let visibleBounds = content.bounds.inset(by: content.geometry.contentInsets)
         XCTAssertTrue(visibleBounds.contains(optionFrame))
         XCTAssertEqual(visibleBounds.maxY - optionFrame.maxY, WelcomePageContentView.scrollingPadding, accuracy: 0.5)
     }
@@ -489,7 +483,7 @@ final class WelcomePageContentTests: XCTestCase {
         let page = WelcomePage(id: "gutter", title: "Choose how to begin", media: WelcomeMedia { media },
                                options: [WelcomeOption(id: "last", title: "Add starter projects")])
         let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
-        content.contentInsets = UIEdgeInsets(top: 8, left: 0, bottom: 100, right: 0)
+        content.geometry.contentInsets = UIEdgeInsets(top: 8, left: 0, bottom: 100, right: 0)
         let controller = UIViewController()
         controller.view = content
         let host = ViewHost(controller, size: CGSize(width: 320, height: 1000))
@@ -504,11 +498,11 @@ final class WelcomePageContentTests: XCTestCase {
 
         // Regular scrolling padding leaves too little room. With navigation beside it, the
         // content keeps 20 points above it and can still end exactly at the footer's edge.
-        controller.view.frame.size.height = ceil(contentHeight) + content.contentInsets.bottom + 20
+        controller.view.frame.size.height = ceil(contentHeight) + content.geometry.contentInsets.bottom + 20
         layout(controller)
         XCTAssertEqual(media.convert(media.bounds, to: content).minY, 32, accuracy: 0.5)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
-        content.navigationRow = .init(safeTop: 0, obstacles: [], minimumTopPaddingWithoutButtons: 20)
+        content.geometry.navigationRow = .init(top: 20, obstacles: [])
         layout(controller)
         XCTAssertEqual(media.convert(media.bounds, to: content).minY, 20, accuracy: 0.5)
         XCTAssertEqual(content.contentDepthBeneathControls, 0, accuracy: 0.5)
@@ -522,7 +516,7 @@ final class WelcomePageContentTests: XCTestCase {
         XCTAssertEqual(media.convert(media.bounds, to: content).minY, 20, accuracy: 0.5)
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
         scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
-        let visibleBounds = content.bounds.inset(by: content.contentInsets)
+        let visibleBounds = content.bounds.inset(by: content.geometry.contentInsets)
         let optionFrame = option.convert(option.bounds, to: content)
         XCTAssertTrue(visibleBounds.contains(optionFrame))
         XCTAssertGreaterThan(visibleBounds.maxY - optionFrame.maxY, 0)
@@ -536,7 +530,7 @@ final class WelcomePageContentTests: XCTestCase {
         media.height = { _ in 100 }
         let content = WelcomePageContentView(page: informationPage("short", media: WelcomeMedia { media }),
                                              appearance: WelcomeAppearance()) { _, _ in }
-        content.contentInsets = UIEdgeInsets(top: 100, left: 0, bottom: 100, right: 0)
+        content.geometry.contentInsets = UIEdgeInsets(top: 100, left: 0, bottom: 100, right: 0)
         let controller = UIViewController()
         controller.view = content
         let host = ViewHost(controller, size: CGSize(width: 320, height: 500))
@@ -549,7 +543,7 @@ final class WelcomePageContentTests: XCTestCase {
         XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
 
         // A page that already fits keeps its balanced position, even with clear space above it.
-        content.navigationRow = .init(safeTop: 20, obstacles: [])
+        content.geometry.navigationRow = .init(top: 44, obstacles: [])
         layout(controller)
         XCTAssertEqual(media.convert(media.bounds, to: content).minY, reservedTop, accuracy: 0.5)
         XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)

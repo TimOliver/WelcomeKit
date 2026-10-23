@@ -162,24 +162,30 @@ internal final class WelcomeOptionRow: UIControl {
         let width = labelWidth(forRowWidth: bounds.width)
         let heights = labelHeights(forWidth: width)
         let textHeight = heights.title + heights.detail + (detailLabel.isHidden ? 0 : 5)
-        let textX: CGFloat = isRightToLeft ? 16 + checkWidth + 14 : 16
         let textY = (bounds.height - textHeight) / 2
 
         // Stack the detail below the title, with a small gap when the detail is visible.
-        titleLabel.frame = CGRect(x: textX, y: textY, width: width, height: heights.title)
-        detailLabel.frame = CGRect(
-            x: textX,
-            y: titleLabel.frame.maxY + (detailLabel.isHidden ? 0 : 5),
+        let titleFrame = CGRect(x: 16, y: textY, width: width, height: heights.title)
+        let detailFrame = CGRect(
+            x: 16,
+            y: titleFrame.maxY + (detailLabel.isHidden ? 0 : 5),
             width: width,
             height: heights.detail
         )
 
-        // Center the switch vertically at the row's trailing edge, mirrored for right-to-left.
+        // Center the switch vertically at the row's trailing edge.
         checkmark.sizeToFit()
-        checkmark.frame.origin = CGPoint(
-            x: isRightToLeft ? 16 : bounds.width - 16 - checkWidth,
-            y: (bounds.height - checkmark.frame.height) / 2
+        let checkmarkFrame = CGRect(
+            x: bounds.width - 16 - checkWidth,
+            y: (bounds.height - checkmark.frame.height) / 2,
+            width: checkWidth,
+            height: checkmark.frame.height
         )
+
+        // Apply each frame, mirrored for right-to-left.
+        titleLabel.frame = titleFrame.mirrored(in: bounds, when: isRightToLeft)
+        detailLabel.frame = detailFrame.mirrored(in: bounds, when: isRightToLeft)
+        checkmark.frame = checkmarkFrame.mirrored(in: bounds, when: isRightToLeft)
     }
 
     /// Leaves room for two 16-point margins, the switch, and a 14-point gap.

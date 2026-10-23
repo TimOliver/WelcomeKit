@@ -34,3 +34,17 @@ extension UIView {
     }
 }
 
+extension CGRect {
+
+    /// Mirrors a frame laid out left to right across its container, for a right-to-left interface.
+    /// Every layout places its views left to right first, then mirrors them in one step here.
+    /// - Parameters:
+    ///   - container: The region the frame was laid out in, sharing the frame's coordinate space.
+    ///   - isRightToLeft: Whether to mirror the frame. The frame is returned unchanged otherwise.
+    /// - Returns: The frame at the same distance from the container's right edge as it was from its left.
+    func mirrored(in container: CGRect, when isRightToLeft: Bool) -> CGRect {
+        guard isRightToLeft else { return self }
+        return CGRect(x: container.minX + container.maxX - maxX, y: minY, width: width, height: height)
+    }
+}
+

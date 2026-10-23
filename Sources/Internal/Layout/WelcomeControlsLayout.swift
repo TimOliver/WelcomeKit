@@ -171,7 +171,7 @@ internal struct WelcomeControlsLayout {
     /// How far a sheet with a compact bar moves its page area down, away from the rounded top. The
     /// area keeps its height, ending a little into the empty space above the row instead.
     private var compactSheetContentShift: CGFloat {
-        environment.isSheet && environment.isCompact ? 8 : 0
+        environment.isSheet ? 8 : 0
     }
 
     // MARK: - Result
@@ -208,79 +208,123 @@ internal struct WelcomeControlsLayout {
         var footerContentBottom: CGFloat? {
             isAtTop ? nil : min(controls.progress.minY, controls.primary.minY)
         }
+
+        /// The space one page lays out in, clear of these controls.
+        /// - Parameter navigationObstacles: The frames of Back and Skip where each is visible on the
+        ///   page. A side gutter keeps them beside the page, so there they're ignored.
+        /// - Returns: The page's insets, the bar edges it measures overlap against, and the
+        ///   navigation row it may rise into when it would otherwise scroll.
+        func pageGeometry(navigationObstacles: [CGRect]) -> WelcomePageContentView.Geometry {
+            // A page may rise to the top of the buttons it must clear. Without any, it keeps a
+            // minimum gap below the safe area, which a side gutter can make a little smaller.
+            let navigationRow = navigationRowTop.map { safeTop in
+                let obstacles = hasVerticalGutter ? [] : navigationObstacles
+                let top = obstacles.map(\.minY).min() ?? safeTop + (hasVerticalGutter ? 20 : 24)
+                return WelcomePageContentView.NavigationRow(top: top, obstacles: obstacles)
+            }
+            return WelcomePageContentView.Geometry(contentInsets: contentInsets, headerBottom: headerBottom,
+                                                   footerTop: footerTop, footerContentBottom: footerContentBottom,
+                                                   navigationRow: navigationRow)
+        }
     }
 
     // MARK: - Layout
 
-    /// Resolves standard rows, a side gutter, or a compact row beside a camera from the same snapshot.
+    /// Resolves one of three layouts from the same snapshot: one compact row, a side gutter beside
+    /// the page, or the standard rows above and below it.
     func makeLayout() -> Result {
+        if environment.isCompact {
+            return compactLayout()
+        }
+        if let gutter = environment.verticalGutter {
+            return gutterLayout(in: gutter)
+        }
+        return standardLayout()
+    }
+
+    /// Back and Skip in a row above the page, with the indicator and primary button below it.
+    private func standardLayout() -> Result {
+        let safeBounds = environment.safeBounds
+        let frames = standardFrames(in: safeBounds, hasVerticalGutter: false)
+        return rowsLayout(frames: frames, pageBounds: safeBounds, hasVerticalGutter: false)
+    }
+
+    /// Back and Skip in a column beside the page, in the system bar's gutter, with the indicator
+    /// and primary button below the page as usual.
+    private func gutterLayout(in gutter: CGRect) -> Result {
         let safeBounds = environment.safeBounds
 
-        // With a visible side gutter, find its button column and pull the page's edge in to meet it.
-        let gutter = environment.verticalGutter
-        let placement = gutter.map { gutterPlacement(in: $0) }
-        let layoutBounds = placement.map { contentBounds(in: safeBounds, besideGutterColumnAt: $0.centerX) }
-            ?? safeBounds
+        // Find the gutter's button column and pull the page's edge in to meet it.
+        let placement = gutterPlacement(in: gutter)
+        let pageBounds = contentBounds(in: safeBounds, besideGutterColumnAt: placement.centerX)
 
-        // In a compact bar the system bar is hidden, so its camera decides which edge the controls follow.
-        let hiddenBarStrip = environment.isCompact ? environment.verticalBarStrip : nil
+        // The gutter takes Back and Skip out of the top row, so the page can start near the top.
+        var frames = standardFrames(in: pageBounds, hasVerticalGutter: true)
+        (frames.back, frames.skip) = navigationButtonFrames(at: placement, besidePrimary: frames.primary)
+        frames.contentTop = safeBounds.minY + 8
+
+        return rowsLayout(frames: frames, pageBounds: pageBounds, hasVerticalGutter: true)
+    }
+
+    /// Finishes the standard and gutter layouts, which share a footer below the page.
+    private func rowsLayout(frames: ControlFrames, pageBounds: CGRect, hasVerticalGutter: Bool) -> Result {
+        // The footer's background starts a little above its highest control, and the page ends a
+        // little above that.
+        let footerTop = min(frames.progress.minY, frames.primary.minY) - 4
+        return Result(controls: frames, background: footerBackground(from: footerTop),
+                      contentInsets: contentInsets(top: frames.contentTop, bottom: footerTop - 4, pageBounds: pageBounds),
+                      navigationRowTop: environment.safeBounds.minY, isAtTop: false,
+                      hasVerticalGutter: hasVerticalGutter)
+    }
+
+    /// Every control in one row, at the top or bottom of the screen. The system bar is hidden, so
+    /// its camera decides which edge the row follows, and the bar's strip can join the page.
+    private func compactLayout() -> Result {
+        let safeBounds = environment.safeBounds
+
+        // A hidden bar's camera is the narrowest of its cutouts, and the row follows its edge.
+        let hiddenBarStrip = environment.verticalBarStrip
         let occlusions = hiddenBarStrip == nil ? [] : environment.occlusions
         let camera = occlusions.min(by: { $0.width < $1.width })
         let isAtTop = camera.map { $0.midY < environment.bounds.midY } ?? false
 
         // A hidden system bar leaves room beside the camera instead of a full-height side inset.
-        var barBounds = layoutBounds
+        var barBounds = safeBounds
         if let camera, let hiddenBarStrip {
-            if hiddenBarStrip.minX >= layoutBounds.maxX {
+            if hiddenBarStrip.minX >= safeBounds.maxX {
                 barBounds.size.width = max(0, camera.minX - barBounds.minX)
             } else {
                 barBounds.size.width = max(0, barBounds.maxX - camera.maxX)
                 barBounds.origin.x = camera.maxX
             }
         }
+        let frames = compactFrames(in: barBounds, beside: camera, atTop: isAtTop)
 
-        // Place the controls in one compact row, or in rows above and below the page.
-        var frames = environment.isCompact
-            ? compactFrames(in: barBounds, beside: camera, atTop: isAtTop)
-            : standardFrames(in: layoutBounds, hasVerticalGutter: placement != nil)
-
-        // A side gutter takes Back and Skip out of the top row, so the page can start near the top.
-        if let placement {
-            let gutterFrames = navigationButtonFrames(at: placement, besidePrimary: frames.primary)
-            frames.back = gutterFrames.back
-            frames.skip = gutterFrames.skip
-            frames.contentTop = safeBounds.minY + 8
-        }
-
-        // The bar's background starts a little above its highest control, or a full row gap above a
-        // compact row, so the row sits centered between the background's edge and the screen's.
-        var footerTop = environment.isCompact
-            ? min(frames.back.minY, frames.skip.minY, frames.progress.minY, frames.primary.minY) - compactRowGap
-            : min(frames.progress.minY, frames.primary.minY) - 4
-
-        // The background reaches the nearest screen edge and includes the camera's reserved
-        // corner. Once that corner is above or below the page, it needs no extra side margin.
+        // The background leaves a full row gap beyond the row, so the row sits centered between the
+        // background's edge and the screen's. It reaches the nearest screen edge and includes the
+        // camera's reserved corner. Once that corner is above or below the page, it needs no extra
+        // side margin. The page sits between the bar and the opposite safe edge, with a small gap from each.
         let background: CGRect
+        let contentTop: CGFloat
+        let contentBottom: CGFloat
         if isAtTop {
             let barBottom = max(frames.back.maxY, frames.skip.maxY, frames.progress.maxY, frames.primary.maxY) + compactRowGap
             let occlusionBottom = occlusions.filter { $0.minY < barBottom }.map(\.maxY).max() ?? 0
             background = CGRect(x: 0, y: 0, width: environment.bounds.width,
                                 height: max(barBottom, occlusionBottom))
+            contentTop = background.maxY + 4
+            contentBottom = safeBounds.maxY - 8
         } else {
-            if environment.isCompact {
-                let occlusionTop = occlusions.filter { $0.maxY > footerTop }.map(\.minY).min() ?? footerTop
-                footerTop = min(footerTop, occlusionTop)
-            }
-            background = CGRect(x: 0, y: footerTop, width: environment.bounds.width,
-                                height: max(0, environment.bounds.maxY - footerTop))
+            let rowTop = min(frames.back.minY, frames.skip.minY, frames.progress.minY, frames.primary.minY) - compactRowGap
+            let occlusionTop = occlusions.filter { $0.maxY > rowTop }.map(\.minY).min() ?? rowTop
+            let footerTop = min(rowTop, occlusionTop)
+            background = footerBackground(from: footerTop)
+            contentTop = frames.contentTop
+            contentBottom = footerTop - 4 + compactSheetContentShift
         }
 
-        // The page sits between the bar and the opposite safe edge, with a small gap from each.
-        let contentTop = isAtTop ? background.maxY + 4 : frames.contentTop
-        let contentBottom = isAtTop ? safeBounds.maxY - 8 : footerTop - 4 + compactSheetContentShift
-
         // A hidden bar's strip joins the page if no camera intrudes into the page's height there.
-        var pageBounds = layoutBounds
+        var pageBounds = safeBounds
         if let hiddenBarStrip {
             let usableStrip = CGRect(x: hiddenBarStrip.minX, y: contentTop,
                                      width: hiddenBarStrip.width, height: max(0, contentBottom - contentTop))
@@ -289,14 +333,21 @@ internal struct WelcomeControlsLayout {
             }
         }
 
-        // Express the usable page area as insets from each edge of the view.
-        let insets = UIEdgeInsets(top: contentTop, left: pageBounds.minX,
-                                 bottom: max(0, environment.bounds.maxY - contentBottom),
-                                 right: max(0, environment.bounds.maxX - pageBounds.maxX))
+        return Result(controls: frames, background: background,
+                      contentInsets: contentInsets(top: contentTop, bottom: contentBottom, pageBounds: pageBounds),
+                      navigationRowTop: nil, isAtTop: isAtTop, hasVerticalGutter: false)
+    }
 
-        return Result(controls: frames, background: background, contentInsets: insets,
-                      navigationRowTop: environment.isCompact ? nil : safeBounds.minY,
-                      isAtTop: isAtTop, hasVerticalGutter: placement != nil)
+    /// A footer's background, from its top edge to the bottom of the screen, edge to edge.
+    private func footerBackground(from top: CGFloat) -> CGRect {
+        CGRect(x: 0, y: top, width: environment.bounds.width, height: max(0, environment.bounds.maxY - top))
+    }
+
+    /// Expresses the usable page area as insets from each edge of the view.
+    private func contentInsets(top: CGFloat, bottom: CGFloat, pageBounds: CGRect) -> UIEdgeInsets {
+        UIEdgeInsets(top: top, left: pageBounds.minX,
+                     bottom: max(0, environment.bounds.maxY - bottom),
+                     right: max(0, environment.bounds.maxX - pageBounds.maxX))
     }
 
     /// Places Back and Skip above the page, with the indicator and a full-width primary button below.
@@ -315,12 +366,12 @@ internal struct WelcomeControlsLayout {
         let trailingX = safeBounds.maxX - sideInset
 
         // Back leads and Skip trails, each centered vertically in the row and mirrored for right-to-left.
-        let back = CGRect(x: environment.isRightToLeft ? trailingX - backSize.width : leadingX,
-                          y: rowTop + (rowHeight - backSize.height) / 2,
+        let back = CGRect(x: leadingX, y: rowTop + (rowHeight - backSize.height) / 2,
                           width: backSize.width, height: backSize.height)
-        let skip = CGRect(x: environment.isRightToLeft ? leadingX : trailingX - skipSize.width,
-                          y: rowTop + (rowHeight - skipSize.height) / 2,
+            .mirrored(in: safeBounds, when: environment.isRightToLeft)
+        let skip = CGRect(x: trailingX - skipSize.width, y: rowTop + (rowHeight - skipSize.height) / 2,
                           width: skipSize.width, height: skipSize.height)
+            .mirrored(in: safeBounds, when: environment.isRightToLeft)
 
         // A sheet keeps its corner inset. A side gutter uses the same margin to clear the home
         // indicator even when it fades back in; elsewhere the safe area supplies the clearance.
@@ -387,34 +438,27 @@ internal struct WelcomeControlsLayout {
         func frame(_ size: CGSize, leadingEdge x: CGFloat) -> CGRect {
             CGRect(x: x, y: rowMidY - size.height / 2, width: size.width, height: size.height)
         }
-        var back = frame(backSize, leadingEdge: leadingX)
-        var primary = frame(primarySize, leadingEdge: trailingX - primarySize.width)
-        var skip = frame(skipSize, leadingEdge: primary.minX - 12 - skipSize.width)
-        var progress = frame(CGSize(width: ceil(progressSize.width), height: ceil(progressSize.height)),
+        let back = frame(backSize, leadingEdge: leadingX)
+        let primary = frame(primarySize, leadingEdge: trailingX - primarySize.width)
+        let skip = frame(skipSize, leadingEdge: primary.minX - 12 - skipSize.width)
+        let progress = frame(CGSize(width: ceil(progressSize.width), height: ceil(progressSize.height)),
                              leadingEdge: back.maxX + 16 - dotInset)
 
         // On the first page the dots slide into Back's place, with the first dot centered where Back sits.
         var progressWithoutBack = progress
         progressWithoutBack.origin.x = back.midX - 4 - dotInset
 
-        // Mirror every frame across the row for a right-to-left interface.
-        if environment.isRightToLeft {
-            let mirror = { (rect: CGRect) in
-                CGRect(x: safeBounds.minX + safeBounds.maxX - rect.maxX, y: rect.minY,
-                       width: rect.width, height: rect.height)
-            }
-            back = mirror(back)
-            primary = mirror(primary)
-            skip = mirror(skip)
-            progress = mirror(progress)
-            progressWithoutBack = mirror(progressWithoutBack)
-        }
-
         // The page starts just below the screen's top edge, shifted a little further from a sheet's rounded top.
         let contentTop = safeBounds.minY + 8 + compactSheetContentShift
 
-        return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
-                             contentTop: contentTop, progressWithoutBack: progressWithoutBack)
+        // Mirror every frame across the row for a right-to-left interface.
+        let isRightToLeft = environment.isRightToLeft
+        return ControlFrames(back: back.mirrored(in: safeBounds, when: isRightToLeft),
+                             skip: skip.mirrored(in: safeBounds, when: isRightToLeft),
+                             progress: progress.mirrored(in: safeBounds, when: isRightToLeft),
+                             primary: primary.mirrored(in: safeBounds, when: isRightToLeft),
+                             contentTop: contentTop,
+                             progressWithoutBack: progressWithoutBack.mirrored(in: safeBounds, when: isRightToLeft))
     }
 
     // MARK: - Vertical Gutter

@@ -212,14 +212,11 @@ public final class WelcomeViewController: UIViewController {
                                       horizontalMargin: WelcomePageContentView.horizontalMargin)
 
         // Measure at the width the presentation will actually grant, so narrowing the sheet
-        // accounts for wrapped text. Pages without media keep their stacked column.
+        // accounts for wrapped text. Each page arranges itself exactly as it will lay out.
         let availableContentWidth = max(0, width - WelcomePageContentView.horizontalMargin * 2)
-        let stackedWidth = min(maximumContentWidth, availableContentWidth)
-        let sideBySideWidth = min(availableContentWidth, WelcomePageContentView.maximumSideBySideWidth)
-        let tallestPage = contentViews.enumerated().map { index, content in
-            pageArrangement == .sideBySide && state.pages[index].media != nil
-                ? content.sideBySideHeight(forWidth: sideBySideWidth)
-                : content.stackedHeight(forWidth: stackedWidth)
+        let arrangement = pageArrangement
+        let tallestPage = contentViews.map {
+            $0.fittingHeight(forAvailableWidth: availableContentWidth, arrangement: arrangement)
         }.max() ?? 0
 
         // Lay the controls out in a sheet of this width, in the same compact bar or rows as on screen,
@@ -424,24 +421,13 @@ public final class WelcomeViewController: UIViewController {
         pagingView.layoutPages(in: view.bounds)
 
         // Only an overflowing page may reclaim the navigation row, and it must still clear
-        // whichever buttons are visible on that page. A side gutter has no buttons above it.
+        // whichever buttons are visible on that page: Back after the first, and Skip before the last.
         let arrangement = pageArrangement
         for (index, content) in contentViews.enumerated() {
-            content.navigationRow = layout.navigationRowTop.map { safeTop in
-                var obstacles: [CGRect] = []
-                if !layout.hasVerticalGutter {
-                    if index > 0 { obstacles.append(frames.back) }
-                    if index < contentViews.count - 1 { obstacles.append(frames.skip) }
-                }
-                return WelcomePageContentView.NavigationRow(
-                    safeTop: safeTop, obstacles: obstacles,
-                    minimumTopPaddingWithoutButtons: layout.hasVerticalGutter ? 20 : 24
-                )
-            }
-            content.contentInsets = layout.contentInsets
-            content.footerTop = layout.footerTop
-            content.footerContentBottom = layout.footerContentBottom
-            content.headerBottom = layout.headerBottom
+            var obstacles: [CGRect] = []
+            if index > 0 { obstacles.append(frames.back) }
+            if index < contentViews.count - 1 { obstacles.append(frames.skip) }
+            content.geometry = layout.pageGeometry(navigationObstacles: obstacles)
             content.arrangement = arrangement
         }
 
