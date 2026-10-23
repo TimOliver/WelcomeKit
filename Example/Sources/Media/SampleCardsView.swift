@@ -83,12 +83,22 @@ final class SampleCardsView: UIView, WelcomeMediaView {
     }
 
     /// Reserves a region proportional to the page width, capped on wide layouts.
-    func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-        min(width * 0.72, 240)
+    /// Beside the text, the fan fits the column's height as well as its width.
+    func preferredSize(fitting size: CGSize, placement: WelcomeMediaPlacement) -> CGSize {
+        // Above the text the height is unlimited, so only the width and the cap apply.
+        let height = min(size.width * 0.72, 240, size.height)
+        guard placement == .besideText else {
+            return CGSize(width: size.width, height: height)
+        }
+
+        // Beside the text, take only the fan's own width, so it sits centered in its column.
+        let fanWidth = ceil(height * Self.cardHeightShare * Self.fanWidthRatio)
+        return CGSize(width: min(fanWidth, size.width), height: height)
     }
 
     /// The fan and its shadows occupy the center of the view. Its empty sides can sit beside
-    /// Back when a tall page needs the space at the top of the safe area.
+    /// Back when a tall page needs the space at the top of the safe area. The overlap check
+    /// below is finer still, following each tilted card.
     var contentBounds: CGRect {
         let cards = left.frame.union(right.frame).union(frontCard.frame)
         let shadows = cards.offsetBy(dx: 0, dy: 10).insetBy(dx: -14, dy: -14)
@@ -101,12 +111,5 @@ final class SampleCardsView: UIView, WelcomeMediaView {
         [left, right, frontCard].contains { card in
             card.contentIntersects(rect)
         }
-    }
-
-    /// Beside the text, the fan fits the column's height as well as its width.
-    func preferredSize(fitting size: CGSize) -> CGSize {
-        let height = min(preferredHeight(forWidth: size.width), size.height)
-        let fanWidth = ceil(height * Self.cardHeightShare * Self.fanWidthRatio)
-        return CGSize(width: min(fanWidth, size.width), height: height)
     }
 }

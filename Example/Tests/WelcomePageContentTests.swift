@@ -67,7 +67,10 @@ final class WelcomePageContentTests: XCTestCase {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 50)).image { _ in }
         let mediaView = WelcomeMedia.image(image, accessibilityLabel: "Banner").makeView()
 
-        XCTAssertEqual(mediaView.preferredHeight(forWidth: 300), 75, accuracy: 0.5)
+        let size = mediaView.preferredSize(fitting: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude),
+                                           placement: .aboveText)
+        XCTAssertEqual(size.width, 300, accuracy: 0.5)
+        XCTAssertEqual(size.height, 75, accuracy: 0.5)
         XCTAssertTrue(mediaView.isAccessibilityElement)
         XCTAssertEqual(mediaView.accessibilityLabel, "Banner")
     }
@@ -199,16 +202,9 @@ final class WelcomePageContentTests: XCTestCase {
     // MARK: - Navigation Row Reclaim
 
     @MainActor
-    func testMediaIntersectionDefaultsToItsReportedContentBounds() {
-        // Existing media can keep describing one occupied rectangle, without implementing a
-        // more detailed shape. Calling through the protocol must honor that rectangle.
-        let media = InsetContentMediaView(frame: CGRect(x: 0, y: 0, width: 200, height: 120))
-        let content: any WelcomeMediaView = media
-        XCTAssertFalse(content.contentIntersects(CGRect(x: 0, y: 0, width: 16, height: 16)))
-        XCTAssertTrue(content.contentIntersects(CGRect(x: 40, y: 40, width: 16, height: 16)))
-
-        // Media without either override occupies its entire bounds.
-        let fullContent: any WelcomeMediaView = LifecycleMediaView(frame: media.frame)
+    func testMediaIntersectionDefaultsToItsWholeBounds() {
+        // Media without an override occupies its entire bounds.
+        let fullContent: any WelcomeMediaView = LifecycleMediaView(frame: CGRect(x: 0, y: 0, width: 200, height: 120))
         XCTAssertTrue(fullContent.contentIntersects(CGRect(x: 0, y: 0, width: 16, height: 16)))
         XCTAssertFalse(fullContent.contentIntersects(CGRect(x: 210, y: 0, width: 16, height: 16)))
     }

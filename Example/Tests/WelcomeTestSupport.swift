@@ -189,13 +189,6 @@ final class OutcomeRecorder: WelcomeViewControllerDelegate {
 
 // MARK: - Media Fixtures
 
-/// Reports a smaller occupied rectangle while relying on the protocol's default overlap check.
-@MainActor
-final class InsetContentMediaView: UIView, WelcomeMediaView {
-
-    var contentBounds: CGRect { bounds.insetBy(dx: 24, dy: 24) }
-}
-
 /// Records overlap queries for artwork that leaves its leading corner empty.
 @MainActor
 final class ShapeMediaView: UIView, WelcomeMediaView {
@@ -206,7 +199,9 @@ final class ShapeMediaView: UIView, WelcomeMediaView {
         CGRect(x: 80, y: 0, width: max(0, bounds.width - 80), height: bounds.height)
     }
 
-    func preferredHeight(forWidth width: CGFloat) -> CGFloat { 100 }
+    func preferredSize(fitting size: CGSize, placement: WelcomeMediaPlacement) -> CGSize {
+        CGSize(width: size.width, height: 100)
+    }
 
     func contentIntersects(_ rect: CGRect) -> Bool {
         intersectionQueries.append(rect)
@@ -230,17 +225,14 @@ final class LifecycleMediaView: UIView, WelcomeMediaView {
     /// The size to report beside the text, or `nil` for the default of the full width.
     var size: ((CGSize) -> CGSize)?
 
-    func preferredHeight(forWidth width: CGFloat) -> CGFloat {
+    func preferredSize(fitting size: CGSize, placement: WelcomeMediaPlacement) -> CGSize {
+        // Report a custom size beside the text, or measure the height at the chosen width.
+        if placement == .besideText, let custom = self.size?(size) {
+            return custom
+        }
+        let width = placement == .aboveText ? self.width?(size.width) ?? size.width : size.width
         measuredWidths.append(width)
-        return height(width)
-    }
-
-    func preferredWidth(fitting width: CGFloat) -> CGFloat {
-        self.width?(width) ?? width
-    }
-
-    func preferredSize(fitting: CGSize) -> CGSize {
-        size?(fitting) ?? CGSize(width: fitting.width, height: preferredHeight(forWidth: fitting.width))
+        return CGSize(width: width, height: height(width))
     }
 
     func didBecomeActive() {

@@ -48,6 +48,29 @@ final class WelcomeSheetSizingTests: XCTestCase {
     }
 
     @MainActor
+    func testLayoutPassesReuseTheSheetMeasurementUntilSomethingChanges() {
+        // Host a page whose media records every time it's measured.
+        let media = LifecycleMediaView()
+        let controller = WelcomeViewController(pages: [
+            informationPage("first", media: WelcomeMedia { media }),
+            informationPage("second")
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        let measurements = media.measuredWidths.count
+        XCTAssertGreaterThan(measurements, 0)
+
+        // Layout runs often, such as as a swipe starts and lands. With nothing changed, neither the
+        // sheet nor the page measures the media again.
+        for _ in 0..<3 {
+            controller.view.setNeedsLayout()
+            layout(controller)
+        }
+        XCTAssertEqual(media.measuredWidths.count, measurements)
+    }
+
+    @MainActor
     func testSheetSizeNeverShrinksBelowTheSystemDefault() {
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
         controller.loadViewIfNeeded()

@@ -60,21 +60,15 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
         icon.layer.shadowPath = UIBezierPath(roundedRect: icon.bounds, cornerRadius: side * 0.24).cgPath
     }
 
-    /// Reserves exactly the icon's height, so the title sits the page's standard gap below it.
-    func preferredHeight(forWidth width: CGFloat) -> CGFloat {
-        min(Self.side, width)
-    }
-
-    /// Above the text, takes only the icon's width, so a page short on height can rise into the
-    /// navigation row without meeting Skip.
-    func preferredWidth(fitting width: CGFloat) -> CGFloat {
-        min(Self.side, width)
-    }
-
-    /// Beside the text in landscape, grows larger but stays within the column and the screen's
-    /// height, taking only its own size so it sits centered in its column.
-    func preferredSize(fitting size: CGSize) -> CGSize {
-        let side = max(0, min(Self.sideBySideMaximumSide, size.width, size.height))
+    /// Takes only the icon's own size, square within the space offered.
+    ///
+    /// Above the text, it reserves exactly the icon's height, so the title sits the page's standard
+    /// gap below it, and only the icon's width, so a page short on height can rise into the
+    /// navigation row without meeting Skip. Beside the text in landscape, it grows larger but stays
+    /// within the column and the screen's height, sitting centered in its column.
+    func preferredSize(fitting size: CGSize, placement: WelcomeMediaPlacement) -> CGSize {
+        let maximum = placement == .aboveText ? Self.side : Self.sideBySideMaximumSide
+        let side = max(0, min(maximum, size.width, size.height))
         return CGSize(width: side, height: side)
     }
 }
