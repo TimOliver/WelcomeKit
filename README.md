@@ -88,19 +88,42 @@ Back, Continue, and horizontal swipes preserve selections. Only Get Started comp
 
 On short screens, such as a phone in landscape, every page rearranges itself automatically: the text and options move to a leading column with the media beside them, and Back, the page indicator, Skip, and the primary button share one compact bar. It normally sits along the bottom edge; when rotation places the camera at the top of a side gutter, the bar follows it and the page flows below. Its blur stays behind that row and appears only when content scrolls beneath it. Pages without media stay in one column, and at accessibility text sizes the page stays stacked so the text keeps the full width. Rotating moves everything into place within the rotation animation. Back and Skip float over the page. Pages that fit below the navigation row keep their balanced vertical position. Only a page that would otherwise scroll tries using the extra space up to the safe area's top, checking the initial media, text, and option frames for overlap with visible navigation buttons. If that space is clear, it moves up just far enough for its last element to meet the footer’s blur boundary, leaving the spare room above the content. If this would place the content above the top of the Back/Skip row or overlap either button, it keeps the normal layout and scrolls. Where navigation sits beside the page instead, content keeps at least 32 points below the safe area’s top; if that leaves too little room to fit, it scrolls normally.
 
-Use `WelcomeMedia.image(image, accessibilityLabel: "Description")` for an aspect-fit image. For custom media, make a `UIView` subclass conform to `WelcomeMediaView` and pass a factory:
+Use `WelcomeMedia.image(image, accessibilityLabel: "Description")` for an aspect-fit image. For a set of features or sources, use the built-in grid or list, which take `WelcomeMediaItem`s with a title, an optional subtitle, an image or SF Symbol, and an optional tint:
 
 ```swift
-final class ContentSourcesView: UIView, WelcomeMediaView {
+let features = WelcomeMedia.grid([
+    WelcomeMediaItem(title: "Organize", subtitle: "Find your focus", systemImage: "square.grid.2x2"),
+    WelcomeMediaItem(title: "Create", subtitle: "Try a fresh idea", systemImage: "pencil.and.outline"),
+    WelcomeMediaItem(title: "Explore", subtitle: "Discover more", systemImage: "safari"),
+    WelcomeMediaItem(title: "Share", subtitle: "Make it a team effort", systemImage: "person.2")
+], columns: 2)
+
+let sources = WelcomeMedia.list([
+    WelcomeMediaItem(title: "Files", subtitle: "iCloud Drive and your file providers",
+                     systemImage: "folder.fill", tintColor: .systemBlue),
+    WelcomeMediaItem(title: "Links", subtitle: "Inspiration from around the web",
+                     systemImage: "link", tintColor: .systemGreen)
+])
+```
+
+Both draw their cards on the appearance's `secondaryBackgroundColor`, with titles in `titleColor` and subtitles in `bodyColor`, and read each item to VoiceOver as one element. A grid fills its rows in reading order, leaving a short last row at the leading edge, and draws untinted images in `bodyColor`. A list fills each image's tile with the item's tint, or the flow's tint color, and draws the image in white. Each plays a one-time entrance the first time its page settles: the grid's cards zoom and fade in, spreading from the leading corner in a diagonal wave, and the list's rows grow from their leading edges one after another as their content fades in.
+
+For custom media, make a `UIView` subclass conform to `WelcomeMediaView` and pass a factory:
+
+```swift
+final class ProgressChartView: UIView, WelcomeMediaView {
     // WelcomeKit's default preferredSize(fitting:placement:) measures this at the available width.
     override func sizeThatFits(_ size: CGSize) -> CGSize { /* ... */ }
     override func layoutSubviews() { /* ... */ }
 
     func didBecomeActive() { /* Start visible-page work. */ }
     func didResignActive() { /* Stop visible-page work. */ }
+
+    func prepareForEntrance() { /* Hide what the entrance reveals. */ }
+    func playEntrance(reducingMotion: Bool) { /* Reveal it, once. */ }
 }
 
-let media = WelcomeMedia { ContentSourcesView() }
+let media = WelcomeMedia { ProgressChartView() }
 ```
 
 `WelcomeMediaView`'s requirements all have default implementations. `preferredSize(fitting:placement:)` sizes the media wherever the page places it, and by default takes the full width at the height of `sizeThatFits(_:)`. Its `placement` is `.aboveText`, where the height is unlimited, or `.besideText` on short screens, where it receives the column's width and the height available without scrolling. Above the text, return a narrower width to sit at the leading edge aligned with the text, which can leave room for the page to use the row Back and Skip float over. Beside the text, return a narrower width to sit centered in the column, or a size that fits the height to avoid scrolling; built-in image media scales to fit both.
@@ -108,6 +131,8 @@ let media = WelcomeMedia { ContentSourcesView() }
 `contentIntersects(_:)` defaults to the whole view. Override it when the media has empty margins, or separate or irregular shapes. WelcomeKit passes each navigation button's rectangle in the media's local coordinates after layout. Return `true` only when it overlaps artwork, controls, or decoration that needs clearance. The example's `SampleCardsView` checks the rotated cards individually, allowing Back to sit beside their empty corners. These queries use resting geometry and are independent of touch handling; animated artwork should reserve the area it will occupy throughout its animation.
 
 `didBecomeActive()` and `didResignActive()` do nothing by default. WelcomeKit assigns the media view's frame using the measured height. Custom media should provide its own accessible text and respond to Dynamic Type.
+
+Media can also play its own one-time entrance, which is optional; by default media appears as it is. WelcomeKit calls `prepareForEntrance()` as soon as it creates the view, so it can hide its content before the page is swiped into view, and `playEntrance(reducingMotion:)` the first time the page settles, once per presentation of the flow. Returning to the page later shows the media as it was left. On the first page, the media's entrance starts along with the flow's own. Change only alpha and transforms while preparing, so the media measures the same throughout, and keep `contentIntersects(_:)` answering for the resting layout. When `reducingMotion` is `true`, reveal the content without movement. While VoiceOver is running, WelcomeKit skips both calls. The example's `SampleCardsView` tucks its rear cards upright behind the front card, then fans them out to their tilt one after the other.
 
 The factory runs once per page for each presentation of the flow. The same view is shown whenever its page is on screen, so media and option rows keep their state as the user pages back and forth. Activation means the page has settled while the controller is visible, not merely that it was created or partly revealed. The entrance animation runs once per flow on the first page. Each element of the page — the media, every line of the title, the body, caption, and options — fades in and sharpens from its own blur while rising into place, one after another. The fade and blur clear at an even pace together, and the rise is a spring that settles a little after them, so each element is still drifting into place as it becomes legible. The page indicator and primary button fade in as it finishes, while Skip stays available throughout. The page and footer stay hidden until then, so it doesn't appear during the controller's presentation. Reduce Motion replaces the movement and blur with a short fade, and the animation is skipped while VoiceOver is running. Tune it with `WelcomeEntrance`, or pass `entrance: nil` to turn it off:
 
@@ -158,7 +183,7 @@ The public API lives directly under `Sources`. `WelcomeViewController` coordinat
 - `Internal/Layout/WelcomeControlsLayout` calculates control frames and usable page space from safe areas, traits, and occlusions. It also supplies the control spacing used when measuring a sheet.
 - `Internal/Layout/WelcomeSheetLayout` owns floating-sheet proportions, available window space, and centering.
 - `Internal/WelcomePageTransition` represents idle, swiping, and button-driven navigation as mutually exclusive states.
-- `Internal/Views` contains page composition, option rows, text, and the fixed controls. `WelcomeControlsView` lays out navigation, progress, and the primary action in one coordinate space above `WelcomeBarBackgroundView`, passing touches through empty space. `WelcomePagingView` holds the pages side by side, owns their geometry and right-to-left order, and reports swipes as page-level events.
+- `Internal/Views` contains page composition, option rows, text, the built-in grid and list media, and the fixed controls. `WelcomeControlsView` lays out navigation, progress, and the primary action in one coordinate space above `WelcomeBarBackgroundView`, passing touches through empty space. `WelcomePagingView` holds the pages side by side, owns their geometry and right-to-left order, and reports swipes as page-level events.
 - `Internal/Animation/WelcomePageEntranceAnimator` owns the first page's prepared and running entrance, including cleanup when navigation or resizing interrupts it.
 - `Internal/Presentation` separates the modal transitioning delegate, zoom-and-fade animator, and sheet presentation controller.
 

@@ -27,6 +27,7 @@ enum ExampleWelcome {
 
         // Inherit the host's tint and apply the welcome pages' palette.
         appearance.backgroundColor = ExampleTheme.background
+        appearance.secondaryBackgroundColor = ExampleTheme.card
         appearance.titleColor = .white
         appearance.bodyColor = ExampleTheme.secondary
         appearance.captionColor = ExampleTheme.quiet
@@ -57,7 +58,7 @@ enum ExampleWelcome {
                 media: WelcomeMedia { AppIconMediaView() }
             ),
 
-            // Introduce features using a media view that measures its own content.
+            // Introduce features with a built-in grid, whose cards zoom in the first time the page settles.
             WelcomePage(
                 id: "features",
                 title: "Make room for your ideas",
@@ -65,16 +66,29 @@ enum ExampleWelcome {
                     "Gather your thoughts, explore something new, and turn inspiration into your next project. Make it your own, one idea at a time.",
                     phrase: "Make it your own"
                 ),
-                media: WelcomeMedia { FeatureGridView() }
+                media: .grid([
+                    WelcomeMediaItem(title: "Organize", subtitle: "Find your focus", systemImage: "square.grid.2x2"),
+                    WelcomeMediaItem(title: "Create", subtitle: "Try a fresh idea", systemImage: "pencil.and.outline"),
+                    WelcomeMediaItem(title: "Explore", subtitle: "Discover more", systemImage: "safari"),
+                    WelcomeMediaItem(title: "Share", subtitle: "Make it a team effort", systemImage: "person.2")
+                ])
             ),
 
-            // Show illustrative content sources and lead into the optional starter projects.
+            // Show illustrative content sources in a built-in list, whose rows grow in one after
+            // another, and lead into the optional starter projects.
             WelcomePage(
                 id: "content",
                 title: "Bring everything together",
                 body: "Your ideas can start anywhere. Keep useful files, favorite photos, and interesting links close at hand.",
                 caption: "These sources illustrate an onboarding page. This example doesn’t import your content.",
-                media: WelcomeMedia { ContentSourcesView() }
+                media: .list([
+                    WelcomeMediaItem(title: "Files", subtitle: "iCloud Drive and your file providers",
+                                     systemImage: "folder.fill", tintColor: .systemBlue),
+                    WelcomeMediaItem(title: "Photos", subtitle: "Images that capture your ideas",
+                                     systemImage: "photo.fill", tintColor: .systemIndigo),
+                    WelcomeMediaItem(title: "Links", subtitle: "Inspiration from around the web",
+                                     systemImage: "link", tintColor: .systemGreen)
+                ])
             ),
 
             // Keep the sample choice pending until the user taps Get Started.

@@ -37,6 +37,11 @@ final class SampleCardsView: UIView, WelcomeMediaView {
     /// The fan's width as a multiple of a card's height, covering the rear cards' offset and tilt.
     private static let fanWidthRatio: CGFloat = 1.45
 
+    // MARK: - Entrance State
+
+    /// The rear cards waiting to fan out, which sit upright behind the front card until then.
+    private var tuckedCards: [SampleCardView] = []
+
     // MARK: - View Creation
 
     /// Installs the cards in display order and describes them as one illustration.
@@ -58,28 +63,53 @@ final class SampleCardsView: UIView, WelcomeMediaView {
 
     // MARK: - View Sizing & Layout
 
+    /// Where one card rests in the fan: its center, and the tilt applied around it.
+    private struct Placement {
+        var center: CGPoint
+        var transform: CGAffineTransform
+    }
+
+    /// The size of every card, preserving the card aspect ratio as the available media size
+    /// changes. The cards are tall and narrow, so they read as cards rather than tiles on wide layouts.
+    private var cardSize: CGSize {
+        let height = min(bounds.height * Self.cardHeightShare, bounds.width / Self.fanWidthRatio)
+        return CGSize(width: height * Self.cardAspectRatio, height: height)
+    }
+
+    /// Where each card rests once the fan has spread, whether or not its entrance has played.
+    /// The overlap checks use these, so the page's layout doesn't depend on the entrance.
+    private func restingPlacement(of card: SampleCardView) -> Placement {
+        let size = cardSize
+
+        // Spread the rear cards to either side and slightly lower, with the front card raised
+        // between them. Tilt the rear cards outward by 12 degrees.
+        switch card {
+        case left:
+            return Placement(center: CGPoint(x: bounds.midX - size.width * 0.62, y: bounds.midY + size.height * 0.06),
+                             transform: CGAffineTransform(rotationAngle: -.pi / 15))
+        case right:
+            return Placement(center: CGPoint(x: bounds.midX + size.width * 0.62, y: bounds.midY + size.height * 0.06),
+                             transform: CGAffineTransform(rotationAngle: .pi / 15))
+        default:
+            return Placement(center: CGPoint(x: bounds.midX, y: bounds.midY - size.height * 0.06),
+                             transform: .identity)
+        }
+    }
+
     /// Fits the three cards within the media region and angles the rear cards outward.
+    /// Rear cards still waiting for the entrance sit upright, squared up behind the front card.
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        // Preserve the card aspect ratio as the available media size changes. The cards are
-        // tall and narrow, so they read as cards rather than tiles on wide layouts.
-        let height = min(bounds.height * Self.cardHeightShare, bounds.width / Self.fanWidthRatio)
-        let width = height * Self.cardAspectRatio
-
         // Size through bounds rather than frame, so the rear cards' rotation doesn't distort them.
+        let size = cardSize
+        let front = restingPlacement(of: frontCard)
         for card in [left, right, frontCard] {
-            card.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+            card.bounds = CGRect(origin: .zero, size: size)
+            let placement = tuckedCards.contains(card) ? front : restingPlacement(of: card)
+            card.center = placement.center
+            card.transform = placement.transform
         }
-
-        // Spread the rear cards to either side and slightly lower, with the front card raised between them.
-        left.center = CGPoint(x: bounds.midX - width * 0.62, y: bounds.midY + height * 0.06)
-        right.center = CGPoint(x: bounds.midX + width * 0.62, y: bounds.midY + height * 0.06)
-        frontCard.center = CGPoint(x: bounds.midX, y: bounds.midY - height * 0.06)
-
-        // Tilt the rear cards outward by 12 degrees.
-        left.transform = CGAffineTransform(rotationAngle: -.pi / 15)
-        right.transform = CGAffineTransform(rotationAngle: .pi / 15)
     }
 
     /// Reserves a region proportional to the page width, capped on wide layouts.
@@ -100,7 +130,14 @@ final class SampleCardsView: UIView, WelcomeMediaView {
     /// Back when a tall page needs the space at the top of the safe area. The overlap check
     /// below is finer still, following each tilted card.
     var contentBounds: CGRect {
-        let cards = left.frame.union(right.frame).union(frontCard.frame)
+        // Find each card's resting frame, as its tilted outline's bounding rectangle.
+        let size = cardSize
+        let cards = [left, right, frontCard].map { card in
+            let placement = restingPlacement(of: card)
+            return CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height)
+                .applying(placement.transform)
+                .offsetBy(dx: placement.center.x, dy: placement.center.y)
+        }.reduce(CGRect.null) { $0.union($1) }
         let shadows = cards.offsetBy(dx: 0, dy: 10).insetBy(dx: -14, dy: -14)
         return cards.union(shadows)
     }
@@ -109,7 +146,51 @@ final class SampleCardsView: UIView, WelcomeMediaView {
     /// Include the shadows in the check to leave a little breathing room around the artwork.
     func contentIntersects(_ rect: CGRect) -> Bool {
         [left, right, frontCard].contains { card in
-            card.contentIntersects(rect)
+            let placement = restingPlacement(of: card)
+            return card.contentIntersects(rect, center: placement.center, transform: placement.transform)
+        }
+    }
+
+    // MARK: - Entrance
+
+    /// Hides the cards, with the rear cards tucked upright behind the front card, ready to fan out.
+    func prepareForEntrance() {
+        [left, right, frontCard].forEach { $0.alpha = 0 }
+        tuckedCards = [left, right]
+        setNeedsLayout()
+    }
+
+    /// Fades the front card in, then fans each rear card out from behind it in turn, fading
+    /// it in as it tilts and slides to its resting place. The front card stays upright throughout.
+    /// Reduce Motion fades the whole fan in together, already spread.
+    func playEntrance(reducingMotion: Bool) {
+        guard !reducingMotion else {
+            tuckedCards.removeAll()
+            setNeedsLayout()
+            layoutIfNeeded()
+            UIView.animate(withDuration: 0.3, delay: 0, options: [.allowUserInteraction]) {
+                [self.left, self.right, self.frontCard].forEach { $0.alpha = 1 }
+            }
+            return
+        }
+
+        // The front card appears first, in place.
+        UIView.animate(withDuration: 0.4, delay: 0, options: [.allowUserInteraction]) {
+            self.frontCard.alpha = 1
+        }
+
+        // Each rear card then fans out on a spring, the left one first, settling at its tilt.
+        for (index, card) in [left, right].enumerated() {
+            let delay = 0.2 + Double(index) * 0.15
+            UIView.animate(withDuration: 0.3, delay: delay, options: [.allowUserInteraction]) {
+                card.alpha = 1
+            }
+            UIView.animate(withDuration: 0.8, delay: delay, usingSpringWithDamping: 0.75,
+                           initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+                self.tuckedCards.removeAll { $0 === card }
+                self.setNeedsLayout()
+                self.layoutIfNeeded()
+            }
         }
     }
 }

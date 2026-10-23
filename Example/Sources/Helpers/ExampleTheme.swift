@@ -16,7 +16,7 @@ enum ExampleTheme {
     /// The dark canvas behind the welcome pages.
     static let background = UIColor(white: 0.07, alpha: 1)
 
-    /// The elevated background used for feature cards and content sources.
+    /// The elevated background used for feature cards, content sources, and options.
     static let card = UIColor(white: 0.12, alpha: 1)
 
     /// The primary accent used for controls and illustrations.

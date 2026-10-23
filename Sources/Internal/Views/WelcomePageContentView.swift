@@ -122,6 +122,10 @@ internal final class WelcomePageContentView: UIView {
     /// Prepares the page's one-time entrance and restores its elements when the effect ends.
     private let entranceAnimator = WelcomePageEntranceAnimator()
 
+    /// Whether the media has hidden its content for an entrance it hasn't played yet. It plays
+    /// the first time the page settles, once per presentation, since the page lives as long as the flow.
+    private var hasPendingMediaEntrance = false
+
     /// Called when the page scrolls vertically or lays out, so the controller can show a
     /// background behind its footer only while content flows beneath it.
     var onContentPositionChange: (() -> Void)?
@@ -223,9 +227,16 @@ internal final class WelcomePageContentView: UIView {
 
         // The media view lives as long as this content view, which lives as long as the flow.
         if let media = page.media {
-            let view = media.makeView()
+            let view = media.makeView(appearance: appearance)
             mediaView = view
             composition.insertSubview(view, at: 0)
+
+            // Let the media hide what its entrance will reveal, so the page isn't fully drawn
+            // while it's swiped into view. VoiceOver skips the entrance, as it does the page's.
+            if !UIAccessibility.isVoiceOverRunning {
+                view.prepareForEntrance()
+                hasPendingMediaEntrance = true
+            }
         }
 
         // The rows hold the user's current answers and report every change to the controller.
@@ -604,11 +615,29 @@ internal final class WelcomePageContentView: UIView {
         mediaView?.didBecomeActive()
 
         // A prepared page must always end up visible, even if it no longer animates.
+        var entranceDuration: TimeInterval = 0
         if animatingEntrance {
-            return entranceAnimator.start(in: self)
+            entranceDuration = entranceAnimator.start(in: self)
+        } else {
+            entranceAnimator.finish()
         }
-        entranceAnimator.finish()
-        return 0
+
+        // The first time the page settles, let the media reveal its content. On the first page,
+        // the media is the first element of the page's entrance, so both begin together.
+        playMediaEntranceIfNeeded()
+        return entranceDuration
+    }
+
+    /// Plays the media's prepared entrance, once, with its layout current.
+    private func playMediaEntranceIfNeeded() {
+        guard hasPendingMediaEntrance, let mediaView else { return }
+        hasPendingMediaEntrance = false
+
+        // The media was hidden when it was created, so it must be revealed even if VoiceOver
+        // has started since; without movement, so the reveal is brief.
+        layoutIfNeeded()
+        let reducingMotion = UIAccessibility.isReduceMotionEnabled || UIAccessibility.isVoiceOverRunning
+        mediaView.playEntrance(reducingMotion: reducingMotion)
     }
 
     /// Ends the entrance effect and tells active media that this page is no longer active.

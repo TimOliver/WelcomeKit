@@ -97,7 +97,13 @@ final class SampleCardView: UIView {
 
     /// Tests a rectangle in the fan's coordinates against this card and its shadow.
     /// Using the tilted outline preserves empty space that its rectangular frame would include.
-    func contentIntersects(_ rect: CGRect) -> Bool {
+    /// - Parameters:
+    ///   - rect: The rectangle in the fan's coordinates.
+    ///   - center: The card's resting center in the fan, which may differ from its current
+    ///     center while the fan's entrance plays.
+    ///   - transform: The card's resting tilt.
+    /// - Returns: `true` if the rectangle overlaps the card or its shadow at rest.
+    func contentIntersects(_ rect: CGRect, center: CGPoint, transform: CGAffineTransform) -> Bool {
         guard !rect.isEmpty, !bounds.isEmpty else { return false }
 
         // Expand in the card's own coordinates, where the shadow's offset and radius are defined.
