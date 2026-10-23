@@ -69,6 +69,10 @@ final class DemoHomeViewController: UIViewController {
         // Fill the screen with a scroll view that bounces even when its content fits.
         view.backgroundColor = .systemBackground
         view.accessibilityIdentifier = "example.home"
+
+        // Let the content column set the view's margins, which are shared with the navigation bar,
+        // so the large title lines up with the result and button below it.
+        viewRespectsSystemMinimumLayoutMargins = false
         scrollView.alwaysBounceVertical = true
         view.addSubview(scrollView)
 
@@ -92,15 +96,38 @@ final class DemoHomeViewController: UIViewController {
         scrollView.addSubview(startOverButton)
     }
 
+    /// Sets the side margins to a centered column of up to 520 points, clear of the safe area.
+    /// The navigation bar receives the same leading margin, so the large title starts at the
+    /// same edge as the content.
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+
+        // The margins are added to the safe area, so measure the column within it.
+        let safeWidth = view.bounds.inset(by: view.safeAreaInsets).width
+        let inset = max(24, (safeWidth - 520) / 2)
+        let margins = NSDirectionalEdgeInsets(top: 0, leading: inset, bottom: 0, trailing: inset)
+
+        // Only update on change, since new margins trigger another layout pass.
+        if view.directionalLayoutMargins != margins {
+            view.directionalLayoutMargins = margins
+        }
+
+        // The bar doesn't adopt the view's margins by itself, so give it the same leading inset.
+        // Only the leading edge is used, since UIKit lays out the bar's buttons on the trailing side.
+        if let navigationBar = navigationController?.navigationBar,
+           navigationBar.directionalLayoutMargins.leading != inset {
+            navigationBar.directionalLayoutMargins.leading = inset
+        }
+    }
+
     /// Measures both controls at the available width and lets UIKit adjust for the navigation bar.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
 
-        // Center a column of up to 520 points within the area clear of the navigation bar.
+        // Fill the column between the view's margins, which the large title shares.
         scrollView.frame = view.bounds
-        let contentBounds = scrollView.bounds.inset(by: scrollView.adjustedContentInset)
-        let width = max(0, min(520, contentBounds.width - 48))
-        let x = contentBounds.midX - width / 2
+        let width = max(0, view.bounds.width - view.layoutMargins.left - view.layoutMargins.right)
+        let x = view.layoutMargins.left
         let fittingSize = CGSize(width: width, height: .greatestFiniteMagnitude)
 
         // Place the result label at the top of the column.
