@@ -49,13 +49,13 @@ internal final class WelcomeGridMediaView: UIView, WelcomeMediaView {
     private static let entranceScale: CGFloat = 0.85
 
     /// How long each card takes to fade in. Its zoom is a spring that settles shortly after.
-    private static let fadeDuration: TimeInterval = 0.35
+    private static let fadeDuration: TimeInterval = 0.26
 
     /// How long each card's zoom takes to settle.
-    private static let zoomDuration: TimeInterval = 0.7
+    private static let zoomDuration: TimeInterval = 0.52
 
     /// The delay between one diagonal of cards starting and the next.
-    private static let stagger: TimeInterval = 0.08
+    private static let stagger: TimeInterval = 0.06
 
     /// How long the cards take to fade in together with Reduce Motion on.
     private static let reducedFadeDuration: TimeInterval = 0.3

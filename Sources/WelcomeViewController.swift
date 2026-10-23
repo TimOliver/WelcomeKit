@@ -591,6 +591,10 @@ public final class WelcomeViewController: UIViewController {
             guard finished, let self, self.pageTransition.programmaticDestination == index else { return }
             self.settleOnVisiblePage(announce: true)
         }
+
+        // The scroll view reports only the destination offset for this animation, so time the
+        // media's entrance from the spring itself.
+        scheduleMediaReveal(on: index)
     }
 
     /// How long Continue and Back take to move between pages, in seconds.
@@ -704,6 +708,9 @@ public final class WelcomeViewController: UIViewController {
         // Fade Back and Skip, and blend the footer's background, with the scroll position.
         updateControlState()
         updateFooterBackground()
+
+        // Start each arriving page's media entrance as it comes into view.
+        revealArrivingMedia()
     }
 
     /// Notes where a swipe will land as soon as the user lets go, so the primary button's title
@@ -713,6 +720,67 @@ public final class WelcomeViewController: UIViewController {
         guard case .swiping = pageTransition, !state.isFinished else { return }
         pageTransition = .swiping(destination: index)
         updateControls()
+        revealArrivingMedia()
+    }
+
+    // MARK: - Media Entrances
+
+    /// How much of a page must be on screen while the user drags it before its media's entrance starts.
+    private static let draggingMediaRevealShare: CGFloat = 0.6
+
+    /// How far through a released swipe, or Continue or Back, the destination's media entrance
+    /// starts, so it begins as the page arrives rather than after it has come to rest.
+    private static let landingMediaRevealProgress: CGFloat = 0.8
+
+    /// Starts the media entrance of any page arriving with a swipe. While the user drags, any
+    /// page far enough on screen begins, even if the drag is later abandoned; once they let go,
+    /// only the destination does, as it nears the end of its travel. Pages whose entrance has
+    /// already played ignore this.
+    private func revealArrivingMedia() {
+        guard case .swiping(let destination) = pageTransition, !state.isFinished else { return }
+        let position = pagingView.position
+
+        // Released, only the destination begins, close to where it lands.
+        if let destination {
+            if visibleShare(ofPage: destination, at: position) >= Self.landingMediaRevealProgress {
+                contentViews[destination].revealMedia()
+            }
+            return
+        }
+
+        // Dragging, any page far enough into view begins.
+        for (index, content) in contentViews.enumerated()
+        where visibleShare(ofPage: index, at: position) >= Self.draggingMediaRevealShare {
+            content.revealMedia()
+        }
+    }
+
+    /// How much of a page is on screen at a scroll position.
+    /// - Parameters:
+    ///   - index: The page's position in the configured order.
+    ///   - position: The pager's fractional page position.
+    /// - Returns: The share of the viewport the page fills, from zero to one.
+    private func visibleShare(ofPage index: Int, at position: CGFloat) -> CGFloat {
+        max(0, 1 - abs(position - CGFloat(index)))
+    }
+
+    /// Starts the destination's media entrance partway through Continue or Back. The spring's
+    /// offset change reaches the scroll view all at once, so the time comes from the animation
+    /// UIKit created, which keeps it in step if the page change's timing is tuned. Without that
+    /// animation, settling reveals the media instead.
+    /// - Parameter index: The transition's destination.
+    private func scheduleMediaReveal(on index: Int) {
+        guard contentViews[index].hasPendingMediaEntrance,
+              let spring = pagingView.layer.animation(forKey: "bounds.origin") as? CASpringAnimation,
+              let delay = spring.time(toReach: Double(Self.landingMediaRevealProgress)) else { return }
+
+        // Reveal the media only if the transition still heads to this page by then. A redirected
+        // transition schedules its own destination, and an interrupted one settles where it lands.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard let self, self.pageTransition.programmaticDestination == index else { return }
+            self.contentViews[index].revealMedia()
+        }
     }
 
     /// Settles a swipe, or a scrolling animation UIKit ran itself, once the pages come to rest.

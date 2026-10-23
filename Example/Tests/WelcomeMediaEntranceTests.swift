@@ -44,6 +44,143 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         XCTAssertEqual(media.alpha, 1)
     }
 
+    // MARK: - Arrival Timing
+
+    @MainActor
+    func testDraggingStartsTheEntranceOnceSixtyPercentOfThePageIsOnScreen() throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("Media entrances are skipped while VoiceOver is running.")
+        }
+
+        // A second page whose media records its entrance, in a flow that has appeared and settled.
+        let media = EntranceMediaView()
+        let (controller, host, pages) = try settledFlow(secondMedia: media)
+        defer { host.close() }
+        let width = pages.bounds.width
+
+        // Dragging half of the second page into view leaves its media hidden.
+        pages.scrollViewWillBeginDragging(pages)
+        pages.setContentOffset(CGPoint(x: width * 0.5, y: 0), animated: false)
+        XCTAssertEqual(media.events, ["prepare"])
+
+        // Three fifths of the page starts the entrance, before the page settles or activates.
+        pages.setContentOffset(CGPoint(x: width * 0.6, y: 0), animated: false)
+        XCTAssertEqual(media.events, ["prepare", "play"])
+        XCTAssertEqual(controller.currentPageID, "first")
+
+        // Letting the page slide back and dragging it in again doesn't replay it.
+        pages.setContentOffset(.zero, animated: false)
+        pages.scrollViewDidEndDecelerating(pages)
+        pages.scrollViewWillBeginDragging(pages)
+        pages.setContentOffset(CGPoint(x: width * 0.7, y: 0), animated: false)
+        XCTAssertEqual(media.events, ["prepare", "play"])
+    }
+
+    @MainActor
+    func testReleasedSwipeStartsTheEntranceEightyPercentOfTheWayIn() throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("Media entrances are skipped while VoiceOver is running.")
+        }
+
+        let media = EntranceMediaView()
+        let (controller, host, pages) = try settledFlow(secondMedia: media)
+        defer { host.close() }
+        let width = pages.bounds.width
+
+        // A short drag released toward the second page.
+        pages.scrollViewWillBeginDragging(pages)
+        pages.setContentOffset(CGPoint(x: width * 0.2, y: 0), animated: false)
+        var target = CGPoint(x: width, y: 0)
+        pages.scrollViewWillEndDragging(pages, withVelocity: CGPoint(x: 1, y: 0), targetContentOffset: &target)
+
+        // Decelerating past the drag threshold doesn't start it; nearing the end of its travel does.
+        pages.setContentOffset(CGPoint(x: width * 0.7, y: 0), animated: false)
+        XCTAssertEqual(media.events, ["prepare"])
+        pages.setContentOffset(CGPoint(x: width * 0.8, y: 0), animated: false)
+        XCTAssertEqual(media.events, ["prepare", "play"])
+        XCTAssertEqual(controller.currentPageID, "first")
+
+        // Settling activates the media without replaying its entrance.
+        pages.setContentOffset(CGPoint(x: width, y: 0), animated: false)
+        pages.scrollViewDidEndDecelerating(pages)
+        XCTAssertEqual(media.events, ["prepare", "play", "active"])
+    }
+
+    @MainActor
+    func testContinueStartsTheEntranceNearTheEndOfThePageChange() async throws {
+        guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("Continue jumps between pages with Reduce Motion, and VoiceOver skips the entrance.")
+        }
+
+        // Present a two-page flow modally so Continue animates.
+        let media = EntranceMediaView()
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second", media: WelcomeMedia { media })
+        ], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller)
+        layout(controller)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        let width = pages.bounds.width
+
+        // Continue doesn't start the entrance straight away.
+        try tap("welcome.primary", in: controller)
+        XCTAssertEqual(media.events, ["prepare"])
+
+        // Sample the page change until the entrance starts, noting how far the pages had moved.
+        var progressAtReveal: CGFloat?
+        for _ in 0..<60 where progressAtReveal == nil {
+            try await Task.sleep(nanoseconds: 8_000_000)
+            if media.events.contains("play") {
+                progressAtReveal = (pages.layer.presentation()?.bounds.origin.x ?? pages.contentOffset.x) / width
+            }
+        }
+
+        // It starts close to 80% of the way, still ahead of the page settling and activating.
+        let progress = try XCTUnwrap(progressAtReveal, "The entrance should start during the page change")
+        XCTAssertGreaterThan(progress, 0.7)
+        XCTAssertLessThan(progress, 0.97)
+        XCTAssertEqual(media.events, ["prepare", "play"])
+    }
+
+    @MainActor
+    func testSpringProgressMatchesEachDampingShape() {
+        // A spring with no initial velocity starts at rest and reaches the target as it settles.
+        func spring(damping: CGFloat, velocity: CGFloat = 0) -> CASpringAnimation {
+            let spring = CASpringAnimation()
+            spring.mass = 1
+            spring.stiffness = 100
+            spring.damping = damping
+            spring.initialVelocity = velocity
+            return spring
+        }
+
+        // Critical damping, the page change's shape, rises steadily without passing the target.
+        let critical = spring(damping: 20, velocity: 1.5)
+        XCTAssertEqual(critical.progress(at: 0), 0, accuracy: 0.0001)
+        XCTAssertEqual(critical.progress(at: critical.settlingDuration), 1, accuracy: 0.01)
+        let samples = stride(from: 0.0, to: critical.settlingDuration, by: 0.01).map(critical.progress(at:))
+        XCTAssertEqual(samples, samples.sorted())
+        XCTAssertTrue(samples.allSatisfy { $0 <= 1 })
+
+        // Its 80% point is the first time it reaches that far.
+        let time = try? XCTUnwrap(critical.time(toReach: 0.8))
+        XCTAssertGreaterThanOrEqual(critical.progress(at: time ?? 0), 0.8)
+        XCTAssertLessThan(critical.progress(at: (time ?? 0) - 1.0 / 480), 0.8)
+
+        // An underdamped spring overshoots before settling, and an overdamped one lags behind both.
+        let bouncy = spring(damping: 4)
+        let sluggish = spring(damping: 40)
+        XCTAssertGreaterThan((0..<100).map { bouncy.progress(at: Double($0) * 0.01) }.max() ?? 0, 1)
+        XCTAssertLessThan(sluggish.progress(at: 0.2), spring(damping: 20).progress(at: 0.2))
+        // Core Animation's settling estimate cuts this one short, so check where it has truly settled.
+        XCTAssertEqual(sluggish.progress(at: 2), 1, accuracy: 0.01)
+
+        // A share beyond the target is never reached.
+        XCTAssertNil(critical.time(toReach: 1.5))
+    }
+
     // MARK: - Grid
 
     @MainActor
@@ -253,6 +390,20 @@ final class WelcomeMediaEntranceTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A two-page flow that has appeared and settled on its first page, with media on its second.
+    @MainActor
+    private func settledFlow(secondMedia: EntranceMediaView) throws
+        -> (WelcomeViewController, ViewHost, WelcomePagingView) {
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second", media: WelcomeMedia { secondMedia })
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        appear(controller)
+        pages.scrollViewDidEndDecelerating(pages)
+        return (controller, host, pages)
+    }
 
     /// Items numbered in reading order, each with a subtitle and an SF Symbol.
     @MainActor

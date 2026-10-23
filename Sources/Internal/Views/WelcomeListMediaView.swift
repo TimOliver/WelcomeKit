@@ -40,19 +40,19 @@ internal final class WelcomeListMediaView: UIView, WelcomeMediaView {
     // MARK: - Entrance Constants
 
     /// How long each row's background takes to fade in as it starts growing.
-    private static let backgroundFadeDuration: TimeInterval = 0.25
+    private static let backgroundFadeDuration: TimeInterval = 0.19
 
     /// How long each row's background takes to grow across the row.
-    private static let growDuration: TimeInterval = 0.7
+    private static let growDuration: TimeInterval = 0.52
 
     /// How far into the row's growth its content starts fading in.
-    private static let contentDelay: TimeInterval = 0.2
+    private static let contentDelay: TimeInterval = 0.15
 
     /// How long each row's content takes to fade in.
-    private static let contentFadeDuration: TimeInterval = 0.35
+    private static let contentFadeDuration: TimeInterval = 0.26
 
     /// The delay between one row starting and the next.
-    private static let stagger: TimeInterval = 0.1
+    private static let stagger: TimeInterval = 0.075
 
     /// How long the rows take to fade in together with Reduce Motion on.
     private static let reducedFadeDuration: TimeInterval = 0.3

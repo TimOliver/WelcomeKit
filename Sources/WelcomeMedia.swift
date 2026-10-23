@@ -73,7 +73,7 @@ public struct WelcomeMedia {
     // MARK: - Grid Media
 
     /// Creates a grid of cards, each showing an image above a title and subtitle, filled in
-    /// reading order. The first time the page settles, the cards zoom and fade in, starting
+    /// reading order. As the page first arrives, the cards zoom and fade in, starting
     /// from the leading corner and spreading across the grid in a diagonal wave.
     /// The cards use the appearance's secondary background color, with titles in its title
     /// color and subtitles and untinted images in its body color.
@@ -91,7 +91,7 @@ public struct WelcomeMedia {
     // MARK: - List Media
 
     /// Creates a vertical list of rows, each showing an image on a tinted tile beside a title
-    /// and subtitle. The first time the page settles, each row's background grows from its
+    /// and subtitle. As the page first arrives, each row's background grows from its
     /// leading edge one after another, while its content fades in.
     /// The rows use the appearance's secondary background color, with titles in its title
     /// color and subtitles in its body color. Each tile uses its item's tint color, or the

@@ -175,17 +175,17 @@ final class SampleCardsView: UIView, WelcomeMediaView {
         }
 
         // The front card appears first, in place.
-        UIView.animate(withDuration: 0.4, delay: 0, options: [.allowUserInteraction]) {
+        UIView.animate(withDuration: 0.3, delay: 0, options: [.allowUserInteraction]) {
             self.frontCard.alpha = 1
         }
 
         // Each rear card then fans out on a spring, the left one first, settling at its tilt.
         for (index, card) in [left, right].enumerated() {
-            let delay = 0.2 + Double(index) * 0.15
-            UIView.animate(withDuration: 0.3, delay: delay, options: [.allowUserInteraction]) {
+            let delay = 0.15 + Double(index) * 0.11
+            UIView.animate(withDuration: 0.22, delay: delay, options: [.allowUserInteraction]) {
                 card.alpha = 1
             }
-            UIView.animate(withDuration: 0.8, delay: delay, usingSpringWithDamping: 0.75,
+            UIView.animate(withDuration: 0.6, delay: delay, usingSpringWithDamping: 0.75,
                            initialSpringVelocity: 0, options: [.allowUserInteraction]) {
                 self.tuckedCards.removeAll { $0 === card }
                 self.setNeedsLayout()

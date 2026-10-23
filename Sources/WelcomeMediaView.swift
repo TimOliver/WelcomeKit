@@ -83,17 +83,21 @@ public protocol WelcomeMediaView: UIView {
     func didResignActive()
 
     /// Called once, just after WelcomeKit creates the view, so it can hide the content its
-    /// entrance will reveal. The page may be swiped partly into view before it settles, so hide
-    /// the content here rather than when the entrance plays.
+    /// entrance will reveal. The page may be swiped partly into view before its entrance plays,
+    /// so hide the content here rather than when the entrance starts.
     /// WelcomeKit skips this, and the entrance with it, while VoiceOver is running.
     /// Change only properties that leave the view's measurements alone, such as alpha and
     /// transforms, since WelcomeKit may measure the view at any time.
     /// The default implementation does nothing, leaving the view without an entrance.
     func prepareForEntrance()
 
-    /// Called once per presentation of the flow, the first time the view's page settles, to
-    /// reveal the content hidden by `prepareForEntrance()`. On the first page, this coincides
-    /// with the flow's own entrance, which fades the whole view in.
+    /// Called once per presentation of the flow, as the view's page first comes into view, to
+    /// reveal the content hidden by `prepareForEntrance()`. While the user drags, that's once
+    /// 60% of the page is on screen, even if they then let it slide back. A released swipe,
+    /// Continue, or Back calls it about 80% of the way through the page's travel, and a page
+    /// that arrives without moving, such as with Reduce Motion, calls it as the page settles.
+    /// On the first page, this coincides with the flow's own entrance, which fades the whole
+    /// view in. This can come before `didBecomeActive()`, which waits for the page to settle.
     /// The view's layout is current when this is called. WelcomeKit doesn't interrupt the
     /// animation if the page changes before it finishes, so let it complete, or end it in
     /// `didResignActive()`.

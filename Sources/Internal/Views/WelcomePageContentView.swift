@@ -123,8 +123,8 @@ internal final class WelcomePageContentView: UIView {
     private let entranceAnimator = WelcomePageEntranceAnimator()
 
     /// Whether the media has hidden its content for an entrance it hasn't played yet. It plays
-    /// the first time the page settles, once per presentation, since the page lives as long as the flow.
-    private var hasPendingMediaEntrance = false
+    /// once per presentation, as the page first comes into view, since the page lives as long as the flow.
+    private(set) var hasPendingMediaEntrance = false
 
     /// Called when the page scrolls vertically or lays out, so the controller can show a
     /// background behind its footer only while content flows beneath it.
@@ -622,14 +622,16 @@ internal final class WelcomePageContentView: UIView {
             entranceAnimator.finish()
         }
 
-        // The first time the page settles, let the media reveal its content. On the first page,
-        // the media is the first element of the page's entrance, so both begin together.
-        playMediaEntranceIfNeeded()
+        // The controller usually reveals the media as the page arrives. Settling reveals it if
+        // that hasn't happened yet, such as on the first page, whose media is the first element
+        // of the page's entrance, so both begin together.
+        revealMedia()
         return entranceDuration
     }
 
-    /// Plays the media's prepared entrance, once, with its layout current.
-    private func playMediaEntranceIfNeeded() {
+    /// Plays the media's prepared entrance, once, with its layout current. The controller calls
+    /// this as the page comes into view, before it settles, and activation calls it otherwise.
+    func revealMedia() {
         guard hasPendingMediaEntrance, let mediaView else { return }
         hasPendingMediaEntrance = false
 
