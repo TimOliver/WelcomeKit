@@ -118,10 +118,11 @@ final class WelcomeKitExampleUITests: XCTestCase {
         tapPrimary()
         waitForHome(status: "Completed", starterProjects: "Added")
 
-        // The home screen's result can be scrolled into view.
+        // The home screen's result can be scrolled into view. At this size the description fills
+        // the screen in landscape, so swipe slowly, allowing more swipes, to avoid carrying the row past the top.
         let result = app.cells["example.result.status"]
-        for _ in 0..<4 where !result.isHittable {
-            app.swipeUp()
+        for _ in 0..<8 where !result.isHittable {
+            app.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(result.isHittable)
 
@@ -214,8 +215,8 @@ final class WelcomeKitExampleUITests: XCTestCase {
     /// Keeps the host's action reachable when larger text needs vertical scrolling.
     private func revealPresentButton() -> XCUIElement {
         let button = app.buttons["example.present"]
-        for _ in 0..<4 where !button.isHittable {
-            app.swipeUp()
+        for _ in 0..<8 where !button.isHittable {
+            app.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(button.isHittable)
         return button

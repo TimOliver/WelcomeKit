@@ -124,6 +124,10 @@ internal struct WelcomeControlsLayout {
         let primaryHeight: (CGFloat) -> CGFloat
         let progressDotInset: CGFloat
 
+        /// The primary button's width with its title on a single line, so the compact row can
+        /// widen it rather than wrap its title at large text sizes.
+        let primaryWidth: CGFloat
+
         /// Measures the overlay's live controls. Navigation buttons keep a 44-point touch target.
         @MainActor
         init(back: UIButton, skip: UIButton, primary: UIButton, pageControl: UIPageControl) {
@@ -143,18 +147,25 @@ internal struct WelcomeControlsLayout {
                 ceil(primary.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
             }
 
+            // Measure the primary title unconstrained, so it stays on one line.
+            let unconstrained = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+            primaryWidth = ceil(primary.sizeThatFits(unconstrained).width)
+
             // The system indicator centers an 8-point dot within its one-page width.
             progressDotInset = (pageControl.size(forNumberOfPages: 1).width - 8) / 2
         }
 
         /// Accepts fixed sizes, so geometry can be verified without live controls.
+        /// A zero `primaryWidth` leaves the compact row's primary button at its usual share of the row.
         init(back: CGSize, skip: CGSize, progressSize: @escaping (CGFloat) -> CGSize,
-             primaryHeight: @escaping (CGFloat) -> CGFloat, progressDotInset: CGFloat) {
+             primaryHeight: @escaping (CGFloat) -> CGFloat, progressDotInset: CGFloat,
+             primaryWidth: CGFloat = 0) {
             self.back = back
             self.skip = skip
             self.progressSize = progressSize
             self.primaryHeight = primaryHeight
             self.progressDotInset = progressDotInset
+            self.primaryWidth = primaryWidth
         }
     }
 
@@ -422,7 +433,9 @@ internal struct WelcomeControlsLayout {
         let roomForPrimary = trailingX - progressMaxX - 16 - skipSize.width - 12
 
         // The primary button takes up to a third of the row, but never less than 120 points.
-        let preferredWidth = max(0, floor(safeBounds.width / 3))
+        // At large text sizes it widens past a third to keep its title on one line, as far as
+        // the room beside Skip allows, so a short title like Get Started doesn't wrap.
+        let preferredWidth = max(0, floor(safeBounds.width / 3), measurements.primaryWidth)
         let primaryWidth = min(preferredWidth, max(roomForPrimary, 120))
         let rowHeight = max(measurements.primaryHeight(primaryWidth), backSize.height, skipSize.height)
         let primarySize = CGSize(width: primaryWidth, height: rowHeight)

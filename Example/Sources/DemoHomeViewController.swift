@@ -176,7 +176,7 @@ final class DemoHomeViewController: UIViewController {
         // Place the description at the top of the header, leaving a little room above the results.
         let descriptionHeight = ceil(descriptionLabel.sizeThatFits(fittingSize).height)
         descriptionLabel.frame = CGRect(x: x, y: 8, width: width, height: descriptionHeight)
-        resize(headerView, height: descriptionLabel.frame.maxY + 8) { tableView.tableHeaderView = $0 }
+        resize(headerView, height: descriptionLabel.frame.maxY + 16) { tableView.tableHeaderView = $0 }
 
         // Place the button below the results, keeping at least a 50-point touch target.
         let buttonHeight = max(50, ceil(presentButton.sizeThatFits(fittingSize).height))

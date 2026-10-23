@@ -223,11 +223,32 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         XCTAssertEqual(withoutBack.minX + 16 + 4, layout.controls.back.midX)
     }
 
+    func testCompactPrimaryWidensForItsTitleWithoutCrowdingTheRow() {
+        // A landscape screen without a camera, where a third of the row is 226 points.
+        let bounds = CGRect(x: 0, y: 0, width: 678, height: 466)
+        let insets = UIEdgeInsets(top: 0, left: 0, bottom: 21, right: 0)
+
+        // A short title keeps the usual third of the row.
+        let usual = measure(bounds: bounds, safeAreaInsets: insets, compact: true, primaryWidth: 150)
+        XCTAssertEqual(usual.controls.primary.width, 226)
+
+        // A title too wide for a third, as at large text sizes, widens the button to fit on one line.
+        let wide = measure(bounds: bounds, safeAreaInsets: insets, compact: true, primaryWidth: 300)
+        XCTAssertEqual(wide.controls.primary.width, 300)
+        XCTAssertEqual(wide.controls.primary.maxX, usual.controls.primary.maxX)
+
+        // An even wider title stops at the room left beside Skip, which stays clear of the dots.
+        let widest = measure(bounds: bounds, safeAreaInsets: insets, compact: true, primaryWidth: 1000)
+        XCTAssertLessThan(widest.controls.primary.width, 1000)
+        XCTAssertGreaterThanOrEqual(widest.controls.skip.minX - widest.controls.progress.maxX, 16 - 0.001)
+        XCTAssertEqual(widest.controls.primary.minX - widest.controls.skip.maxX, 12, accuracy: 0.001)
+    }
+
     // MARK: - Fixtures
 
     private func measure(bounds: CGRect, safeAreaInsets: UIEdgeInsets, compact: Bool, sheet: Bool = false,
                          rightToLeft: Bool = false, strip: CGRect? = nil,
-                         occlusions: [CGRect] = []) -> WelcomeControlsLayout.Result {
+                         occlusions: [CGRect] = [], primaryWidth: CGFloat = 0) -> WelcomeControlsLayout.Result {
         let environment = WelcomeControlsLayout.Environment(
             bounds: bounds, safeAreaInsets: safeAreaInsets, isCompact: compact, isSheet: sheet,
             isRightToLeft: rightToLeft, verticalBarStrip: strip, occlusions: occlusions
@@ -235,7 +256,8 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         let measurements = WelcomeControlsLayout.Measurements(
             back: CGSize(width: 44, height: 44), skip: CGSize(width: compact ? 68 : 44, height: 44),
             progressSize: { _ in CGSize(width: 96, height: 26) },
-            primaryHeight: { _ in compact ? 44 : 56 }, progressDotInset: 16
+            primaryHeight: { _ in compact ? 44 : 56 }, progressDotInset: 16,
+            primaryWidth: primaryWidth
         )
         return WelcomeControlsLayout(environment: environment, maximumContentWidth: 600,
                                      measurements: measurements).makeLayout()
