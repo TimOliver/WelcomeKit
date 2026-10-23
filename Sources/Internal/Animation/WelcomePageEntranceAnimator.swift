@@ -1,0 +1,162 @@
+//
+//  WelcomePageEntranceAnimator.swift
+//
+//  Copyright 2026 Timothy Oliver. All rights reserved.
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+//  OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+//  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+//  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+import UIKit
+
+/// Owns a page's prepared entrance and its running animations, restoring every element when
+/// the effect finishes or is interrupted. The page supplies the views in their reading order.
+@MainActor
+internal final class WelcomePageEntranceAnimator {
+
+    // MARK: - Animation State
+
+    /// The entrance to play on activation, or `nil` once it has started or been discarded.
+    private var pendingEntrance: WelcomeEntrance?
+
+    /// The running animations, retained so a page change or resize can interrupt them.
+    private var animators: [UIViewPropertyAnimator] = []
+
+    /// The elements this entrance has hidden, blurred, or moved, restored when it ends.
+    private var elements: [UIView] = []
+
+    /// Whether an entrance has started. A prepared entrance stays hidden through initial layout;
+    /// only a running one should be interrupted when the page's composition changes size.
+    var isAnimating: Bool {
+        !animators.isEmpty
+    }
+
+    /// How much longer each element's rise runs than its fade, as a multiple of the entrance
+    /// duration. The spring's tail keeps the element drifting after it has become legible.
+    private static let riseDurationMultiplier: Double = 1.6
+
+    // MARK: - Preparation
+
+    /// Hides, blurs, and lowers the page's elements, ready for activation to reveal them.
+    /// - Parameters:
+    ///   - entrance: The timing and travel of the animation.
+    ///   - elements: The views to reveal, in reading order.
+    func prepare(_ entrance: WelcomeEntrance, elements: [UIView]) {
+        // VoiceOver focuses the heading as the page settles, which fails while it's transparent.
+        guard !UIAccessibility.isVoiceOverRunning else {
+            return
+        }
+
+        pendingEntrance = entrance
+        self.elements = elements
+        let reducesMotion = UIAccessibility.isReduceMotionEnabled
+
+        // Reduce Motion prepares only the fade. Otherwise each element also starts below its
+        // resting place and may be blurred until the entrance brings it into focus.
+        for element in elements {
+            element.alpha = 0
+            element.transform = reducesMotion ? .identity : CGAffineTransform(translationX: 0, y: entrance.travel)
+            if entrance.blurRadius > 0, !reducesMotion {
+                element.prepareEntranceBlur(radius: entrance.blurRadius)
+            }
+        }
+    }
+
+    // MARK: - Playback
+
+    /// Fades and sharpens the prepared elements while a longer spring raises each into place.
+    /// Reduce Motion replaces this with a short fade of every element together.
+    /// - Parameter contentView: The page to finish laying out before starting its entrance.
+    /// - Returns: The time until the last fade finishes. The rises settle shortly after, while
+    ///   the controller uses this span to bring in the footer.
+    func start(in contentView: UIView) -> TimeInterval {
+        guard let entrance = pendingEntrance else {
+            finish()
+            return 0
+        }
+
+        // Consume the prepared entrance before layout, so it can play only once.
+        pendingEntrance = nil
+        guard !UIAccessibility.isVoiceOverRunning, !elements.isEmpty else {
+            finish()
+            return 0
+        }
+
+        // Layout must finish before creating animators. The page's resize handling then leaves
+        // these prepared elements hidden rather than mistaking them for a running entrance.
+        contentView.layoutIfNeeded()
+
+        let reducesMotion = UIAccessibility.isReduceMotionEnabled
+        let duration = reducesMotion ? min(entrance.duration, 0.4) : max(0, entrance.duration)
+        let stagger = reducesMotion ? 0 : max(0, entrance.stagger)
+        let span = duration + stagger * Double(elements.count - 1)
+
+        for (index, element) in elements.enumerated() {
+            let delay = Double(index) * stagger
+
+            // The fade and blur clear together. With motion reduced, the fade is the whole effect.
+            let fade = UIViewPropertyAnimator(duration: duration, curve: .linear) {
+                element.alpha = 1
+            }
+            fade.startAnimation(afterDelay: delay)
+            animators.append(fade)
+            element.clearEntranceBlur(over: duration, after: delay)
+
+            // The spring outlasts the fade, leaving a little movement after the element is legible.
+            guard !reducesMotion else { continue }
+            let rise = UIViewPropertyAnimator(duration: duration * Self.riseDurationMultiplier,
+                                              dampingRatio: 1) {
+                element.transform = .identity
+            }
+            rise.startAnimation(afterDelay: delay)
+            animators.append(rise)
+        }
+
+        // Each blur finishes within its fade. Once all fades and rises have completed, remove
+        // the remaining transient state and release the element references.
+        var remaining = animators.count
+        for animator in animators {
+            animator.addCompletion { [weak self] _ in
+                remaining -= 1
+                if remaining == 0 {
+                    self?.finish()
+                }
+            }
+        }
+
+        return span
+    }
+
+    // MARK: - Cleanup
+
+    /// Discards a prepared entrance or stops a running one, leaving every element at rest.
+    func finish() {
+        pendingEntrance = nil
+
+        // Stopped animators leave their views where they are, so restore them explicitly below.
+        for animator in animators where animator.state == .active {
+            animator.stopAnimation(true)
+        }
+        animators.removeAll()
+
+        for element in elements {
+            element.alpha = 1
+            element.transform = .identity
+            element.removeEntranceBlur()
+        }
+        elements.removeAll()
+    }
+}

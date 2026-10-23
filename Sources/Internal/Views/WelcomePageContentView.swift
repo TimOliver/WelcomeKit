@@ -93,10 +93,6 @@ internal final class WelcomePageContentView: UIView {
     /// The widest the two columns grow together, so they don't drift apart on large screens.
     static let maximumSideBySideWidth: CGFloat = 980
 
-    /// How much longer each element's rise runs than its fade, as a multiple of the entrance
-    /// duration. The spring's tail keeps the element drifting subtly after it has become legible.
-    private static let entranceRiseMultiplier: Double = 1.6
-
     // MARK: - Arrangement
 
     /// How a page arranges its media and text.
@@ -123,14 +119,8 @@ internal final class WelcomePageContentView: UIView {
     /// Whether the controller has activated this page's media lifecycle.
     private(set) var isActive = false
 
-    /// The entrance this page will play when it activates, if it has been prepared for one.
-    private var pendingEntrance: WelcomeEntrance?
-
-    /// The running entrance animations, retained so they can be interrupted.
-    private var entranceAnimators: [UIViewPropertyAnimator] = []
-
-    /// The elements the entrance has hidden, blurred, or moved, restored when it ends.
-    private var entranceElements: [UIView] = []
+    /// Prepares the page's one-time entrance and restores its elements when the effect ends.
+    private let entranceAnimator = WelcomePageEntranceAnimator()
 
     /// Called when the page scrolls vertically or lays out, so the controller can show a
     /// background behind its footer only while content flows beneath it.
@@ -270,7 +260,7 @@ internal final class WelcomePageContentView: UIView {
 
         // Hide the page's elements now if it will play an entrance when it first activates.
         if let entrance {
-            prepareEntrance(entrance)
+            entranceAnimator.prepare(entrance, elements: entranceElementViews())
         }
     }
 
@@ -437,8 +427,8 @@ internal final class WelcomePageContentView: UIView {
         contentContainer.frame = CGRect(x: 0, y: 0, width: bounds.width, height: containerHeight)
 
         // A resize interrupts a running entrance, but leaves a prepared page hidden until it activates.
-        if composition.bounds.size != compositionFrame.size, !entranceAnimators.isEmpty {
-            endEntranceAnimation()
+        if composition.bounds.size != compositionFrame.size, entranceAnimator.isAnimating {
+            entranceAnimator.finish()
         }
 
         // Apply the content's resting frame, and let the scroll view cover the whole container.
@@ -596,17 +586,17 @@ internal final class WelcomePageContentView: UIView {
         mediaView?.didBecomeActive()
 
         // A prepared page must always end up visible, even if it no longer animates.
-        if animatingEntrance, let entrance = pendingEntrance {
-            return animateEntrance(entrance)
+        if animatingEntrance {
+            return entranceAnimator.start(in: self)
         }
-        endEntranceAnimation()
+        entranceAnimator.finish()
         return 0
     }
 
     /// Ends the entrance effect and tells active media that this page is no longer active.
     func deactivate() {
         // Leave the page fully visible, even if it is already inactive.
-        endEntranceAnimation()
+        entranceAnimator.finish()
 
         guard isActive else {
             return
@@ -757,114 +747,7 @@ internal final class WelcomePageContentView: UIView {
         }
     }
 
-    // MARK: - Welcome Entrance Animation
-
-    /// Hides, blurs, and lowers the page's elements, ready for the entrance to reveal them.
-    /// - Parameter entrance: The entrance to play when the page activates.
-    private func prepareEntrance(_ entrance: WelcomeEntrance) {
-        // VoiceOver focuses the heading as the page settles, which fails while it's transparent.
-        guard !UIAccessibility.isVoiceOverRunning else {
-            return
-        }
-
-        // Remember the entrance to play on activation, and whether it may use motion.
-        pendingEntrance = entrance
-        let reducesMotion = UIAccessibility.isReduceMotionEnabled
-
-        // Each element starts transparent and, unless motion is reduced, blurred and below its resting place.
-        entranceElements = entranceElementViews()
-        for element in entranceElements {
-            element.alpha = 0
-            element.transform = reducesMotion ? .identity : CGAffineTransform(translationX: 0, y: entrance.travel)
-            if entrance.blurRadius > 0, !reducesMotion {
-                element.prepareEntranceBlur(radius: entrance.blurRadius)
-            }
-        }
-    }
-
-    /// Fades and sharpens each element over its duration while a longer spring raises it
-    /// into place, in reading order.
-    /// Reduce Motion replaces this with a short fade of every element together.
-    /// - Parameter entrance: The timing and travel of the animation.
-    /// - Returns: How long the fades run, from the first element starting to the last becoming
-    ///   legible. The rises settle shortly after, and the footer follows the fades.
-    private func animateEntrance(_ entrance: WelcomeEntrance) -> TimeInterval {
-        // Consume the prepared entrance so it plays only once.
-        pendingEntrance = nil
-
-        guard !UIAccessibility.isVoiceOverRunning, !entranceElements.isEmpty else {
-            endEntranceAnimation()
-            return 0
-        }
-
-        // Finish layout so every element animates toward its final position.
-        layoutIfNeeded()
-
-        // Reduce Motion shortens the fade and starts every element together; the span covers all fades.
-        let reducesMotion = UIAccessibility.isReduceMotionEnabled
-        let duration = reducesMotion ? min(entrance.duration, 0.4) : max(0, entrance.duration)
-        let stagger = reducesMotion ? 0 : max(0, entrance.stagger)
-        let span = duration + stagger * Double(entranceElements.count - 1)
-
-        for (index, element) in entranceElements.enumerated() {
-            // Start each element a little after the one before it, in reading order.
-            let delay = Double(index) * stagger
-
-            // A linear fade brings legibility at an even pace. With motion reduced it is the whole animation.
-            let fade = UIViewPropertyAnimator(duration: duration, curve: .linear) {
-                element.alpha = 1
-            }
-            fade.startAnimation(afterDelay: delay)
-            entranceAnimators.append(fade)
-
-            // The blur clears over the same linear span, so legibility arrives as one change.
-            element.clearEntranceBlur(over: duration, after: delay)
-
-            // The rise is a spring that outlasts the fade, so the element is still drifting
-            // into place after it has become legible.
-            guard !reducesMotion else { continue }
-            let rise = UIViewPropertyAnimator(duration: duration * Self.entranceRiseMultiplier,
-                                              dampingRatio: 1) {
-                element.transform = .identity
-            }
-            rise.startAnimation(afterDelay: delay)
-            entranceAnimators.append(rise)
-        }
-
-        // Tidy up once every animation has finished on its own. Each blur clears within its
-        // element's fade, so it is finished by the time the fades complete.
-        var remaining = entranceAnimators.count
-        for animator in entranceAnimators {
-            animator.addCompletion { [weak self] _ in
-                remaining -= 1
-                if remaining == 0 {
-                    self?.endEntranceAnimation()
-                }
-            }
-        }
-
-        return span
-    }
-
-    /// Removes any transient entrance state and restores every element to its resting appearance.
-    private func endEntranceAnimation() {
-        // Discard any entrance that hasn't started, so it can no longer play.
-        pendingEntrance = nil
-
-        // Stopped animators leave their views where they are, so restore them below.
-        for animator in entranceAnimators where animator.state == .active {
-            animator.stopAnimation(true)
-        }
-        entranceAnimators.removeAll()
-
-        // Return every element to its resting appearance, then stop tracking them.
-        for element in entranceElements {
-            element.alpha = 1
-            element.transform = .identity
-            element.removeEntranceBlur()
-        }
-        entranceElements.removeAll()
-    }
+    // MARK: - Entrance Elements
 
     /// The page's visible elements in the order they arrive: media, each title line,
     /// the body and caption, then each option.

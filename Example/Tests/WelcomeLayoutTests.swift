@@ -186,10 +186,13 @@ final class WelcomeLayoutTests: XCTestCase {
         XCTAssertGreaterThan(primaryFrame.width, bounds.width / 4)
         XCTAssertTrue(isShown(back))
 
-        // Back and Skip sit above the footer's background, and stay tappable.
-        let footer = try XCTUnwrap(primary.superview)
-        let order = try XCTUnwrap(footer.superview).subviews
-        XCTAssertGreaterThan(try XCTUnwrap(order.firstIndex(of: back)), try XCTUnwrap(order.firstIndex(of: footer)))
+        // All controls sit above the bar's background, and Back stays tappable.
+        let background: UIView = try find("welcome.footer.background", in: controller.view)
+        let order = try XCTUnwrap(background.superview).subviews
+        let backgroundIndex = try XCTUnwrap(order.firstIndex(of: background))
+        for control in [back, skip, primary, progress] {
+            XCTAssertGreaterThan(try XCTUnwrap(order.firstIndex(of: control)), backgroundIndex)
+        }
         XCTAssertTrue(controller.view.hitTest(CGPoint(x: back.frame.midX, y: back.frame.midY), with: nil)?
             .isDescendant(of: back) == true)
 
@@ -565,7 +568,7 @@ final class WelcomeLayoutTests: XCTestCase {
         XCTAssertFalse(background.isUserInteractionEnabled)
 
         // The blur may cover visible page content, but swiping its unoccupied margin must
-        // still reach that page's vertical scroll view through both overlay containers.
+        // still reach that page's vertical scroll view through the controls overlay.
         let overlay: UIView = try find("welcome.controls", in: controller.view)
         let backgroundFrame = background.convert(background.bounds, to: controller.view)
         let point = CGPoint(x: backgroundFrame.minX + 2, y: backgroundFrame.midY)

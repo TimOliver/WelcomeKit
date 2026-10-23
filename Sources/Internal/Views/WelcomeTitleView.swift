@@ -131,16 +131,3 @@ internal final class WelcomeTitleView: UIView {
         return ceil(label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
     }
 }
-
-extension UIView {
-
-    /// Positions the view using its bounds and center, which stay valid while the
-    /// entrance animation offsets it with a transform. Assigning `frame` to a
-    /// transformed view gives undefined results.
-    /// - Parameter frame: The view's untransformed frame in its superview.
-    func setLayoutFrame(_ frame: CGRect) {
-        bounds.size = frame.size
-        center = CGPoint(x: frame.midX, y: frame.midY)
-    }
-}
-

@@ -51,8 +51,8 @@ internal final class WelcomeControlsView: UIView {
     private let primaryButton: UIButton
     private let pageControl = UIPageControl()
 
-    /// Groups progress and the primary action above the background that follows either screen edge.
-    private let footerView = WelcomeFooterView()
+    /// Blurs page content beneath the controls, following either screen edge.
+    private let backgroundView = WelcomeBarBackgroundView()
 
     /// The indicator's frames without and with Back beside it, in the overlay's coordinates.
     private var pageIndicatorSlide: (withoutBack: CGRect, withBack: CGRect)?
@@ -95,10 +95,10 @@ internal final class WelcomeControlsView: UIView {
         pageControl.accessibilityTraits = .staticText
         pageControl.accessibilityIdentifier = "welcome.progress"
 
-        // Keep Back and Skip above the footer when all controls share a compact row.
-        footerView.addSubview(pageControl)
-        footerView.addSubview(primaryButton)
-        addSubview(footerView)
+        // Every control shares the overlay's coordinates, above the decorative background.
+        addSubview(backgroundView)
+        addSubview(pageControl)
+        addSubview(primaryButton)
         addSubview(backButton)
         addSubview(skipButton)
 
@@ -143,12 +143,10 @@ internal final class WelcomeControlsView: UIView {
         let frames = layout.controls
         backButton.frame = frames.back
         skipButton.frame = frames.skip
-        footerView.frame = layout.background
+        backgroundView.frame = layout.background
 
-        // Convert the primary button and progress from overlay coordinates into the footer.
-        let footerOrigin = layout.background.origin
         let primaryWidthChanged = abs(primaryButton.bounds.width - frames.primary.width) > 0.5
-        primaryButton.frame = frames.primary.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
+        primaryButton.frame = frames.primary
 
         // Resizing during rotation does not always reach the button's own layout. Center its
         // title here so it moves with the button throughout the same animation.
@@ -157,7 +155,7 @@ internal final class WelcomeControlsView: UIView {
             primaryButton.layoutIfNeeded()
         }
         pageIndicatorSlide = frames.progressWithoutBack.map { (withoutBack: $0, withBack: frames.progress) }
-        pageControl.frame = frames.progress.offsetBy(dx: -footerOrigin.x, dy: -footerOrigin.y)
+        pageControl.frame = frames.progress
         updatePageIndicatorPosition()
         return layout
     }
@@ -224,8 +222,7 @@ internal final class WelcomeControlsView: UIView {
         guard let slide = pageIndicatorSlide else { return }
         let progress = min(max(pagePosition, 0), 1)
         let x = slide.withoutBack.minX + (slide.withBack.minX - slide.withoutBack.minX) * progress
-        let footerOrigin = footerView.frame.origin
-        pageControl.frame = CGRect(x: x - footerOrigin.x, y: slide.withBack.minY - footerOrigin.y,
+        pageControl.frame = CGRect(x: x, y: slide.withBack.minY,
                                    width: slide.withBack.width, height: slide.withBack.height)
     }
 
@@ -238,8 +235,8 @@ internal final class WelcomeControlsView: UIView {
     }
 
     private func updateBackground() {
-        footerView.setShowsBackground(backgroundVisibility.shows && entranceVisibility > 0.5,
-                                      animated: backgroundVisibility.animated)
+        backgroundView.setShowsBackground(backgroundVisibility.shows && entranceVisibility > 0.5,
+                                          animated: backgroundVisibility.animated)
     }
 
     // MARK: - Entrance

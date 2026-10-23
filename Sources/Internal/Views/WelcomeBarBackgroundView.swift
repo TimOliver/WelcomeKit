@@ -1,5 +1,5 @@
 //
-//  WelcomeFooterView.swift
+//  WelcomeBarBackgroundView.swift
 //
 //  Copyright 2026 Timothy Oliver. All rights reserved.
 //
@@ -20,44 +20,34 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-
 import UIKit
 
-/// Groups the page indicator and primary button above a blurred background that appears only
-/// while page content flows beneath them. The group can also sit along the top edge when the
-/// camera places a compact control row there. Touches outside the controls pass through to the page.
+/// Blurs content beneath the controls when it reaches their row. The background is decorative;
+/// controls remain siblings above it, and empty space passes touches through to the page.
 @MainActor
-internal final class WelcomeFooterView: UIView {
+internal final class WelcomeBarBackgroundView: UIVisualEffectView {
 
     // MARK: - Background
 
     /// Whether the blurred background is shown.
-    private(set) var showsBackground = false
+    private var showsBackground = false
 
-    /// The blur shown while content flows beneath the footer.
+    /// Setting the effect, rather than fading opacity, keeps the background blur rendering correctly.
     private let blur = UIBlurEffect(style: .systemThinMaterial)
-
-    /// Shows the blur by setting its effect rather than its opacity, which would render the
-    /// blur incorrectly. Without an effect, the view draws nothing.
-    private let background = UIVisualEffectView(effect: nil)
 
     // MARK: - Creation
 
-    /// Creates a footer whose background starts hidden.
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-
-        // Add the background as a purely decorative layer that ignores touches and VoiceOver.
-        background.isUserInteractionEnabled = false
-        background.isAccessibilityElement = false
-        background.accessibilityIdentifier = "welcome.footer.background"
-        addSubview(background)
+    /// Creates a purely decorative background, initially clear.
+    init() {
+        super.init(effect: nil)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        accessibilityIdentifier = "welcome.footer.background"
     }
 
-    /// The footer is only created in code.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("Use init(frame:)")
+        fatalError("Use init().")
     }
 
     // MARK: - Background Visibility
@@ -70,9 +60,8 @@ internal final class WelcomeFooterView: UIView {
         guard shows != showsBackground else { return }
         showsBackground = shows
 
-        // Swap the blur effect in or out, rather than fading the view's opacity.
         let update = { [self] in
-            background.effect = shows ? blur : nil
+            effect = shows ? blur : nil
         }
 
         // Blur the background in or out over a short linear animation, or apply it at once.
@@ -83,21 +72,5 @@ internal final class WelcomeFooterView: UIView {
         } else {
             update()
         }
-    }
-
-    // MARK: - Layout and Hit Testing
-
-    /// Keeps the background behind the controls, filling the footer.
-    override func layoutSubviews() {
-        super.layoutSubviews()
-
-        sendSubviewToBack(background)
-        background.frame = bounds
-    }
-
-    /// Returns a control under the touch, or `nil` so the page beneath can scroll.
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let view = super.hitTest(point, with: event)
-        return view === self ? nil : view
     }
 }

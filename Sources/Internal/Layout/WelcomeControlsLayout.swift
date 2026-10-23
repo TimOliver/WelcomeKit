@@ -176,7 +176,7 @@ internal struct WelcomeControlsLayout {
 
     // MARK: - Result
 
-    /// Control frames are all in the controller's coordinate space, before footer conversion.
+    /// Control frames are all in the overlay's coordinate space, shared with the controller.
     struct ControlFrames {
         var back: CGRect
         var skip: CGRect
