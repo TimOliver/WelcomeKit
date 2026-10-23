@@ -626,6 +626,64 @@ final class WelcomeNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testBackWaitsForASwipeInProgress() throws {
+        // Host a three-page flow settled on its second page.
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second"), informationPage("third")
+        ], entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        appear(controller)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        pages.contentOffset = pages.offset(forPage: 1)
+        pages.scrollViewDidEndScrollingAnimation(pages)
+        XCTAssertEqual(controller.currentPageID, "second")
+
+        // A swipe in progress belongs to the user's finger, so Back leaves the pages where they are.
+        pages.scrollViewWillBeginDragging(pages)
+        try tap("welcome.back", in: controller)
+        XCTAssertEqual(pages.contentOffset, pages.offset(forPage: 1))
+
+        // Letting go without momentum settles back on the same page.
+        pages.scrollViewDidEndDragging(pages, willDecelerate: false)
+        XCTAssertEqual(controller.currentPageID, "second")
+    }
+
+    @MainActor
+    func testStrayScrollEventsLeaveTheFlowAlone() throws {
+        // Host a three-page flow that records its outcome.
+        let recorder = OutcomeRecorder()
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second"), informationPage("third")
+        ], entrance: nil)
+        controller.delegate = recorder
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        appear(controller)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+
+        // A release reported without a drag starting doesn't change the destination or the title.
+        var target = pages.offset(forPage: 2)
+        pages.scrollViewWillEndDragging(pages, withVelocity: .zero, targetContentOffset: &target)
+        XCTAssertEqual(primary.configuration?.title, WelcomeStrings().continue)
+
+        // Momentum ending while Continue is still moving doesn't commit the page early.
+        try tap("welcome.primary", in: controller)
+        pages.scrollViewDidEndDecelerating(pages)
+        XCTAssertEqual(controller.currentPageID, "first")
+
+        // Once the flow has finished, further scrolling changes nothing and reports nothing more.
+        try tap("welcome.skip", in: controller)
+        pages.scrollViewWillBeginDragging(pages)
+        pages.scrollViewDidScroll(pages)
+        pages.scrollViewWillEndDragging(pages, withVelocity: .zero, targetContentOffset: &target)
+        XCTAssertEqual(recorder.outcomes, [.skipped])
+    }
+
+    @MainActor
     func testSkipInterruptsASwipe() throws {
         // Host a three-page flow that records its outcome.
         let recorder = OutcomeRecorder()

@@ -44,6 +44,14 @@ internal final class WelcomePageEntranceAnimator {
         !animators.isEmpty
     }
 
+    /// Whether VoiceOver is running, read as the entrance prepares and starts. Tests replace it
+    /// to exercise the entrance VoiceOver users get, since the system setting can't be changed there.
+    var isVoiceOverRunning: @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning }
+
+    /// Whether Reduce Motion is on, read as the entrance prepares and starts. Tests replace it to
+    /// exercise the reduced entrance, since the system setting can't be changed there.
+    var isReduceMotionEnabled: @MainActor () -> Bool = { UIAccessibility.isReduceMotionEnabled }
+
     /// How much longer each element's rise runs than its fade, as a multiple of the entrance
     /// duration. The spring's tail keeps the element drifting after it has become legible.
     private static let riseDurationMultiplier: Double = 1.6
@@ -56,13 +64,13 @@ internal final class WelcomePageEntranceAnimator {
     ///   - elements: The views to reveal, in reading order.
     func prepare(_ entrance: WelcomeEntrance, elements: [UIView]) {
         // VoiceOver focuses the heading as the page settles, which fails while it's transparent.
-        guard !UIAccessibility.isVoiceOverRunning else {
+        guard !isVoiceOverRunning() else {
             return
         }
 
         pendingEntrance = entrance
         self.elements = elements
-        let reducesMotion = UIAccessibility.isReduceMotionEnabled
+        let reducesMotion = isReduceMotionEnabled()
 
         // Reduce Motion prepares only the fade. Otherwise each element also starts below its
         // resting place and may be blurred until the entrance brings it into focus.
@@ -90,7 +98,7 @@ internal final class WelcomePageEntranceAnimator {
 
         // Consume the prepared entrance before layout, so it can play only once.
         pendingEntrance = nil
-        guard !UIAccessibility.isVoiceOverRunning, !elements.isEmpty else {
+        guard !isVoiceOverRunning(), !elements.isEmpty else {
             finish()
             return 0
         }
@@ -99,7 +107,7 @@ internal final class WelcomePageEntranceAnimator {
         // these prepared elements hidden rather than mistaking them for a running entrance.
         contentView.layoutIfNeeded()
 
-        let reducesMotion = UIAccessibility.isReduceMotionEnabled
+        let reducesMotion = isReduceMotionEnabled()
         let duration = reducesMotion ? min(entrance.duration, 0.4) : max(0, entrance.duration)
         let stagger = reducesMotion ? 0 : max(0, entrance.stagger)
         let span = duration + stagger * Double(elements.count - 1)

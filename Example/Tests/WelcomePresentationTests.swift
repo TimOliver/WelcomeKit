@@ -158,6 +158,22 @@ final class WelcomePresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testAnimatorFallsBackToTheControllersViewWhenTheContextHasNone() async throws {
+        // Custom presentations may not supply the presented view separately from its controller.
+        let context = EmptyTransitionContext()
+        let controller = UIViewController()
+        context.controller = controller
+        WelcomeSheetAnimator(isPresenting: true).animateTransition(using: context)
+
+        // The animator adds the controller's own view, then completes once the fade finishes.
+        XCTAssertTrue(controller.view.superview === context.containerView)
+        for _ in 0..<100 where context.completions.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(context.completions, [true])
+    }
+
+    @MainActor
     func testPresentationAnimationLeavesTheSheetSettled() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
 
@@ -381,11 +397,14 @@ final class WelcomePresentationTests: XCTestCase {
 
 // MARK: - Fixtures
 
-/// A transition context without any controllers or views, recording how the transition completes.
+/// A transition context without any views, and optionally a controller, recording how it completes.
 @MainActor
 private final class EmptyTransitionContext: NSObject, UIViewControllerContextTransitioning {
 
     private(set) var completions: [Bool] = []
+
+    /// The controller returned for either side of the transition, if any.
+    var controller: UIViewController?
 
     let containerView = UIView()
     var isAnimated: Bool { true }
@@ -399,7 +418,7 @@ private final class EmptyTransitionContext: NSObject, UIViewControllerContextTra
     func cancelInteractiveTransition() {}
     func pauseInteractiveTransition() {}
     func completeTransition(_ didComplete: Bool) { completions.append(didComplete) }
-    func viewController(forKey key: UITransitionContextViewControllerKey) -> UIViewController? { nil }
+    func viewController(forKey key: UITransitionContextViewControllerKey) -> UIViewController? { controller }
     func view(forKey key: UITransitionContextViewKey) -> UIView? { nil }
     func initialFrame(for vc: UIViewController) -> CGRect { .zero }
     func finalFrame(for vc: UIViewController) -> CGRect { .zero }

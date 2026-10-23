@@ -33,6 +33,8 @@ final class WelcomeControlsLayoutTests: XCTestCase {
             // Pages show the bar's background as content passes its inner edge.
             XCTAssertEqual(layout.headerBottom, atTop ? layout.background.maxY : nil)
             XCTAssertEqual(layout.footerTop, atTop ? nil : layout.background.minY)
+            XCTAssertEqual(layout.footerContentBottom,
+                           atTop ? nil : min(layout.controls.progress.minY, layout.controls.primary.minY))
 
             // The usable page area avoids the camera, its corner, and the bar's background.
             let usable = bounds.inset(by: layout.contentInsets)
@@ -139,6 +141,14 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         XCTAssertEqual(layout.controls.skip.midX, camera.midX)
         XCTAssertEqual(layout.contentInsets.left, layout.controls.back.maxX)
         XCTAssertEqual(layout.contentInsets.right, 0)
+
+        // Without any cutouts reported, the buttons center in the gutter, just below the safe top.
+        let plain = measure(bounds: bounds,
+                            safeAreaInsets: UIEdgeInsets(top: 0, left: 84, bottom: 34, right: 0),
+                            compact: false, strip: CGRect(x: 0, y: 0, width: 84, height: 644))
+        XCTAssertEqual(plain.controls.back.midX, 42)
+        XCTAssertEqual(plain.controls.skip.midX, 42)
+        XCTAssertEqual(plain.controls.skip.minY, 8)
     }
 
     func testStandardMarginsPreserveHomeIndicatorAndSquareScreenSpacing() {

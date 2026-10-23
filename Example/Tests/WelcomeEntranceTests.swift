@@ -223,17 +223,67 @@ final class WelcomeEntranceTests: XCTestCase {
     }
 
     @MainActor
+    func testReduceMotionEntranceOnlyFadesTheElementsIn() {
+        // Two elements prepared for an entrance with Reduce Motion on.
+        let page = UIView()
+        let elements = [UIView(), UIView()]
+        elements.forEach(page.addSubview)
+        let animator = WelcomePageEntranceAnimator()
+        animator.isVoiceOverRunning = { false }
+        animator.isReduceMotionEnabled = { true }
+        animator.prepare(.standard, elements: elements)
+
+        // They start hidden, but in place and sharp, since only the fade remains.
+        for element in elements {
+            XCTAssertEqual(element.alpha, 0)
+            XCTAssertEqual(element.transform, .identity)
+            XCTAssertTrue(element.layer.filters?.isEmpty ?? true)
+        }
+
+        // The fade is short and plays every element together, without a stagger.
+        XCTAssertEqual(animator.start(in: page), 0.4, accuracy: 0.001)
+        XCTAssertTrue(animator.isAnimating)
+        animator.finish()
+        XCTAssertTrue(elements.allSatisfy { $0.alpha == 1 && $0.transform == .identity })
+    }
+
+    @MainActor
+    func testVoiceOverSkipsTheEntranceSoTheHeadingCanTakeFocus() {
+        // With VoiceOver running, preparing leaves the elements visible.
+        let page = UIView()
+        let element = UIView()
+        page.addSubview(element)
+        let animator = WelcomePageEntranceAnimator()
+        animator.isVoiceOverRunning = { true }
+        animator.prepare(.standard, elements: [element])
+        XCTAssertEqual(element.alpha, 1)
+        XCTAssertEqual(animator.start(in: page), 0)
+
+        // VoiceOver starting after the page was prepared reveals it at once instead of animating.
+        let latecomer = WelcomePageEntranceAnimator()
+        latecomer.isVoiceOverRunning = { false }
+        latecomer.prepare(.standard, elements: [element])
+        XCTAssertEqual(element.alpha, 0)
+        latecomer.isVoiceOverRunning = { true }
+        XCTAssertEqual(latecomer.start(in: page), 0)
+        XCTAssertFalse(latecomer.isAnimating)
+        XCTAssertEqual(element.alpha, 1)
+        XCTAssertEqual(element.transform, .identity)
+    }
+
+    @MainActor
     func testEntranceAnimatorDoesNothingWithoutPreparedElements() {
-        guard !UIAccessibility.isVoiceOverRunning else { return }
         let page = UIView()
 
         // Starting without a prepared entrance plays nothing.
         let unprepared = WelcomePageEntranceAnimator()
+        unprepared.isVoiceOverRunning = { false }
         XCTAssertEqual(unprepared.start(in: page), 0)
         XCTAssertFalse(unprepared.isAnimating)
 
         // A page without elements has nothing to reveal, and its entrance is used up either way.
         let empty = WelcomePageEntranceAnimator()
+        empty.isVoiceOverRunning = { false }
         empty.prepare(.standard, elements: [])
         XCTAssertEqual(empty.start(in: page), 0)
         XCTAssertFalse(empty.isAnimating)

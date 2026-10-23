@@ -298,7 +298,7 @@ internal struct WelcomeControlsLayout {
                 barBounds.origin.x = camera.maxX
             }
         }
-        let frames = compactFrames(in: barBounds, beside: camera, atTop: isAtTop)
+        let frames = compactFrames(in: barBounds, beside: camera)
 
         // The background leaves a full row gap beyond the row, so the row sits centered between the
         // background's edge and the screen's. It reaches the nearest screen edge and includes the
@@ -399,7 +399,7 @@ internal struct WelcomeControlsLayout {
     }
 
     /// Places every control in one row, following either edge when a camera determines its position.
-    private func compactFrames(in safeBounds: CGRect, beside camera: CGRect?, atTop: Bool) -> ControlFrames {
+    private func compactFrames(in safeBounds: CGRect, beside camera: CGRect?) -> ControlFrames {
         // Screen edges share the page's margin; a camera needs only a 16-point gap. Resolve its
         // physical side before mirroring the controls for a right-to-left interface.
         let cameraIsLeading = camera.map {
@@ -427,10 +427,9 @@ internal struct WelcomeControlsLayout {
         let rowHeight = max(measurements.primaryHeight(primaryWidth), backSize.height, skipSize.height)
         let primarySize = CGSize(width: primaryWidth, height: rowHeight)
 
-        // Center the row on the camera, or near the top or bottom edge, while keeping it on screen.
-        let preferredMidY = camera?.midY ?? (atTop
-            ? safeBounds.minY + compactRowGap + rowHeight / 2
-            : safeBounds.maxY - compactRowGap - rowHeight / 2)
+        // Center the row on the camera, or near the bottom edge, while keeping it on screen. Only a
+        // camera can move the row to the top, so without one it always rests at the bottom.
+        let preferredMidY = camera?.midY ?? safeBounds.maxY - compactRowGap - rowHeight / 2
         let rowMidY = max(8 + rowHeight / 2,
                          min(preferredMidY, environment.bounds.maxY - 8 - rowHeight / 2))
 

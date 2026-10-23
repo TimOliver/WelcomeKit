@@ -229,6 +229,7 @@ final class WelcomePageContentTests: XCTestCase {
         // Large text can fill the page with option rows, so a drag starting on one must still scroll.
         let scrollView = WelcomePageScrollView()
         XCTAssertTrue(scrollView.touchesShouldCancel(in: UIControl()))
+        XCTAssertTrue(scrollView.touchesShouldCancel(in: UILabel()))
     }
 
     @MainActor
