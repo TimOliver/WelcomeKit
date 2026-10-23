@@ -40,6 +40,10 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertTrue(samples.accessibilityActivate())
         XCTAssertTrue(samples.isSelected)
         XCTAssertTrue(samples.accessibilityTraits.contains(.selected))
+
+        // VoiceOver announces the selection and hint itself, in the user's language.
+        XCTAssertNil(samples.accessibilityValue)
+        XCTAssertNil(samples.accessibilityHint)
         XCTAssertTrue(recorder.outcomes.isEmpty)
 
         // Continue walks forward to the last page, selecting an option on the way.

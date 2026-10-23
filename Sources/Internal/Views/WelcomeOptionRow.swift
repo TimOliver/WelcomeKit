@@ -40,7 +40,7 @@ internal final class WelcomeOptionRow: UIControl {
     // MARK: - Content Views
 
     /// The switch showing whether the option is on or off.
-    private let checkmark = UISwitch()
+    private let selectionSwitch = UISwitch()
 
     /// The option's primary label.
     private let titleLabel = UILabel()
@@ -97,10 +97,10 @@ internal final class WelcomeOptionRow: UIControl {
             layer.cornerCurve = .continuous
         }
 
-        // VoiceOver reads the title and detail together as the row's label.
+        // VoiceOver reads the title and detail together as the row's label. Its button trait
+        // already supplies a localized hint, so the row doesn't add one of its own.
         isAccessibilityElement = true
         accessibilityLabel = [option.title, option.detail].compactMap { $0 }.joined(separator: ". ")
-        accessibilityHint = "Double-tap to change this option."
 
         // Show the option's title in the heading color.
         titleLabel.text = option.title
@@ -121,11 +121,11 @@ internal final class WelcomeOptionRow: UIControl {
         }
 
         // Add the switch, tinted like the rest of the flow and hidden from VoiceOver in favor of the row.
-        checkmark.isAccessibilityElement = false
-        checkmark.isOn = isSelected
-        checkmark.onTintColor = tintColor
-        checkmark.addTarget(self, action: #selector(toggleSelection(_:)), for: .valueChanged)
-        addSubview(checkmark)
+        selectionSwitch.isAccessibilityElement = false
+        selectionSwitch.isOn = isSelected
+        selectionSwitch.onTintColor = tintColor
+        selectionSwitch.addTarget(self, action: #selector(toggleSelection(_:)), for: .valueChanged)
+        addSubview(selectionSwitch)
 
         // Make the whole row tappable, then apply fonts and state once every view is configured.
         addTarget(self, action: #selector(toggleSelection(_:)), for: .touchUpInside)
@@ -154,8 +154,8 @@ internal final class WelcomeOptionRow: UIControl {
         super.layoutSubviews()
 
         // Size the switch first, since the text's position depends on its width.
-        checkmark.sizeToFit()
-        let checkWidth = checkmark.frame.width
+        selectionSwitch.sizeToFit()
+        let switchWidth = selectionSwitch.frame.width
 
         // Center the text vertically, leaving room for the switch on its trailing side.
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
@@ -174,23 +174,23 @@ internal final class WelcomeOptionRow: UIControl {
         )
 
         // Center the switch vertically at the row's trailing edge.
-        checkmark.sizeToFit()
-        let checkmarkFrame = CGRect(
-            x: bounds.width - 16 - checkWidth,
-            y: (bounds.height - checkmark.frame.height) / 2,
-            width: checkWidth,
-            height: checkmark.frame.height
+        selectionSwitch.sizeToFit()
+        let switchFrame = CGRect(
+            x: bounds.width - 16 - switchWidth,
+            y: (bounds.height - selectionSwitch.frame.height) / 2,
+            width: switchWidth,
+            height: selectionSwitch.frame.height
         )
 
         // Apply each frame, mirrored for right-to-left.
         titleLabel.frame = titleFrame.mirrored(in: bounds, when: isRightToLeft)
         detailLabel.frame = detailFrame.mirrored(in: bounds, when: isRightToLeft)
-        checkmark.frame = checkmarkFrame.mirrored(in: bounds, when: isRightToLeft)
+        selectionSwitch.frame = switchFrame.mirrored(in: bounds, when: isRightToLeft)
     }
 
     /// Leaves room for two 16-point margins, the switch, and a 14-point gap.
     private func labelWidth(forRowWidth width: CGFloat) -> CGFloat {
-        max(0, width - 16 - checkmark.intrinsicContentSize.width - 14 - 16)
+        max(0, width - 16 - selectionSwitch.intrinsicContentSize.width - 14 - 16)
     }
 
     /// Measures wrapped text consistently for both the row's height and its label frames.
@@ -208,7 +208,7 @@ internal final class WelcomeOptionRow: UIControl {
     /// Colors the switch with the inherited or explicit tint, as UISwitch otherwise uses system green.
     override func tintColorDidChange() {
         super.tintColorDidChange()
-        checkmark.onTintColor = tintColor
+        selectionSwitch.onTintColor = tintColor
     }
 
     /// Refreshes Dynamic Type fonts for the current traits.
@@ -239,8 +239,8 @@ internal final class WelcomeOptionRow: UIControl {
         onChange(isSelected)
 
         // The switch has already moved itself when it was the one tapped, so only sync it otherwise.
-        if sender != checkmark {
-            checkmark.setOn(isSelected, animated: true)
+        if sender != selectionSwitch {
+            selectionSwitch.setOn(isSelected, animated: true)
         }
     }
 
@@ -259,9 +259,9 @@ internal final class WelcomeOptionRow: UIControl {
         )
     }
 
-    /// Update the accessibility state when toggled
+    /// Update the accessibility state when toggled. VoiceOver announces the selected trait in the
+    /// user's language, so the row supplies no value of its own that would repeat it untranslated.
     private func updateSelectionAccessibility() {
         accessibilityTraits = isSelected ? [.button, .selected] : [.button]
-        accessibilityValue = isSelected ? "Selected" : "Not selected"
     }
 }

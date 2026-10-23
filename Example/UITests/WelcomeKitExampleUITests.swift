@@ -38,14 +38,14 @@ final class WelcomeKitExampleUITests: XCTestCase {
 
         // Selecting the option survives going back a page and returning.
         let option = revealSamplesOption()
-        XCTAssertEqual(option.value as? String, "Not selected")
+        XCTAssertFalse(option.isSelected)
         option.tap()
-        XCTAssertEqual(option.value as? String, "Selected")
+        XCTAssertTrue(option.isSelected)
         backButton.tap()
         waitForPage("content")
         tapPrimary()
         waitForPage("samples")
-        XCTAssertEqual(revealSamplesOption().value as? String, "Selected")
+        XCTAssertTrue(revealSamplesOption().isSelected)
 
         // The last page has no Skip, and swiping past it doesn't finish the flow.
         XCTAssertFalse(app.buttons["welcome.skip"].exists)
@@ -77,7 +77,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
         // Finish the flow once with the option selected.
         advanceToSamples()
         let option = revealSamplesOption()
-        XCTAssertEqual(option.value as? String, "Not selected")
+        XCTAssertFalse(option.isSelected)
         option.tap()
         tapPrimary()
         waitForHome(result: "Add starter projects: Yes")
@@ -86,7 +86,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
         revealStartOverButton().tap()
         waitForPage("welcome")
         advanceToSamples()
-        XCTAssertEqual(revealSamplesOption().value as? String, "Not selected")
+        XCTAssertFalse(revealSamplesOption().isSelected)
         tapPrimary()
         waitForHome(result: "Add starter projects: No")
     }
@@ -113,7 +113,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
         // The option can be scrolled to, selected, and submitted.
         let option = revealSamplesOption()
         option.tap()
-        XCTAssertEqual(option.value as? String, "Selected")
+        XCTAssertTrue(option.isSelected)
         capture("05-accessibility-landscape")
         tapPrimary()
         waitForHome(result: "Add starter projects: Yes")

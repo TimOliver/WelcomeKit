@@ -28,10 +28,10 @@ public struct WelcomeAnswers: Equatable, Sendable {
 
     // MARK: - Public Properties
 
-    /// Every option's final selection, indexed by option ID. Unchecked options are `false`.
+    /// Every option's final selection, indexed by option ID. Options that are off are `false`.
     public let values: [WelcomeOption.ID: Bool]
 
-    /// The IDs of every option that was checked when the flow completed.
+    /// The IDs of every option that was on when the flow completed.
     public var selectedOptions: Set<WelcomeOption.ID> {
         Set(values.lazy.filter(\.value).map(\.key))
     }

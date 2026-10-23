@@ -25,7 +25,7 @@ import UIKit
 
 /// A page in a welcome flow, with an identity independent of its position.
 /// Every page shares one layout: optional media, a heading, optional body and caption
-/// text, and any number of independently selectable checkbox options beneath the text.
+/// text, and any number of independently selectable switch options beneath the text.
 /// Break the heading with `\n` to place its lines yourself; on the first page, each line
 /// of the heading also arrives separately in the entrance animation.
 @MainActor
@@ -49,7 +49,7 @@ public struct WelcomePage {
     /// Optional custom media displayed above the page's text.
     public var media: WelcomeMedia?
 
-    /// Checkbox options displayed below the text, in order. Option IDs must be unique within the flow.
+    /// Switch options displayed below the text, in order. Option IDs must be unique within the flow.
     public var options: [WelcomeOption]
 
     // MARK: - Creation
@@ -63,7 +63,7 @@ public struct WelcomePage {
     ///   - body: Supporting body text. Defaults to `nil`, omitting the body label.
     ///   - caption: Additional caption text. Defaults to `nil`, omitting the caption label.
     ///   - media: Custom media displayed above the text. Defaults to `nil`.
-    ///   - options: Checkbox options displayed below the text, in order. Option IDs must be
+    ///   - options: Switch options displayed below the text, in order. Option IDs must be
     ///     unique across every page in the flow. Defaults to none.
     public init(id: ID,
                 title: WelcomeText,
@@ -111,7 +111,7 @@ public enum WelcomeText: ExpressibleByStringLiteral {
     }
 }
 
-/// A checkbox option whose selection is kept in memory until the welcome flow finishes.
+/// A switch option whose selection is kept in memory until the welcome flow finishes.
 /// The host decides how to apply completed answers; the option does not perform actions itself.
 public struct WelcomeOption {
 
@@ -120,7 +120,7 @@ public struct WelcomeOption {
     /// The option's stable identity. Must be nonempty and unique within the flow.
     public let id: ID
 
-    /// The main label displayed beside the checkbox.
+    /// The main label displayed beside the switch.
     public let title: String
 
     /// Optional supporting text displayed below the option's title.
@@ -137,7 +137,7 @@ public struct WelcomeOption {
     ///   - id: A nonempty ID that is unique within the flow. Also the key for its completed answer.
     ///   - title: The option's main label.
     ///   - detail: Supporting text below the label. Defaults to `nil`.
-    ///   - initiallySelected: Whether the option starts checked in a new flow. Defaults to `false`.
+    ///   - initiallySelected: Whether the option starts on in a new flow. Defaults to `false`.
     public init(id: ID, title: String, detail: String? = nil, initiallySelected: Bool = false) {
         self.id = id
         self.title = title

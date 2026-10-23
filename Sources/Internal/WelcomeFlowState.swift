@@ -40,7 +40,7 @@ final class WelcomeFlowState {
     private(set) var isFinished = false
 
     /// Every option's current value, indexed by option ID.
-    /// Explicit false values are retained so completion includes unchecked options.
+    /// Explicit false values are retained so completion includes options that are off.
     private(set) var selections: [WelcomeOption.ID: Bool] = [:]
 
     // MARK: - Private Properties
@@ -63,7 +63,7 @@ final class WelcomeFlowState {
         self.pages = pages
         isEntranceAnimationPending = animatesEntrance
 
-        // Start every option from its configured value so completion reports unchecked options too.
+        // Start every option from its configured value so completion reports options that are off too.
         for option in pages.flatMap(\.options) {
             selections[option.id] = option.initiallySelected
         }

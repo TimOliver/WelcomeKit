@@ -11,12 +11,12 @@ cd Example
 xcodegen generate
 ```
 
-The four page definitions are in `Sources/ExampleWelcome.swift`. Welcome, features, content sources, and optional starter projects demonstrate media, rich body text, captions, and a checkbox option. Feature cards, content-source rows, the icon, and sample cards are native UIKit views that conform to `WelcomeMediaView`; each is created once per flow. Text-bearing media supports Dynamic Type, and all views use manual frame layout. The host window uses `ExampleTheme.accent` as its tint, which WelcomeKit inherits through its default appearance.
+The four page definitions are in `Sources/ExampleWelcome.swift`. Welcome, features, content sources, and optional starter projects demonstrate media, rich body text, captions, and a switch option. Feature cards, content-source rows, the icon, and sample cards are native UIKit views that conform to `WelcomeMediaView`; each is created once per flow. Text-bearing media supports Dynamic Type, and all views use manual frame layout. The host window uses `ExampleTheme.accent` as its tint, which WelcomeKit inherits through its default appearance.
 
 Each media view lives in its own file under `Sources/Media`, with its supporting views in `Media/Components`. Shared colors and label styling live in `Sources/Helpers`.
 
 The example uses the UIKit scene lifecycle. `SceneDelegate` creates a `UIWindow` attached to its `UIWindowScene` and retains the window's `ExampleCoordinator`. The scene manifest configures one application scene; the app supports a single window.
 
-`ExampleCoordinator` starts onboarding on every app launch and displays its latest outcome. Get Started produces **Add starter projects: Yes** or **Add starter projects: No**, matching the completed choice; Skip produces **Skipped**. The result screen uses a native navigation controller with a large **WelcomeKit** title, one outcome label, and a **Start Over** button. Starting over creates a fresh flow with the starter-project option unchecked.
+`ExampleCoordinator` starts onboarding on every app launch and displays its latest outcome. Get Started produces **Add starter projects: Yes** or **Add starter projects: No**, matching the completed choice; Skip produces **Skipped**. The result screen uses a native navigation controller with a large **WelcomeKit** title, one outcome label, and a **Start Over** button. Starting over creates a fresh flow with the starter-project option off.
 
 The example keeps no persistent state. Artwork and starter projects are original placeholders used to demonstrate page content and option handling.
