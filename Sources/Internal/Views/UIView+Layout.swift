@@ -24,10 +24,9 @@ import UIKit
 
 extension UIView {
 
-    /// Positions the view using its bounds and center, which stay valid while the
-    /// entrance animation offsets it with a transform. Assigning `frame` to a
-    /// transformed view gives undefined results.
-    /// - Parameter frame: The view's untransformed frame in its superview.
+    /// Positions the view at an untransformed frame in its superview, using its bounds and center,
+    /// which stay valid while the entrance animation offsets it with a transform. Assigning `frame`
+    /// to a transformed view gives undefined results.
     func setLayoutFrame(_ frame: CGRect) {
         bounds.size = frame.size
         center = CGPoint(x: frame.midX, y: frame.midY)
@@ -37,11 +36,9 @@ extension UIView {
 extension CGRect {
 
     /// Mirrors a frame laid out left to right across its container, for a right-to-left interface.
-    /// Every layout places its views left to right first, then mirrors them in one step here.
-    /// - Parameters:
-    ///   - container: The region the frame was laid out in, sharing the frame's coordinate space.
-    ///   - isRightToLeft: Whether to mirror the frame. The frame is returned unchanged otherwise.
-    /// - Returns: The frame at the same distance from the container's right edge as it was from its left.
+    /// Every layout places its views left to right first, then mirrors them in one step here. The
+    /// container shares the frame's coordinate space, and the result sits as far from the
+    /// container's right edge as the frame sat from its left edge.
     func mirrored(in container: CGRect, when isRightToLeft: Bool) -> CGRect {
         guard isRightToLeft else { return self }
         return CGRect(x: container.minX + container.maxX - maxX, y: minY, width: width, height: height)

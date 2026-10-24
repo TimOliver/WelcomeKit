@@ -52,10 +52,7 @@ internal enum WelcomeLocalization {
     // MARK: - String Lookup
 
     /// Resolves a title using the bundle's normal language selection and English development localization.
-    /// - Parameters:
-    ///   - key: The title's key in the WelcomeKit strings table.
-    ///   - fallback: The English title to use if the bundle or key is unavailable.
-    /// - Returns: The localized title, or the supplied fallback.
+    /// Returns the English `fallback` when the bundle or key is unavailable.
     @usableFromInline
     static func string(_ key: String, fallback: String) -> String {
         bundle?.localizedString(forKey: key, value: fallback, table: "WelcomeKit") ?? fallback

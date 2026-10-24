@@ -20,6 +20,7 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+import BlurUIKit
 import UIKit
 
 /// Owns a page's prepared entrance and its running animations, restoring every element when
@@ -58,10 +59,8 @@ internal final class WelcomePageEntranceAnimator {
 
     // MARK: - Preparation
 
-    /// Hides, blurs, and lowers the page's elements, ready for activation to reveal them.
-    /// - Parameters:
-    ///   - entrance: The timing and travel of the animation.
-    ///   - elements: The views to reveal, in reading order.
+    /// Hides, blurs, and lowers the page's elements, supplied in reading order, ready for
+    /// activation to reveal them.
     func prepare(_ entrance: WelcomeEntrance, elements: [UIView]) {
         // VoiceOver focuses the heading as the page settles, which fails while it's transparent.
         guard !isVoiceOverRunning() else {
@@ -78,7 +77,7 @@ internal final class WelcomePageEntranceAnimator {
             element.alpha = 0
             element.transform = reducesMotion ? .identity : CGAffineTransform(translationX: 0, y: entrance.travel)
             if entrance.blurRadius > 0, !reducesMotion {
-                element.prepareEntranceBlur(radius: entrance.blurRadius)
+                element.blurRadius = entrance.blurRadius
             }
         }
     }
@@ -87,9 +86,8 @@ internal final class WelcomePageEntranceAnimator {
 
     /// Fades and sharpens the prepared elements while a longer spring raises each into place.
     /// Reduce Motion replaces this with a short fade of every element together.
-    /// - Parameter contentView: The page to finish laying out before starting its entrance.
-    /// - Returns: The time until the last fade finishes. The rises settle shortly after, while
-    ///   the controller uses this span to bring in the footer.
+    /// Lays out `contentView` before starting, and returns the time until the last fade finishes.
+    /// The rises settle shortly after, while the controller uses this span to bring in the footer.
     func start(in contentView: UIView) -> TimeInterval {
         guard let entrance = pendingEntrance else {
             finish()
@@ -115,16 +113,21 @@ internal final class WelcomePageEntranceAnimator {
         for (index, element) in elements.enumerated() {
             let delay = Double(index) * stagger
 
-            // The fade and blur clear together. With motion reduced, the fade is the whole effect.
+            // The fade and blur clear together. With motion reduced, the fade is the whole effect,
+            // and an element without a blur ignores the request. BlurUIKit eases the clearing out,
+            // which spreads the visible sharpening across the fade rather than snapping at its end,
+            // and drops the filter once the blur has gone.
             let fade = UIViewPropertyAnimator(duration: duration, curve: .linear) {
                 element.alpha = 1
             }
             fade.startAnimation(afterDelay: delay)
             animators.append(fade)
-            element.clearEntranceBlur(over: duration, after: delay)
+            element.setBlurRadiusAnimated(radius: 0, duration: duration, delay: delay)
 
             // The spring outlasts the fade, leaving a little movement after the element is legible.
-            guard !reducesMotion else { continue }
+            // An element with nothing to move, such as with no travel, gets no rise: UIKit finishes
+            // an animator with nothing to animate at once, which would end the entrance early.
+            guard !reducesMotion, element.transform != .identity else { continue }
             let rise = UIViewPropertyAnimator(duration: duration * Self.riseDurationMultiplier,
                                               dampingRatio: 1) {
                 element.transform = .identity
@@ -133,16 +136,11 @@ internal final class WelcomePageEntranceAnimator {
             animators.append(rise)
         }
 
-        // Each blur finishes within its fade. Once all fades and rises have completed, remove
-        // the remaining transient state and release the element references.
-        var remaining = animators.count
-        for animator in animators {
-            animator.addCompletion { [weak self] _ in
-                remaining -= 1
-                if remaining == 0 {
-                    self?.finish()
-                }
-            }
+        // The last element starts last, and its rise, when it has one, outlasts its fade, so the
+        // last animator is the last to finish; with motion reduced the fades finish together.
+        // Once it has, remove the remaining transient state and release the element references.
+        animators.last?.addCompletion { [weak self] _ in
+            self?.finish()
         }
 
         return span
@@ -163,7 +161,7 @@ internal final class WelcomePageEntranceAnimator {
         for element in elements {
             element.alpha = 1
             element.transform = .identity
-            element.removeEntranceBlur()
+            element.blurRadius = 0
         }
         elements.removeAll()
     }

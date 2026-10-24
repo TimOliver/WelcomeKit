@@ -66,12 +66,8 @@ internal final class WelcomeOptionRow: UIControl {
 
     // MARK: - Initialization
 
-    /// Creates a selectable row with the supplied answer state.
-    /// - Parameters:
-    ///   - option: The option's text and identifier.
-    ///   - appearance: The shared welcome appearance.
-    ///   - isSelected: The current answer for this option.
-    ///   - onChange: Called after the user changes the row's selection.
+    /// Creates a selectable row with the supplied answer state, calling `onChange` only after the
+    /// user changes the row's selection.
     init(
         option: WelcomeOption,
         appearance: WelcomeAppearance,
@@ -145,24 +141,18 @@ internal final class WelcomeOptionRow: UIControl {
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let width = max(0, size.width)
         let heights = labelHeights(forWidth: labelWidth(forRowWidth: width))
-        let textHeight = heights.title + heights.detail + (detailLabel.isHidden ? 0 : 5)
-        return CGSize(width: width, height: max(64, textHeight + 32))
+        return CGSize(width: width, height: max(64, heights.total + 32))
     }
 
     /// Places the switch at the trailing edge and centers the text beside it.
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        // Size the switch first, since the text's position depends on its width.
-        selectionSwitch.sizeToFit()
-        let switchWidth = selectionSwitch.frame.width
-
         // Center the text vertically, leaving room for the switch on its trailing side.
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let width = labelWidth(forRowWidth: bounds.width)
         let heights = labelHeights(forWidth: width)
-        let textHeight = heights.title + heights.detail + (detailLabel.isHidden ? 0 : 5)
-        let textY = (bounds.height - textHeight) / 2
+        let textY = (bounds.height - heights.total) / 2
 
         // Stack the detail below the title, with a small gap when the detail is visible.
         let titleFrame = CGRect(x: 16, y: textY, width: width, height: heights.title)
@@ -173,13 +163,13 @@ internal final class WelcomeOptionRow: UIControl {
             height: heights.detail
         )
 
-        // Center the switch vertically at the row's trailing edge.
-        selectionSwitch.sizeToFit()
+        // Center the switch, at its fixed size, vertically at the row's trailing edge.
+        let switchSize = selectionSwitch.intrinsicContentSize
         let switchFrame = CGRect(
-            x: bounds.width - 16 - switchWidth,
-            y: (bounds.height - selectionSwitch.frame.height) / 2,
-            width: switchWidth,
-            height: selectionSwitch.frame.height
+            x: bounds.width - 16 - switchSize.width,
+            y: (bounds.height - switchSize.height) / 2,
+            width: switchSize.width,
+            height: switchSize.height
         )
 
         // Apply each frame, mirrored for right-to-left.
@@ -193,16 +183,17 @@ internal final class WelcomeOptionRow: UIControl {
         max(0, width - 16 - selectionSwitch.intrinsicContentSize.width - 14 - 16)
     }
 
-    /// Measures wrapped text consistently for both the row's height and its label frames.
-    private func labelHeights(forWidth width: CGFloat) -> (title: CGFloat, detail: CGFloat) {
+    /// Measures wrapped text consistently for both the row's height and its label frames,
+    /// including the gap between the title and a visible detail in the total.
+    private func labelHeights(forWidth width: CGFloat) -> (title: CGFloat, detail: CGFloat, total: CGFloat) {
         guard width > 0 else {
-            return (0, 0)
+            return (0, 0, 0)
         }
 
         let fittingSize = CGSize(width: width, height: .greatestFiniteMagnitude)
         let titleHeight = ceil(titleLabel.sizeThatFits(fittingSize).height)
         let detailHeight = detailLabel.isHidden ? 0 : ceil(detailLabel.sizeThatFits(fittingSize).height)
-        return (titleHeight, detailHeight)
+        return (titleHeight, detailHeight, titleHeight + detailHeight + (detailLabel.isHidden ? 0 : 5))
     }
 
     /// Colors the switch with the inherited or explicit tint, as UISwitch otherwise uses system green.
@@ -231,11 +222,9 @@ internal final class WelcomeOptionRow: UIControl {
         return true
     }
 
-    /// Toggles the answer and notifies both control targets and the owning page.
+    /// Toggles the answer and reports it to the owning page.
     @objc private func toggleSelection(_ sender: UIView) {
-        // Flip the answer, and report it to the control's targets and the owning page.
         isSelected.toggle()
-        sendActions(for: .valueChanged)
         onChange(isSelected)
 
         // The switch has already moved itself when it was the one tapped, so only sync it otherwise.

@@ -51,8 +51,13 @@ internal final class WelcomeControlsView: UIView {
     private let primaryButton: UIButton
     private let pageControl = UIPageControl()
 
-    /// Blurs page content beneath the controls, following either screen edge.
-    private let backgroundView = WelcomeBarBackgroundView()
+    /// Blurs page content beneath the controls, following either screen edge. It's decorative:
+    /// the controls are siblings above it, and empty space passes touches through to the page.
+    private let backgroundView = UIVisualEffectView(effect: nil)
+
+    /// The background's blur. Setting the effect, rather than fading opacity, keeps the blur
+    /// rendering correctly while it animates.
+    private let backgroundBlur = UIBlurEffect(style: .systemThinMaterial)
 
     /// The indicator's frames without and with Back beside it, in the overlay's coordinates.
     private var pageIndicatorSlide: (withoutBack: CGRect, withBack: CGRect)?
@@ -86,6 +91,8 @@ internal final class WelcomeControlsView: UIView {
 
         isOpaque = false
         accessibilityIdentifier = "welcome.controls"
+        backgroundView.isUserInteractionEnabled = false
+        backgroundView.accessibilityIdentifier = "welcome.footer.background"
 
         // Progress is informational; buttons and horizontal swipes drive navigation.
         pageControl.numberOfPages = numberOfPages
@@ -234,9 +241,18 @@ internal final class WelcomeControlsView: UIView {
         updateBackground()
     }
 
+    /// Blurs the background in or out over a short linear animation, or applies it at once.
     private func updateBackground() {
-        backgroundView.setShowsBackground(backgroundVisibility.shows && entranceVisibility > 0.5,
-                                          animated: backgroundVisibility.animated)
+        let shows = backgroundVisibility.shows && entranceVisibility > 0.5
+        guard shows != (backgroundView.effect != nil) else { return }
+        let update = { [self] in backgroundView.effect = shows ? backgroundBlur : nil }
+        if backgroundVisibility.animated {
+            UIView.animate(withDuration: 0.25, delay: 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction, .curveLinear],
+                           animations: update)
+        } else {
+            update()
+        }
     }
 
     // MARK: - Entrance

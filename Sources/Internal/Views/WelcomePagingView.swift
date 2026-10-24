@@ -55,8 +55,7 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
 
     // MARK: - Initialization
 
-    /// Creates the pager with every page added once.
-    /// - Parameter pages: Each page's view, in the configured order.
+    /// Creates the pager with every page, in the configured order, added once.
     init(pages: [UIView]) {
         self.pages = pages
         super.init(frame: .zero)
@@ -93,9 +92,8 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
         nearestPage(atOffsetX: contentOffset.x)
     }
 
-    /// The page shown at a horizontal content offset, including how far it is between pages.
-    /// - Parameter offsetX: A horizontal content offset.
-    /// - Returns: A fractional index in the configured order, or the first page before layout.
+    /// The page shown at a horizontal content offset, including how far it is between pages, as a
+    /// fractional index in the configured order. Before layout, this is the first page.
     func position(atOffsetX offsetX: CGFloat) -> CGFloat {
         guard bounds.width > 0 else { return 0 }
 
@@ -104,30 +102,25 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
         return isRightToLeft ? CGFloat(pages.count - 1) - position : position
     }
 
-    /// The page closest to the center of the viewport at a horizontal content offset.
-    /// - Parameter offsetX: A horizontal content offset.
-    /// - Returns: A valid page index.
+    /// The page closest to the center of the viewport at a horizontal content offset, clamped to
+    /// a valid page index.
     func nearestPage(atOffsetX offsetX: CGFloat) -> Int {
         min(max(Int(position(atOffsetX: offsetX).rounded()), 0), pages.count - 1)
     }
 
-    /// The content offset that shows a page.
-    /// - Parameter index: A page index in the configured order.
-    /// - Returns: The content offset with that page filling the viewport.
+    /// The content offset where a page, indexed in the configured order, fills the viewport.
     func offset(forPage index: Int) -> CGPoint {
         let slot = isRightToLeft ? pages.count - 1 - index : index
         return CGPoint(x: CGFloat(slot) * bounds.width, y: 0)
     }
 
-    /// Shows a page immediately, without animation.
-    /// - Parameter index: A page index in the configured order.
+    /// Shows a page, indexed in the configured order, immediately and without animation.
     func scroll(toPage index: Int) {
         contentOffset = offset(forPage: index)
     }
 
-    /// Fills a frame and places each page side by side in reading order. Keeps the current
-    /// offset; resizing restores the page separately.
-    /// - Parameter frame: The pager's frame in its superview.
+    /// Fills a frame in its superview and places each page side by side in reading order. Keeps
+    /// the current offset; resizing restores the page separately.
     func layoutPages(in frame: CGRect) {
         // Assign only what has changed. Setting the content size, even to the same value, makes the
         // scroll view pull its offset back within bounds, which would cut short a rubber-band bounce

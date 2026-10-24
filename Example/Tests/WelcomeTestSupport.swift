@@ -407,3 +407,14 @@ final class ViewHost {
         window.rootViewController = nil
     }
 }
+
+// MARK: - Media
+
+extension WelcomeMedia {
+
+    /// Creates the media's view with the default appearance, for tests that don't depend on colors.
+    @MainActor
+    func makeView() -> any WelcomeMediaView {
+        makeView(appearance: WelcomeAppearance())
+    }
+}

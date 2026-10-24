@@ -48,7 +48,6 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
 
     /// Sets the blur and dimming behind the sheet, animating when called inside an animation.
-    /// - Parameter shown: Whether the sheet is there to be seen behind.
     private func setBackdropShown(_ shown: Bool) {
         blurView.blurEffectRadius = shown ? Self.backdropBlurRadius : 0
         dimmingView.alpha = shown ? 1 : 0

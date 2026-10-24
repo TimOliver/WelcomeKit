@@ -42,12 +42,15 @@ public final class WelcomeListView: UIView, WelcomeMediaView {
     // MARK: - Content
 
     /// The rows, from top to bottom.
-    private let rows: [WelcomeListRowView]
+    private let rows: [WelcomeCellView]
 
     // MARK: - Layout Constants
 
     /// The space between neighboring rows.
     private static let spacing: CGFloat = 12
+
+    /// The corner radius a row gets unless its cell chooses one.
+    private static let cornerRadius: CGFloat = 17
 
     // MARK: - Entrance Constants
 
@@ -73,23 +76,13 @@ public final class WelcomeListView: UIView, WelcomeMediaView {
 
     /// Creates a list of rows styled from the flow's appearance.
     /// - Parameters:
-    ///   - cells: The rows' contents and styles, from top to bottom.
+    ///   - cells: The rows, from top to bottom.
     ///   - appearance: The flow's appearance, which supplies the rows' default fill.
     public init(cells: [WelcomeCell], appearance: WelcomeAppearance) {
-        rows = cells.map { WelcomeListRowView(cell: $0, appearance: appearance) }
+        rows = cells.map { WelcomeCellView(cell: $0, appearance: appearance, defaultCornerRadius: Self.cornerRadius) }
         super.init(frame: .zero)
 
         rows.forEach(addSubview)
-    }
-
-    /// Creates a list of the built-in rows, each showing an item's image on a tinted tile
-    /// beside its title and subtitle.
-    /// - Parameters:
-    ///   - items: The rows to display, from top to bottom.
-    ///   - appearance: The flow's appearance, which supplies the rows' colors.
-    public convenience init(items: [WelcomeMediaItem], appearance: WelcomeAppearance) {
-        self.init(cells: items.map { WelcomeCell(content: WelcomeListItemView(item: $0, appearance: appearance)) },
-                  appearance: appearance)
     }
 
     @available(*, unavailable)
@@ -132,7 +125,7 @@ public final class WelcomeListView: UIView, WelcomeMediaView {
         for row in rows {
             row.isCollapsed = true
             row.backgroundView.alpha = 0
-            row.contentViews.forEach { $0.alpha = 0 }
+            row.content.alpha = 0
         }
     }
 
@@ -149,7 +142,7 @@ public final class WelcomeListView: UIView, WelcomeMediaView {
             UIView.animate(withDuration: Self.reducedFadeDuration, delay: 0, options: [.allowUserInteraction]) {
                 for row in self.rows {
                     row.backgroundView.alpha = 1
-                    row.contentViews.forEach { $0.alpha = 1 }
+                    row.content.alpha = 1
                 }
             }
             return
@@ -171,7 +164,7 @@ public final class WelcomeListView: UIView, WelcomeMediaView {
             // The content fades in while the background is still growing beneath it.
             UIView.animate(withDuration: Self.contentFadeDuration, delay: delay + Self.contentDelay,
                            options: [.allowUserInteraction]) {
-                row.contentViews.forEach { $0.alpha = 1 }
+                row.content.alpha = 1
             }
         }
     }

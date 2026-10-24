@@ -28,10 +28,8 @@ internal final class WelcomeImageView: UIImageView, WelcomeMediaView {
 
     // MARK: - View Creation
 
-    /// Creates an image view that is accessible only when it has a description.
-    /// - Parameters:
-    ///   - image: The image to display.
-    ///   - accessibilityLabel: The spoken description, or `nil` for a decorative image.
+    /// Creates an image view that is accessible only when it has a description. A `nil`
+    /// accessibility label marks the image as decorative.
     init(image: UIImage, accessibilityLabel: String?) {
         super.init(image: image)
 

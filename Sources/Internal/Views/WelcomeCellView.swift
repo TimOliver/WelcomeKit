@@ -1,5 +1,5 @@
 //
-//  WelcomeListRowView.swift
+//  WelcomeCellView.swift
 //
 //  Copyright 2026 Timothy Oliver. All rights reserved.
 //
@@ -22,29 +22,23 @@
 
 import UIKit
 
-/// One rounded row in a list, drawn behind the cell's content, which fills it. The background
-/// is a separate view, so the entrance can grow it from the leading edge by animating its
-/// width, without masking the row.
+/// One rounded card in a grid or row in a list, drawn behind the cell's content, which fills it.
+/// The background is a separate view, so the list's entrance can grow it from the leading edge
+/// by animating its width, without masking the cell. The grid zooms the whole cell instead.
 @MainActor
-internal final class WelcomeListRowView: UIView {
+internal final class WelcomeCellView: UIView {
 
     // MARK: - Content Views
 
-    /// The rounded background behind the row's content.
+    /// The rounded background behind the cell's content.
     let backgroundView = UIView()
 
     /// The cell's content, which supplies its own padding.
     let content: UIView
 
-    /// The views the entrance fades in over the growing background.
-    var contentViews: [UIView] { [content] }
-
-    /// The corner radius a cell gets unless its style chooses one.
-    private static let cornerRadius: CGFloat = 17
-
     // MARK: - Entrance State
 
-    /// Whether the background is collapsed to a square at the leading edge, ready for the
+    /// Whether the background is collapsed to a square at the leading edge, ready for the list's
     /// entrance to grow it across the row. Animate a change by laying out in an animation block.
     var isCollapsed = false {
         didSet {
@@ -55,16 +49,14 @@ internal final class WelcomeListRowView: UIView {
 
     // MARK: - Creation
 
-    /// Creates a row for a cell, styled from its cell's style and the flow's appearance.
-    /// - Parameters:
-    ///   - cell: The content and the row's style.
-    ///   - appearance: The flow's appearance, which supplies the default fill.
-    init(cell: WelcomeCell, appearance: WelcomeAppearance) {
+    /// Creates the view for a cell, filled with its color or the appearance's secondary background,
+    /// and rounded to its corner radius or the grid or list's own.
+    init(cell: WelcomeCell, appearance: WelcomeAppearance, defaultCornerRadius: CGFloat) {
         content = cell.content
         super.init(frame: .zero)
 
-        backgroundView.backgroundColor = cell.style.backgroundColor ?? appearance.secondaryBackgroundColor
-        backgroundView.layer.cornerRadius = cell.style.cornerRadius ?? Self.cornerRadius
+        backgroundView.backgroundColor = cell.backgroundColor ?? appearance.secondaryBackgroundColor
+        backgroundView.layer.cornerRadius = cell.cornerRadius ?? defaultCornerRadius
         backgroundView.layer.cornerCurve = .continuous
         addSubview(backgroundView)
         addSubview(content)
@@ -72,7 +64,7 @@ internal final class WelcomeListRowView: UIView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("Use init(cell:appearance:)")
+        fatalError("Use init(cell:appearance:defaultCornerRadius:)")
     }
 
     // MARK: - Sizing and Layout
@@ -83,8 +75,8 @@ internal final class WelcomeListRowView: UIView {
         return CGSize(width: size.width, height: ceil(height))
     }
 
-    /// Fills the row with the content, with the background collapsed to a square at the
-    /// reading direction's leading edge while the entrance waits to grow it.
+    /// Fills the cell with the content, with the background collapsed to a square at the
+    /// reading direction's leading edge while the list's entrance waits to grow it.
     override func layoutSubviews() {
         super.layoutSubviews()
 

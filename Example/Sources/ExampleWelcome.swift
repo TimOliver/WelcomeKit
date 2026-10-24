@@ -93,8 +93,7 @@ enum ExampleWelcome {
                         WelcomeCell(content: WelcomeListItemView(item: files, appearance: appearance)),
                         WelcomeCell(content: WelcomeListItemView(item: photos, appearance: appearance)),
                         WelcomeCell(content: LinkRowView(),
-                                    style: WelcomeCellStyle(backgroundColor: UIColor.systemGreen.withAlphaComponent(0.16),
-                                                            cornerRadius: 22))
+                                    backgroundColor: UIColor.systemGreen.withAlphaComponent(0.16), cornerRadius: 22)
                     ], appearance: appearance)
                 })
             ),

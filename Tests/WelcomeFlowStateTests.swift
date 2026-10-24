@@ -5,26 +5,28 @@ final class WelcomeFlowStateTests: XCTestCase {
 
     // MARK: - Configuration Validation
 
+    // The controller stops with these messages, so each must say what to fix and where.
+
     @MainActor
     func testRejectsAnEmptyFlow() {
-        XCTAssertEqual(WelcomeFlowState.validate([]), .emptyPages)
+        XCTAssertEqual(WelcomeFlowState.validationFailure([]), "Onboarding needs at least one page.")
     }
 
     @MainActor
     func testRejectsAnEmptyPageID() {
-        XCTAssertEqual(WelcomeFlowState.validate([page("")]), .emptyPageID)
+        XCTAssertEqual(WelcomeFlowState.validationFailure([page("")]), "Each page needs a nonempty ID.")
     }
 
     @MainActor
     func testRejectsDuplicatePageIDs() {
-        XCTAssertEqual(WelcomeFlowState.validate([page("same"), page("same")]), .duplicatePageID("same"))
+        XCTAssertEqual(WelcomeFlowState.validationFailure([page("same"), page("same")]), "Page IDs must be unique: same.")
     }
 
     @MainActor
     func testRejectsAnEmptyOptionID() {
         let pages = [optionsPage("settings", choices: [option("", selected: false)])]
 
-        XCTAssertEqual(WelcomeFlowState.validate(pages), .emptyOptionID(pageID: "settings"))
+        XCTAssertEqual(WelcomeFlowState.validationFailure(pages), "Each option on page settings needs a nonempty ID.")
     }
 
     @MainActor
@@ -33,7 +35,7 @@ final class WelcomeFlowStateTests: XCTestCase {
             option("sync", selected: false), option("sync", selected: true)
         ])]
 
-        XCTAssertEqual(WelcomeFlowState.validate(pages), .duplicateOptionID("sync"))
+        XCTAssertEqual(WelcomeFlowState.validationFailure(pages), "Option IDs must be unique across the flow: sync.")
     }
 
     @MainActor
@@ -43,7 +45,7 @@ final class WelcomeFlowStateTests: XCTestCase {
             optionsPage("second", choices: [option("enabled", selected: false)])
         ]
 
-        XCTAssertEqual(WelcomeFlowState.validate(pages), .duplicateOptionID("enabled"))
+        XCTAssertEqual(WelcomeFlowState.validationFailure(pages), "Option IDs must be unique across the flow: enabled.")
     }
 
     @MainActor
@@ -54,19 +56,7 @@ final class WelcomeFlowStateTests: XCTestCase {
             optionsPage("second", choices: [option("analytics", selected: false)])
         ]
 
-        XCTAssertNil(WelcomeFlowState.validate(pages))
-    }
-
-    func testConfigurationErrorsNameTheProblemAndTheOffendingID() {
-        // The controller stops with these messages, so each must say what to fix and where.
-        XCTAssertEqual(WelcomeConfigurationError.emptyPages.description, "Onboarding needs at least one page.")
-        XCTAssertEqual(WelcomeConfigurationError.emptyPageID.description, "Each page needs a nonempty ID.")
-        XCTAssertEqual(WelcomeConfigurationError.duplicatePageID("intro").description,
-                       "Page IDs must be unique: intro.")
-        XCTAssertEqual(WelcomeConfigurationError.emptyOptionID(pageID: "settings").description,
-                       "Each option on page settings needs a nonempty ID.")
-        XCTAssertEqual(WelcomeConfigurationError.duplicateOptionID("sync").description,
-                       "Option IDs must be unique across the flow: sync.")
+        XCTAssertNil(WelcomeFlowState.validationFailure(pages))
     }
 
     // MARK: - Identifiers
@@ -237,7 +227,6 @@ final class WelcomeFlowStateTests: XCTestCase {
         XCTAssertNil(state.skip())
         XCTAssertFalse(state.isFinished)
         XCTAssertEqual(state.complete(), .completed(WelcomeAnswers(values: [:])))
-        XCTAssertFalse(state.consumeEntranceAnimation())
     }
 
     // MARK: - Presentation State
@@ -264,54 +253,6 @@ final class WelcomeFlowStateTests: XCTestCase {
         XCTAssertEqual(nextPresentation.index, 0)
         XCTAssertFalse(nextPresentation.isFinished)
         XCTAssertEqual(nextPresentation.selections, ["sync": true, "analytics": false])
-    }
-
-    // MARK: - Entrance Animation
-
-    @MainActor
-    func testEntranceAnimationRunsOncePerPresentationOnTheFirstPage() {
-        let pages = [page("first"), page("second"), page("third")]
-        let state = WelcomeFlowState(pages: pages)
-
-        // The first request runs the animation, and later ones refuse it, even back on the first page.
-        XCTAssertTrue(state.consumeEntranceAnimation())
-        XCTAssertFalse(state.consumeEntranceAnimation())
-        XCTAssertTrue(state.move(to: 1))
-        XCTAssertFalse(state.consumeEntranceAnimation())
-        XCTAssertTrue(state.move(to: 0))
-        XCTAssertFalse(state.consumeEntranceAnimation())
-
-        // A new presentation runs it again.
-        let nextPresentation = WelcomeFlowState(pages: pages)
-        XCTAssertTrue(nextPresentation.consumeEntranceAnimation())
-    }
-
-    @MainActor
-    func testEntranceAnimationWaitsForTheFirstPageWhenTheFlowStartsElsewhere() {
-        let state = WelcomeFlowState(pages: [page("first"), page("second")])
-
-        XCTAssertTrue(state.move(to: 1))
-        XCTAssertFalse(state.consumeEntranceAnimation())
-        XCTAssertTrue(state.move(to: 0))
-        XCTAssertTrue(state.consumeEntranceAnimation())
-    }
-
-    @MainActor
-    func testEntranceAnimationCanBeDisabledForTheFlow() {
-        let state = WelcomeFlowState(pages: [page("first"), page("second")], animatesEntrance: false)
-
-        XCTAssertFalse(state.consumeEntranceAnimation())
-        XCTAssertTrue(state.move(to: 1))
-        XCTAssertTrue(state.move(to: 0))
-        XCTAssertFalse(state.consumeEntranceAnimation())
-    }
-
-    @MainActor
-    func testEntranceAnimationIsUnavailableAfterTheFlowFinishes() {
-        let state = WelcomeFlowState(pages: [page("only")])
-
-        XCTAssertNotNil(state.complete())
-        XCTAssertFalse(state.consumeEntranceAnimation())
     }
 
     // MARK: - Page Fixtures

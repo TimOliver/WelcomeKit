@@ -272,6 +272,75 @@ final class WelcomeEntranceTests: XCTestCase {
     }
 
     @MainActor
+    func testEntrancePlaysOnlyOnce() {
+        // A prepared element animates the first time, and is left visible after that.
+        let page = UIView()
+        let element = UIView()
+        page.addSubview(element)
+        let animator = WelcomePageEntranceAnimator()
+        animator.isVoiceOverRunning = { false }
+        animator.isReduceMotionEnabled = { false }
+        animator.prepare(.standard, elements: [element])
+        XCTAssertGreaterThan(animator.start(in: page), 0)
+        animator.finish()
+        XCTAssertEqual(animator.start(in: page), 0)
+        XCTAssertFalse(animator.isAnimating)
+        XCTAssertEqual(element.alpha, 1)
+        XCTAssertEqual(element.transform, .identity)
+    }
+
+    @MainActor
+    func testEntranceWithoutTravelStillFadesEachElementIn() async throws {
+        // Two elements in a window on the app's scene, so their animations really run, prepared
+        // for a long entrance that fades without moving.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let elements = [UIView(), UIView()]
+        elements.forEach(window.addSubview)
+        let animator = WelcomePageEntranceAnimator()
+        animator.isVoiceOverRunning = { false }
+        animator.isReduceMotionEnabled = { false }
+        animator.prepare(WelcomeEntrance(duration: 5, travel: 0), elements: elements)
+
+        // With nothing to move, the fades alone carry the entrance, so it is still running
+        // shortly after it starts rather than ending at once.
+        XCTAssertGreaterThan(animator.start(in: window), 5)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(animator.isAnimating)
+        XCTAssertLessThan(elements[1].layer.presentation()?.opacity ?? 1, 0.5)
+        animator.finish()
+    }
+
+    @MainActor
+    func testReturningToTheFirstPageDoesNotReplayItsEntrance() throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("The entrance animation is skipped while VoiceOver is running.")
+        }
+
+        // The first page's long entrance starts, then the flow disappears and comes back.
+        let controller = WelcomeViewController(
+            pages: [informationPage("first"), informationPage("second")],
+            entrance: WelcomeEntrance(duration: 5)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        appear(controller)
+        let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+        XCTAssertNotNil(line.layer.animation(forKey: "opacity"))
+        disappear(controller)
+
+        // Activating the page again leaves it visible rather than hiding and animating it.
+        appear(controller)
+        XCTAssertEqual(line.alpha, 1)
+        XCTAssertEqual(line.transform, .identity)
+        XCTAssertNil(line.layer.animation(forKey: "opacity"))
+        XCTAssertFalse(isBlurred(line))
+    }
+
+    @MainActor
     func testEntranceAnimatorDoesNothingWithoutPreparedElements() {
         let page = UIView()
 

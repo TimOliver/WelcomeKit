@@ -252,8 +252,8 @@ final class WelcomePageContentTests: XCTestCase {
         // Activating an active page, or deactivating an inactive one, changes nothing.
         content.deactivate()
         XCTAssertEqual(deactivations, 0)
-        content.activate(animatingEntrance: false)
-        XCTAssertEqual(content.activate(animatingEntrance: true), 0)
+        content.activate()
+        XCTAssertEqual(content.activate(), 0)
         XCTAssertEqual(activations, 1)
         content.deactivate()
         content.deactivate()

@@ -166,8 +166,8 @@ final class WelcomeKitExampleUITests: XCTestCase {
         primary.tap()
     }
 
-    /// Waits for a page to settle. Continue stays enabled during transitions but ignores taps
-    /// until the page lands, so the next action must wait for the page to fill the screen.
+    /// Waits for a page to settle. A tap during a page change redirects it from wherever the
+    /// pages are, so each action waits for its page to fill the screen before the next.
     private func waitForPage(_ id: String) {
         // The page's title exists and is on screen.
         let title = app.staticTexts["welcome.title.\(id)"]

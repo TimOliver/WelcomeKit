@@ -42,7 +42,7 @@ public final class WelcomeGridView: UIView, WelcomeMediaView {
     // MARK: - Content
 
     /// The cards in reading order.
-    private let cards: [WelcomeGridCardView]
+    private let cards: [WelcomeCellView]
 
     /// How many cards sit side by side in each row.
     private let columns: Int
@@ -54,6 +54,9 @@ public final class WelcomeGridView: UIView, WelcomeMediaView {
 
     /// The narrowest a card should be beside the text, so short titles stay on one line.
     private static let minimumCardWidth: CGFloat = 174
+
+    /// The corner radius a card gets unless its cell chooses one.
+    private static let cornerRadius: CGFloat = 16
 
     // MARK: - Entrance Constants
 
@@ -76,29 +79,18 @@ public final class WelcomeGridView: UIView, WelcomeMediaView {
 
     /// Creates a grid of cards styled from the flow's appearance.
     /// - Parameters:
-    ///   - cells: The cards' contents and styles, in reading order.
+    ///   - cells: The cards, in reading order.
     ///   - columns: How many cards sit side by side. Defaults to 2. Rows hold this many cards,
     ///     except the last, whose cards sit at the leading edge.
     ///   - appearance: The flow's appearance, which supplies the cards' default fill.
     public init(cells: [WelcomeCell], columns: Int = 2, appearance: WelcomeAppearance) {
-        cards = cells.map { WelcomeGridCardView(cell: $0, appearance: appearance) }
+        cards = cells.map { WelcomeCellView(cell: $0, appearance: appearance, defaultCornerRadius: Self.cornerRadius) }
         self.columns = max(1, columns)
         super.init(frame: .zero)
 
         // The grid assigns its cards' layout through their bounds and centers, so the entrance
         // can scale them without distorting their frames.
         cards.forEach(addSubview)
-    }
-
-    /// Creates a grid of the built-in cards, each showing an item's image above its title and
-    /// subtitle.
-    /// - Parameters:
-    ///   - items: The cards to display, in reading order.
-    ///   - columns: How many cards sit side by side. Defaults to 2.
-    ///   - appearance: The flow's appearance, which supplies the cards' colors.
-    public convenience init(items: [WelcomeMediaItem], columns: Int = 2, appearance: WelcomeAppearance) {
-        self.init(cells: items.map { WelcomeCell(content: WelcomeGridItemView(item: $0, appearance: appearance)) },
-                  columns: columns, appearance: appearance)
     }
 
     @available(*, unavailable)
@@ -146,7 +138,7 @@ public final class WelcomeGridView: UIView, WelcomeMediaView {
     }
 
     /// The cards in one row, in reading order.
-    private func cardsInRow(_ row: Int) -> ArraySlice<WelcomeGridCardView> {
+    private func cardsInRow(_ row: Int) -> ArraySlice<WelcomeCellView> {
         let start = row * columns
         return cards[start..<min(start + columns, cards.count)]
     }

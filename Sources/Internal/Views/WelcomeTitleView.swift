@@ -52,10 +52,7 @@ internal final class WelcomeTitleView: UIView {
     // MARK: - Configuration
 
     /// Displays text whose fonts are already scaled, splitting it into one label per line break.
-    /// - Parameters:
-    ///   - text: The complete heading, using `\n` to separate lines.
-    ///   - font: The fallback font for text without its own font attributes.
-    ///   - color: The fallback color for text without its own color attributes.
+    /// The font and color are fallbacks, used only for ranges without their own attributes.
     func setText(_ text: NSAttributedString, font: UIFont, color: UIColor) {
         // Split the heading into one attributed string per line.
         let lines = Self.lines(in: text)
@@ -85,9 +82,8 @@ internal final class WelcomeTitleView: UIView {
         setNeedsLayout()
     }
 
-    /// Splits text at each line break, keeping every line's attributes.
-    /// - Parameter text: The text to split.
-    /// - Returns: Each line without its line break. Text without breaks is returned as one line.
+    /// Splits text at each line break, keeping every line's attributes but dropping the breaks.
+    /// Text without breaks is returned as one line.
     private static func lines(in text: NSAttributedString) -> [NSAttributedString] {
         let string = text.string as NSString
         var lines: [NSAttributedString] = []
@@ -121,11 +117,8 @@ internal final class WelcomeTitleView: UIView {
         }
     }
 
-    /// Measures one line, which may itself wrap at large text sizes or narrow widths.
-    /// - Parameters:
-    ///   - label: The line's label.
-    ///   - width: The width available to the line.
-    /// - Returns: The line's height, rounded up to whole points.
+    /// Measures one line, which may itself wrap at large text sizes or narrow widths, rounding its
+    /// height up to whole points.
     private func lineHeight(of label: UILabel, width: CGFloat) -> CGFloat {
         guard width > 0 else { return 0 }
         return ceil(label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)

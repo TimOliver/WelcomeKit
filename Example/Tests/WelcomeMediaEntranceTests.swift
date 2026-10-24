@@ -23,13 +23,13 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         XCTAssertEqual(media.events, ["prepare"])
 
         // Settling plays the entrance once, after the media's start.
-        content.activate(animatingEntrance: false)
+        content.activate()
         XCTAssertEqual(media.events, ["prepare", "active", "play"])
         XCTAssertEqual(media.reducingMotion, UIAccessibility.isReduceMotionEnabled)
 
         // Returning to the page later doesn't replay it.
         content.deactivate()
-        content.activate(animatingEntrance: false)
+        content.activate()
         XCTAssertEqual(media.events, ["prepare", "active", "play", "inactive", "active"])
     }
 
@@ -39,7 +39,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         let media = LifecycleMediaView()
         let content = WelcomePageContentView(page: informationPage("media", media: WelcomeMedia { media }),
                                              appearance: WelcomeAppearance()) { _, _ in }
-        content.activate(animatingEntrance: false)
+        content.activate()
         XCTAssertTrue(media.isActive)
         XCTAssertEqual(media.alpha, 1)
     }
@@ -144,43 +144,6 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         XCTAssertEqual(media.events, ["prepare", "play"])
     }
 
-    @MainActor
-    func testSpringProgressMatchesEachDampingShape() {
-        // A spring with no initial velocity starts at rest and reaches the target as it settles.
-        func spring(damping: CGFloat, velocity: CGFloat = 0) -> CASpringAnimation {
-            let spring = CASpringAnimation()
-            spring.mass = 1
-            spring.stiffness = 100
-            spring.damping = damping
-            spring.initialVelocity = velocity
-            return spring
-        }
-
-        // Critical damping, the page change's shape, rises steadily without passing the target.
-        let critical = spring(damping: 20, velocity: 1.5)
-        XCTAssertEqual(critical.progress(at: 0), 0, accuracy: 0.0001)
-        XCTAssertEqual(critical.progress(at: critical.settlingDuration), 1, accuracy: 0.01)
-        let samples = stride(from: 0.0, to: critical.settlingDuration, by: 0.01).map(critical.progress(at:))
-        XCTAssertEqual(samples, samples.sorted())
-        XCTAssertTrue(samples.allSatisfy { $0 <= 1 })
-
-        // Its 80% point is the first time it reaches that far.
-        let time = try? XCTUnwrap(critical.time(toReach: 0.8))
-        XCTAssertGreaterThanOrEqual(critical.progress(at: time ?? 0), 0.8)
-        XCTAssertLessThan(critical.progress(at: (time ?? 0) - 1.0 / 480), 0.8)
-
-        // An underdamped spring overshoots before settling, and an overdamped one lags behind both.
-        let bouncy = spring(damping: 4)
-        let sluggish = spring(damping: 40)
-        XCTAssertGreaterThan((0..<100).map { bouncy.progress(at: Double($0) * 0.01) }.max() ?? 0, 1)
-        XCTAssertLessThan(sluggish.progress(at: 0.2), spring(damping: 20).progress(at: 0.2))
-        // Core Animation's settling estimate cuts this one short, so check where it has truly settled.
-        XCTAssertEqual(sluggish.progress(at: 2), 1, accuracy: 0.01)
-
-        // A share beyond the target is never reached.
-        XCTAssertNil(critical.time(toReach: 1.5))
-    }
-
     // MARK: - Grid
 
     @MainActor
@@ -259,7 +222,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
 
         // Each card's content is one VoiceOver stop, and an untinted image uses the body color.
         let cards = grid.subviews
-        let contents = cards.map { $0.subviews.first }
+        let contents = cards.map { ($0 as? WelcomeCellView)?.content }
         XCTAssertFalse(cards[0].isAccessibilityElement)
         XCTAssertTrue(contents[0]?.isAccessibilityElement ?? false)
         XCTAssertEqual(contents[0]?.accessibilityLabel, "Share, Make it a team effort")
@@ -275,7 +238,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
     func testListRowsGrowFromTheLeadingEdgeOneAfterAnother() throws {
         let (list, window) = hosted(WelcomeMedia.list(items(3)).makeView())
         defer { window.isHidden = true }
-        let rows = list.subviews.compactMap { $0 as? WelcomeListRowView }
+        let rows = list.subviews.compactMap { $0 as? WelcomeCellView }
         XCTAssertEqual(rows.count, 3)
 
         // Preparing collapses each background to a square at the leading edge, hiding the
@@ -286,7 +249,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
             XCTAssertEqual(row.bounds.width, 320)
             XCTAssertEqual(row.backgroundView.frame, CGRect(x: 0, y: 0, width: row.bounds.height, height: row.bounds.height))
             XCTAssertEqual(row.backgroundView.alpha, 0)
-            XCTAssertTrue(row.contentViews.allSatisfy { $0.alpha == 0 })
+            XCTAssertEqual(row.content.alpha, 0)
         }
 
         // Playing grows every background to the full width, a row at a time from the top,
@@ -295,7 +258,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         for row in rows {
             XCTAssertEqual(row.backgroundView.frame, row.bounds)
             XCTAssertEqual(row.backgroundView.alpha, 1)
-            XCTAssertTrue(row.contentViews.allSatisfy { $0.alpha == 1 })
+            XCTAssertEqual(row.content.alpha, 1)
             XCTAssertGreaterThan(beginTime(of: row.content, key: "opacity"),
                                  beginTime(of: row.backgroundView, key: "opacity"))
         }
@@ -308,7 +271,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
     func testCollapsedListRowSitsAtTheTrailingEdgeForRightToLeft() throws {
         let list = WelcomeMedia.list(items(1)).makeView()
         list.semanticContentAttribute = .forceRightToLeft
-        let row = try XCTUnwrap(list.subviews.first as? WelcomeListRowView)
+        let row = try XCTUnwrap(list.subviews.first as? WelcomeCellView)
         row.semanticContentAttribute = .forceRightToLeft
         list.frame = CGRect(x: 0, y: 0, width: 320, height: list.sizeThatFits(CGSize(width: 320, height: 1000)).height)
         list.prepareForEntrance()
@@ -321,7 +284,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
     func testReduceMotionShowsTheListAtFullWidthAndFadesItIn() throws {
         let (list, window) = hosted(WelcomeMedia.list(items(2)).makeView())
         defer { window.isHidden = true }
-        let rows = list.subviews.compactMap { $0 as? WelcomeListRowView }
+        let rows = list.subviews.compactMap { $0 as? WelcomeCellView }
 
         // The backgrounds are already full width as the rows fade in together.
         list.prepareForEntrance()
@@ -344,7 +307,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         window.tintColor = .systemOrange
 
         // Each row's content is one VoiceOver stop, and an untinted tile follows the inherited tint.
-        let rows = list.subviews.compactMap { $0 as? WelcomeListRowView }
+        let rows = list.subviews.compactMap { $0 as? WelcomeCellView }
         XCTAssertEqual(rows[0].content.accessibilityLabel, "Files. Your documents")
         XCTAssertEqual(rows[1].content.accessibilityLabel, "Links")
         let tiles = rows.map { descendants($0.content).compactMap { $0 as? UIImageView }.first }
@@ -363,7 +326,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         tall.text = String(repeating: "Custom content that wraps. ", count: 6)
         let cells = [
             WelcomeCell(content: tall),
-            WelcomeCell(content: UILabel(), style: WelcomeCellStyle(backgroundColor: .systemIndigo, cornerRadius: 4))
+            WelcomeCell(content: UILabel(), backgroundColor: .systemIndigo, cornerRadius: 4)
         ]
 
         // A grid draws a card around each content view, in the appearance's color unless the
@@ -371,13 +334,14 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         let grid = WelcomeMedia.grid(cells, columns: 2).makeView(appearance: appearance)
         grid.frame = CGRect(x: 0, y: 0, width: 360, height: grid.sizeThatFits(CGSize(width: 360, height: 1000)).height)
         grid.layoutIfNeeded()
-        let cards = grid.subviews
+        let cards = grid.subviews.compactMap { $0 as? WelcomeCellView }
         XCTAssertEqual(cards.count, 2)
-        XCTAssertTrue(cards[0].subviews.first === tall)
-        XCTAssertEqual(cards[0].backgroundColor, .systemGray5)
-        XCTAssertEqual(cards[0].layer.cornerRadius, 16)
-        XCTAssertEqual(cards[1].backgroundColor, .systemIndigo)
-        XCTAssertEqual(cards[1].layer.cornerRadius, 4)
+        XCTAssertTrue(cards[0].content === tall)
+        XCTAssertEqual(cards[0].backgroundView.backgroundColor, .systemGray5)
+        XCTAssertEqual(cards[0].backgroundView.layer.cornerRadius, 16)
+        XCTAssertEqual(cards[1].backgroundView.backgroundColor, .systemIndigo)
+        XCTAssertEqual(cards[1].backgroundView.layer.cornerRadius, 4)
+        XCTAssertEqual(cards[0].backgroundView.frame, cards[0].bounds)
         XCTAssertEqual(tall.frame, cards[0].bounds)
         XCTAssertEqual(cards[0].frame.height, ceil(tall.sizeThatFits(CGSize(width: 174, height: 1000)).height), accuracy: 0.5)
 
@@ -385,7 +349,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         let list = WelcomeMedia.list(cells).makeView(appearance: appearance)
         list.frame = CGRect(x: 0, y: 0, width: 320, height: list.sizeThatFits(CGSize(width: 320, height: 1000)).height)
         list.layoutIfNeeded()
-        let rows = list.subviews.compactMap { $0 as? WelcomeListRowView }
+        let rows = list.subviews.compactMap { $0 as? WelcomeCellView }
         XCTAssertEqual(rows.count, 2)
         XCTAssertTrue(rows[0].content === tall)
         XCTAssertEqual(rows[0].backgroundView.backgroundColor, .systemGray5)
@@ -401,7 +365,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         content.text = "Custom"
         let (list, window) = hosted(WelcomeMedia.list([WelcomeCell(content: content)]).makeView())
         defer { window.isHidden = true }
-        let row = try XCTUnwrap(list.subviews.first as? WelcomeListRowView)
+        let row = try XCTUnwrap(list.subviews.first as? WelcomeCellView)
 
         // The custom content is hidden with the row, and both animate in with the entrance.
         list.prepareForEntrance()

@@ -22,35 +22,7 @@
 
 import UIKit
 
-/// The look of the card or row a grid or list draws behind one of its cells.
-public struct WelcomeCellStyle {
-
-    // MARK: - Public Properties
-
-    /// The card or row's fill, or `nil` for the appearance's `secondaryBackgroundColor`.
-    public var backgroundColor: UIColor?
-
-    /// The card or row's corner radius, or `nil` for the grid or list's own.
-    public var cornerRadius: CGFloat?
-
-    // MARK: - Creation
-
-    /// Creates a style.
-    /// - Parameters:
-    ///   - backgroundColor: The card or row's fill. Defaults to `nil`, for the appearance's
-    ///     `secondaryBackgroundColor`.
-    ///   - cornerRadius: The card or row's corner radius. Defaults to `nil`, for the grid or
-    ///     list's own.
-    public init(backgroundColor: UIColor? = nil, cornerRadius: CGFloat? = nil) {
-        self.backgroundColor = backgroundColor
-        self.cornerRadius = cornerRadius
-    }
-
-    /// The grid or list's own look.
-    public static let standard = WelcomeCellStyle()
-}
-
-/// One cell of a grid or list: a content view, and the style of the card or row drawn behind it.
+/// One cell of a grid or list: a content view, and the look of the card or row drawn behind it.
 ///
 /// The grid or list owns the card or row, so it can zoom or grow it as the page arrives, and
 /// fades the content in over it. The content is any view that sizes itself for a width in
@@ -64,17 +36,24 @@ public struct WelcomeCell {
     /// The view inside the card or row.
     public var content: UIView
 
-    /// The look of the card or row behind the content.
-    public var style: WelcomeCellStyle
+    /// The card or row's fill, or `nil` for the appearance's `secondaryBackgroundColor`.
+    public var backgroundColor: UIColor?
+
+    /// The card or row's corner radius, or `nil` for the grid or list's own.
+    public var cornerRadius: CGFloat?
 
     // MARK: - Creation
 
     /// Creates a cell.
     /// - Parameters:
     ///   - content: The view inside the card or row.
-    ///   - style: The look of the card or row. Defaults to the grid or list's own.
-    public init(content: UIView, style: WelcomeCellStyle = .standard) {
+    ///   - backgroundColor: The card or row's fill. Defaults to `nil`, for the appearance's
+    ///     `secondaryBackgroundColor`.
+    ///   - cornerRadius: The card or row's corner radius. Defaults to `nil`, for the grid or
+    ///     list's own.
+    public init(content: UIView, backgroundColor: UIColor? = nil, cornerRadius: CGFloat? = nil) {
         self.content = content
-        self.style = style
+        self.backgroundColor = backgroundColor
+        self.cornerRadius = cornerRadius
     }
 }

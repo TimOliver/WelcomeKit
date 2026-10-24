@@ -61,10 +61,8 @@ internal struct WelcomeControlsLayout {
         static let roomy = SheetSpacing(cornerInset: 32, bottomInset: 40, indicatorGap: 12)
     }
 
-    /// The corner radius of a floating sheet, concentric with its inset navigation buttons.
-    /// - Parameters:
-    ///   - buttonHeight: The height of the navigation buttons in the sheet's corners.
-    ///   - inset: How far the sheet insets those buttons from its edges.
+    /// The corner radius of a floating sheet, concentric with navigation buttons of a height
+    /// inset by a distance from its edges.
     static func sheetCornerRadius(buttonHeight: CGFloat, inset: CGFloat = sheetCornerInset) -> CGFloat {
         inset + buttonHeight / 2
     }
@@ -177,48 +175,9 @@ internal struct WelcomeControlsLayout {
         let progressDotInset: CGFloat
 
         /// The primary button's width with its title on a single line, so the compact row can
-        /// widen it rather than wrap its title at large text sizes.
+        /// widen it rather than wrap its title at large text sizes. Zero leaves the compact row's
+        /// primary button at its usual share of the row.
         let primaryWidth: CGFloat
-
-        /// Measures the overlay's live controls. Navigation buttons keep a 44-point touch target.
-        @MainActor
-        init(back: UIButton, skip: UIButton, primary: UIButton, pageControl: UIPageControl) {
-            // Measure Back and Skip at their natural size, padded out to the minimum touch target.
-            func navigationSize(_ button: UIButton) -> CGSize {
-                let size = button.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44))
-                return CGSize(width: max(44, ceil(size.width)), height: max(44, ceil(size.height)))
-            }
-            self.back = navigationSize(back)
-            self.skip = navigationSize(skip)
-
-            // Defer the width-dependent measurements until the layout knows each control's width.
-            progressSize = { width in
-                pageControl.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-            }
-            primaryHeight = { width in
-                ceil(primary.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-            }
-
-            // Measure the primary title unconstrained, so it stays on one line.
-            let unconstrained = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-            primaryWidth = ceil(primary.sizeThatFits(unconstrained).width)
-
-            // The system indicator centers an 8-point dot within its one-page width.
-            progressDotInset = (pageControl.size(forNumberOfPages: 1).width - 8) / 2
-        }
-
-        /// Accepts fixed sizes, so geometry can be verified without live controls.
-        /// A zero `primaryWidth` leaves the compact row's primary button at its usual share of the row.
-        init(back: CGSize, skip: CGSize, progressSize: @escaping (CGFloat) -> CGSize,
-             primaryHeight: @escaping (CGFloat) -> CGFloat, progressDotInset: CGFloat,
-             primaryWidth: CGFloat = 0) {
-            self.back = back
-            self.skip = skip
-            self.progressSize = progressSize
-            self.primaryHeight = primaryHeight
-            self.progressDotInset = progressDotInset
-            self.primaryWidth = primaryWidth
-        }
     }
 
     let environment: Environment
@@ -272,11 +231,9 @@ internal struct WelcomeControlsLayout {
             isAtTop ? nil : min(controls.progress.minY, controls.primary.minY)
         }
 
-        /// The space one page lays out in, clear of these controls.
-        /// - Parameter navigationObstacles: The frames of Back and Skip where each is visible on the
-        ///   page. A side gutter keeps them beside the page, so there they're ignored.
-        /// - Returns: The page's insets, the bar edges it measures overlap against, and the
-        ///   navigation row it may rise into when it would otherwise scroll.
+        /// The space one page lays out in, clear of these controls, including the navigation row it
+        /// may rise into rather than scroll. The obstacles are Back and Skip's frames where each is
+        /// visible on the page, ignored when a side gutter keeps them beside the page.
         func pageGeometry(navigationObstacles: [CGRect]) -> WelcomePageContentView.Geometry {
             // A page may rise to the top of the buttons it must clear. Without any, it keeps a
             // minimum gap below the safe area, which a side gutter can make a little smaller.
@@ -588,5 +545,39 @@ internal struct WelcomeControlsLayout {
         let centerX = regions.min(by: { $0.width < $1.width })?.midX ?? gutter.midX
 
         return (top + 8, centerX)
+    }
+}
+
+// MARK: - Measuring Live Controls
+
+// Declared in an extension so the struct keeps its memberwise initializer, which tests use to
+// supply fixed sizes.
+extension WelcomeControlsLayout.Measurements {
+
+    /// Measures the overlay's live controls. Navigation buttons keep a 44-point touch target.
+    @MainActor
+    init(back: UIButton, skip: UIButton, primary: UIButton, pageControl: UIPageControl) {
+        // Measure Back and Skip at their natural size, padded out to the minimum touch target.
+        func navigationSize(_ button: UIButton) -> CGSize {
+            let size = button.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44))
+            return CGSize(width: max(44, ceil(size.width)), height: max(44, ceil(size.height)))
+        }
+        self.back = navigationSize(back)
+        self.skip = navigationSize(skip)
+
+        // Defer the width-dependent measurements until the layout knows each control's width.
+        progressSize = { width in
+            pageControl.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        }
+        primaryHeight = { width in
+            ceil(primary.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+        }
+
+        // Measure the primary title unconstrained, so it stays on one line.
+        let unconstrained = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        primaryWidth = ceil(primary.sizeThatFits(unconstrained).width)
+
+        // The system indicator centers an 8-point dot within its one-page width.
+        progressDotInset = (pageControl.size(forNumberOfPages: 1).width - 8) / 2
     }
 }

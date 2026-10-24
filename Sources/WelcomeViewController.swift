@@ -129,7 +129,7 @@ public final class WelcomeViewController: UIViewController {
                 entrance: WelcomeEntrance? = .standard) {
 
         // Validate page identity and capture each option's initial value before creating the UI.
-        state = WelcomeFlowState(pages: pages, animatesEntrance: entrance != nil)
+        state = WelcomeFlowState(pages: pages)
 
         // Set up the UI state
         self.appearance = appearance ?? WelcomeAppearance()
@@ -225,10 +225,9 @@ public final class WelcomeViewController: UIViewController {
         }
     }
 
-    /// Measures the sheet from the tallest page and the controls the sheet layout keeps around it.
-    /// - Parameter sheetLayout: The sizing policy for the window the sheet floats in.
-    /// - Returns: The measured size, using the actual width the screen can offer. Wide sheets
-    ///   fit their side-by-side pages; small portrait sheets cap their height and let pages scroll.
+    /// Measures the sheet from the tallest page and the controls the sheet layout keeps around it,
+    /// at the actual width the screen can offer. Wide sheets fit their side-by-side pages; small
+    /// portrait sheets cap their height and let pages scroll.
     private func measuredSheetSize(sheetLayout: WelcomeSheetLayout) -> CGSize {
         // Find the sheet's width from the content width and its margins, within the space available.
         // The pages lay out with these same margins once the sheet takes this size.
@@ -368,7 +367,7 @@ public final class WelcomeViewController: UIViewController {
     }
 
     /// Commits a page for an interrupted transition and scrolls to it, without activating it.
-    /// - Parameter index: The page to commit unless Continue or Back has a destination of its own.
+    /// The transition's own Continue or Back destination takes precedence over `index`.
     private func resolveTransition(otherwiseSettlingOn index: Int) {
         // A Continue or Back destination takes precedence over the suggested page.
         let index = pageTransition.programmaticDestination ?? index
@@ -408,10 +407,8 @@ public final class WelcomeViewController: UIViewController {
     }
 
     /// Rounds the shared background and clips its content while floating as a sheet, concentric
-    /// with the inset buttons. Full-screen presentations fill the display without inset corners.
-    /// - Parameters:
-    ///   - buttonHeight: The height of the navigation buttons in the sheet's corners.
-    ///   - inset: How far the sheet insets those buttons from its edges.
+    /// with the buttons inset from its edges. Full-screen presentations fill the display without
+    /// inset corners.
     private func updateSheetCorners(buttonHeight: CGFloat, inset: CGFloat) {
         // Round the background concentrically with the buttons as a sheet, or square it off when full screen.
         let radius = isPresentedAsSheet
@@ -566,7 +563,6 @@ public final class WelcomeViewController: UIViewController {
     // MARK: - Page Transitions
 
     /// Starts a button-driven transition and activates the destination only after scrolling settles.
-    /// - Parameter index: The destination's position in the configured page list.
     private func navigate(to index: Int) {
         guard !state.isFinished, state.pages.indices.contains(index),
               index != pageTransition.programmaticDestination else { return }
@@ -603,8 +599,8 @@ public final class WelcomeViewController: UIViewController {
             self.settleOnVisiblePage(announce: true)
         }
 
-        // The scroll view reports only the destination offset for this animation, so time the
-        // media's entrance from the spring itself.
+        // The scroll view reports only the destination offset for this animation, so the media's
+        // entrance is timed from the spring's known shape instead.
         scheduleMediaReveal(on: index)
     }
 
@@ -615,6 +611,12 @@ public final class WelcomeViewController: UIViewController {
     /// positive value starts the movement already in motion, like a page released from a flick.
     private static let pageChangeInitialVelocity: CGFloat = 1.5
 
+    /// How long after Continue or Back the page change reaches `landingMediaRevealProgress` of its
+    /// travel. UIKit turns the duration, damping, and velocity above into the same spring every
+    /// time, whatever the distance, so this is a constant; it was measured from that spring, and
+    /// needs measuring again if they change. The Continue entrance test checks it.
+    private static let landingMediaRevealDelay: TimeInterval = 0.16
+
     /// Clears a transition's destination and restores navigation if the flow is still unfinished.
     private func stopTransition() {
         pageTransition = .idle
@@ -622,8 +624,8 @@ public final class WelcomeViewController: UIViewController {
         updateControls()
     }
 
-    /// Commits the settled page, restores its answers, and optionally moves VoiceOver focus to its heading.
-    /// - Parameter announce: Whether to announce the page after a user-initiated transition.
+    /// Commits the settled page, restores its answers, and moves VoiceOver focus to its heading
+    /// when announcing a user-initiated transition.
     private func settleOnVisiblePage(announce: Bool) {
         guard !state.isFinished else { return }
 
@@ -641,7 +643,7 @@ public final class WelcomeViewController: UIViewController {
 
     // MARK: - Page Content Lifecycle
 
-    /// Activates only the settled, visible page and grants the first page its one-time entrance animation.
+    /// Activates only the settled, visible page. The first page plays its entrance the first time.
     private func activateCurrentContent() {
         guard isVisible, pageTransition == .idle, !state.isFinished,
               pagingView.bounds.width > 0 else { return }
@@ -655,7 +657,7 @@ public final class WelcomeViewController: UIViewController {
         guard !content.isActive else { return }
 
         // Start the page's media, with the first page's entrance once, and fade the footer in as it ends.
-        let entranceDuration = content.activate(animatingEntrance: state.consumeEntranceAnimation())
+        let entranceDuration = content.activate()
         controlsView.reveal(endingWith: entranceDuration)
     }
 
@@ -683,8 +685,8 @@ public final class WelcomeViewController: UIViewController {
 
     // MARK: - Flow Completion
 
-    /// Freezes interaction before handing a terminal outcome to the host.
-    /// - Parameter outcome: The state object's result, or `nil` if the action was not accepted.
+    /// Freezes interaction before handing a terminal outcome to the host. Ignores a `nil` outcome,
+    /// which the state object returns when it doesn't accept the action.
     private func finish(_ outcome: WelcomeOutcome?) {
         guard let outcome else { return }
 
@@ -726,7 +728,6 @@ public final class WelcomeViewController: UIViewController {
 
     /// Notes where a swipe will land as soon as the user lets go, so the primary button's title
     /// changes while the page decelerates into place.
-    /// - Parameter index: The page the swipe will land on.
     private func swipeWillLand(on index: Int) {
         guard case .swiping = pageTransition, !state.isFinished else { return }
         pageTransition = .swiping(destination: index)
@@ -766,29 +767,22 @@ public final class WelcomeViewController: UIViewController {
         }
     }
 
-    /// How much of a page is on screen at a scroll position.
-    /// - Parameters:
-    ///   - index: The page's position in the configured order.
-    ///   - position: The pager's fractional page position.
-    /// - Returns: The share of the viewport the page fills, from zero to one.
+    /// How much of a page is on screen at the pager's fractional page position, as the share of
+    /// the viewport it fills from zero to one.
     private func visibleShare(ofPage index: Int, at position: CGFloat) -> CGFloat {
         max(0, 1 - abs(position - CGFloat(index)))
     }
 
-    /// Starts the destination's media entrance partway through Continue or Back. The spring's
-    /// offset change reaches the scroll view all at once, so the time comes from the animation
-    /// UIKit created, which keeps it in step if the page change's timing is tuned. Without that
-    /// animation, settling reveals the media instead.
-    /// - Parameter index: The transition's destination.
+    /// Starts the destination's media entrance partway through Continue or Back, as the page
+    /// arrives rather than after it has come to rest.
     private func scheduleMediaReveal(on index: Int) {
-        guard contentViews[index].hasPendingMediaEntrance,
-              let spring = pagingView.layer.animation(forKey: "bounds.origin") as? CASpringAnimation,
-              let delay = spring.time(toReach: Double(Self.landingMediaRevealProgress)) else { return }
+        guard contentViews[index].hasPendingMediaEntrance else { return }
 
         // Reveal the media only if the transition still heads to this page by then. A redirected
-        // transition schedules its own destination, and an interrupted one settles where it lands.
+        // transition schedules its own destination, and one that has already settled, as without
+        // animation, revealed the media as it did.
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: UInt64(Self.landingMediaRevealDelay * 1_000_000_000))
             guard let self, self.pageTransition.programmaticDestination == index else { return }
             self.contentViews[index].revealMedia()
         }

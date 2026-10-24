@@ -49,17 +49,9 @@ public struct WelcomeMedia {
         factory = makeView
     }
 
-    /// Creates the page's media view.
-    /// - Parameter appearance: The flow's appearance, which built-in media uses for its colors.
-    /// - Returns: A new media view.
+    /// Creates the page's media view, styled from the flow's appearance.
     func makeView(appearance: WelcomeAppearance) -> any WelcomeMediaView {
         factory(appearance)
-    }
-
-    /// Creates the page's media view with the default appearance.
-    /// - Returns: A new media view.
-    func makeView() -> any WelcomeMediaView {
-        factory(WelcomeAppearance())
     }
 
     // MARK: - Image Media
@@ -87,15 +79,16 @@ public struct WelcomeMedia {
     /// - Returns: A media configuration that creates the grid for the page.
     public static func grid(_ items: [WelcomeMediaItem], columns: Int = 2) -> WelcomeMedia {
         WelcomeMedia(styledBy: { appearance in
-            WelcomeGridView(items: items, columns: columns, appearance: appearance)
+            WelcomeGridView(cells: items.map { WelcomeCell(content: WelcomeGridItemView(item: $0, appearance: appearance)) },
+                            columns: columns, appearance: appearance)
         })
     }
 
     /// Creates a grid of cards around your own content views, filled in reading order, with the
-    /// same entrance as the built-in grid. Each cell's style sets its card's fill and corner
-    /// radius, defaulting to the appearance's secondary background color and the grid's corners.
+    /// same entrance as the built-in grid. Each cell can set its card's fill and corner radius,
+    /// defaulting to the appearance's secondary background color and the grid's corners.
     /// - Parameters:
-    ///   - cells: The cards' contents and styles, in reading order.
+    ///   - cells: The cards, in reading order.
     ///   - columns: How many cards sit side by side. Defaults to 2.
     /// - Returns: A media configuration that creates the grid for the page.
     public static func grid(_ cells: [WelcomeCell], columns: Int = 2) -> WelcomeMedia {
@@ -116,14 +109,15 @@ public struct WelcomeMedia {
     /// - Returns: A media configuration that creates the list for the page.
     public static func list(_ items: [WelcomeMediaItem]) -> WelcomeMedia {
         WelcomeMedia(styledBy: { appearance in
-            WelcomeListView(items: items, appearance: appearance)
+            WelcomeListView(cells: items.map { WelcomeCell(content: WelcomeListItemView(item: $0, appearance: appearance)) },
+                            appearance: appearance)
         })
     }
 
     /// Creates a list of rows around your own content views, with the same entrance as the
-    /// built-in list. Each cell's style sets its row's fill and corner radius, defaulting to the
+    /// built-in list. Each cell can set its row's fill and corner radius, defaulting to the
     /// appearance's secondary background color and the list's corners.
-    /// - Parameter cells: The rows' contents and styles, from top to bottom.
+    /// - Parameter cells: The rows, from top to bottom.
     /// - Returns: A media configuration that creates the list for the page.
     public static func list(_ cells: [WelcomeCell]) -> WelcomeMedia {
         WelcomeMedia(styledBy: { appearance in

@@ -108,11 +108,8 @@ public final class WelcomeGridItemView: UIView {
         layoutContent(width: bounds.width, applying: true)
     }
 
-    /// Lays out the image, title, and subtitle from the top, or only measures them.
-    /// - Parameters:
-    ///   - width: The content's width.
-    ///   - applying: Whether to move the views, rather than only measure them.
-    /// - Returns: The content's height.
+    /// Lays out the image, title, and subtitle from the top, or only measures them, and returns
+    /// the content's height including the padding.
     @discardableResult
     private func layoutContent(width: CGFloat, applying: Bool) -> CGFloat {
         // Measure the labels inside the side padding.

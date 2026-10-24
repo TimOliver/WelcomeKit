@@ -30,9 +30,7 @@ internal enum WelcomeButtons {
     // MARK: - Navigation Buttons
 
     /// Creates Back: a mirrored chevron in a 44-point circle, with its title for VoiceOver and the
-    /// Large Content Viewer.
-    /// - Parameter title: The localized title, which the button doesn't display.
-    /// - Returns: The configured button, without an action.
+    /// Large Content Viewer rather than on screen. It has no action yet.
     static func makeBack(title: String) -> UIButton {
         // The backward chevron mirrors automatically in right-to-left interfaces.
         let chevron = UIImage(systemName: "chevron.backward")
@@ -60,9 +58,8 @@ internal enum WelcomeButtons {
         return button
     }
 
-    /// Creates Skip, showing its title in a capsule until `setSkip(_:showsIcon:title:)` swaps it for an icon.
-    /// - Parameter title: The localized title.
-    /// - Returns: The configured button, without an action.
+    /// Creates Skip, showing its title in a capsule until `setSkip(_:showsIcon:title:)` swaps it
+    /// for an icon. It has no action yet.
     static func makeSkip(title: String) -> UIButton {
         // A little more room around Skip's title than the system gives a capsule.
         var configuration = navigationConfiguration()
@@ -75,10 +72,6 @@ internal enum WelcomeButtons {
     /// Shows Skip as an icon, which fits the narrow gutter, or as its title. A double chevron
     /// reads as jumping ahead, pairs with Back's single chevron, and, unlike a close button, isn't
     /// expected on the final page, where Skip is hidden.
-    /// - Parameters:
-    ///   - button: The Skip button.
-    ///   - showsIcon: Whether to show the icon.
-    ///   - title: The localized title to show otherwise.
     static func setSkip(_ button: UIButton, showsIcon: Bool, title: String) {
         guard showsIcon != (button.configuration?.image != nil) else { return }
 
@@ -135,9 +128,8 @@ internal enum WelcomeButtons {
 
     // MARK: - Primary Button
 
-    /// Creates Continue and Get Started: a filled capsule in the inherited tint, with room for larger text.
-    /// - Parameter textColor: The title's color.
-    /// - Returns: The configured button, without a title, font, or action.
+    /// Creates Continue and Get Started: a filled capsule in the inherited tint, with room for
+    /// larger text. It has no title, font, or action yet.
     static func makePrimary(textColor: UIColor) -> UIButton {
         // An unset background color lets UIKit use the button's inherited tint.
         var configuration = UIButton.Configuration.filled()
@@ -155,9 +147,6 @@ internal enum WelcomeButtons {
     }
 
     /// Applies the scaled headline font for the current Dynamic Type size to the primary button.
-    /// - Parameters:
-    ///   - button: The primary button.
-    ///   - traits: The traits whose text size the font follows.
     static func applyPrimaryFont(to button: UIButton, for traits: UITraitCollection) {
         // Supply the font through the configuration, so every button state keeps it.
         let headlineFont = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
