@@ -31,6 +31,34 @@ final class WelcomePresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testFloatingSheetsAreElevatedAndFullScreenFlowsAreNot() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+
+        for sizeClass in [UIUserInterfaceSizeClass.regular, .compact] {
+            // Present in a window of each width class, in Dark Mode.
+            let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+            let host = try ModalHost()
+            host.window.traitOverrides.horizontalSizeClass = sizeClass
+            host.window.overrideUserInterfaceStyle = .dark
+            await host.present(controller)
+
+            // A floating sheet sits above the app, so the default background takes its elevated,
+            // lighter shade; covering the screen, the flow keeps the base level and its true black.
+            let traits = controller.traitCollection
+            let background = controller.presentationBackgroundView.backgroundColor?.resolvedColor(with: traits)
+            if sizeClass == .regular {
+                XCTAssertEqual(traits.userInterfaceLevel, .elevated)
+                XCTAssertEqual(background, UIColor.systemBackground.resolvedColor(
+                    with: UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: .dark),
+                                                         UITraitCollection(userInterfaceLevel: .elevated)])))
+            } else {
+                XCTAssertEqual(traits.userInterfaceLevel, .base)
+            }
+            host.close()
+        }
+    }
+
+    @MainActor
     func testTransitioningDelegateSuppliesTheZoomAndFade() throws {
         // Ask the flow's transitioning delegate for its arrival and dismissal animators.
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)

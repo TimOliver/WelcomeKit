@@ -83,6 +83,9 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         super.presentationTransitionWillBegin()
         guard let containerView else { return }
 
+        // Report the sheet's interface level before it first draws, so it arrives in the right colors.
+        updateInterfaceLevel()
+
         // Insert the blur and dimming beneath the sheet, starting clear so they can animate in.
         blurView.frame = containerView.bounds
         dimmingView.frame = containerView.bounds
@@ -140,6 +143,9 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         super.containerViewWillLayoutSubviews()
         guard let containerView else { return }
 
+        // A resize can move the flow between floating and covering the screen, changing its level.
+        updateInterfaceLevel()
+
         // Stretch the backdrop over the container and move the sheet to its new frame.
         blurView.frame = containerView.bounds
         dimmingView.frame = containerView.bounds
@@ -147,6 +153,18 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
 
         // Window-relative sizing can change even while the sheet still fits its old frame.
         presentedView?.setNeedsLayout()
+    }
+
+    /// Marks a floating sheet as elevated above the app, like a system form sheet, so dynamic colors
+    /// such as the system backgrounds use their lighter, elevated shades of black in Dark Mode and
+    /// the sheet stands apart from the dimmed app behind it. Covering the screen, the flow keeps
+    /// the base level. The level changes only when the flow moves between the two.
+    private func updateInterfaceLevel() {
+        guard let containerView else { return }
+        let isFloating = containerView.traitCollection.horizontalSizeClass != .compact
+        let level: UIUserInterfaceLevel = isFloating ? .elevated : .base
+        guard overrideTraitCollection?.userInterfaceLevel != level else { return }
+        overrideTraitCollection = UITraitCollection(userInterfaceLevel: level)
     }
 
     /// Resizes the sheet when the flow measures a new size, such as after a text size change.
