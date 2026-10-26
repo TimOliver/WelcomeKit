@@ -36,8 +36,9 @@ final class WelcomePageContentTests: XCTestCase {
         // On a wide view, the media stops at the content's maximum width.
         content.frame.size.width = 1024
         layout(contentController)
-        XCTAssertEqual(try XCTUnwrap(mediaView.measuredWidths.last), 560, accuracy: 0.5)
-        XCTAssertEqual(mediaView.bounds.height, 280, accuracy: 0.5)
+        let maximumWidth = WelcomeAppearance().maximumContentWidth
+        XCTAssertEqual(try XCTUnwrap(mediaView.measuredWidths.last), maximumWidth, accuracy: 0.5)
+        XCTAssertEqual(mediaView.bounds.height, maximumWidth / 2, accuracy: 0.5)
     }
 
     @MainActor

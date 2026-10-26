@@ -39,7 +39,7 @@ enum ExampleWelcome {
         appearance.captionFont = .systemFont(ofSize: 13)
 
         // Keep lines of text to a comfortable reading length on wide screens.
-        appearance.maximumContentWidth = 520
+        appearance.maximumContentWidth = 480
         return appearance
     }
 
