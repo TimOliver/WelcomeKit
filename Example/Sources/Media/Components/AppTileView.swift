@@ -40,6 +40,16 @@ final class AppTileView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    // MARK: - Appearance
+
+    /// Resolves the gradient's colors again when switching between Light and Dark Mode.
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) {
+            setNeedsLayout()
+        }
+    }
+
     // MARK: - View Sizing & Layout
 
     /// Keeps the symbol centered inside the rounded gradient tile.

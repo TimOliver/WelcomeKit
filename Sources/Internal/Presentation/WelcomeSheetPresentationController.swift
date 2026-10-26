@@ -33,7 +33,10 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     /// without an outcome.
     private let dimmingView: UIView = {
         let view = UIView()
-        view.backgroundColor = UIColor.black.withAlphaComponent(0.4)
+        view.backgroundColor = UIColor { traits in
+            // Light Mode needs less dimming than Dark Mode to set the sheet apart from the app.
+            UIColor.black.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.4 : 0.25)
+        }
         view.alpha = 0
         return view
     }()

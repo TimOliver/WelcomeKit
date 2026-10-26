@@ -25,6 +25,9 @@ final class SampleCardView: UIView {
     /// The SF Symbol used as the card's central illustration.
     private let symbolView: UIImageView
 
+    /// The gradient's colors, kept so they can be resolved again when the appearance changes.
+    private let colors: [UIColor]
+
     // MARK: - View Creation
 
     /// Creates a project card without requiring a bundled image asset.
@@ -35,6 +38,7 @@ final class SampleCardView: UIView {
     ///   - symbol: The SF Symbol name used for the card illustration.
     init(title: String, subtitle: String, colors: [UIColor], symbol: String) {
         symbolView = UIImageView(image: UIImage(systemName: symbol))
+        self.colors = colors
         super.init(frame: .zero)
 
         // A border and drop shadow separate overlapping cards from one another.
@@ -47,7 +51,7 @@ final class SampleCardView: UIView {
         layer.shadowOffset = CGSize(width: 0, height: 10)
 
         // Fill the card with a diagonal gradient, rounded to match its border.
-        gradient.colors = colors.map(\.cgColor)
+        updateGradientColors()
         gradient.startPoint = CGPoint(x: 0, y: 0)
         gradient.endPoint = CGPoint(x: 1, y: 1)
         gradient.cornerRadius = 9
@@ -76,6 +80,25 @@ final class SampleCardView: UIView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - Appearance
+
+    /// Resolves the gradient's colors again when switching between Light and Dark Mode, since
+    /// the layer holds fixed colors rather than following the traits itself.
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) {
+            updateGradientColors()
+        }
+    }
+
+    /// Fills the gradient with its colors as they appear in the current traits, without animating.
+    private func updateGradientColors() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gradient.colors = colors.map { $0.resolvedColor(with: traitCollection).cgColor }
+        CATransaction.commit()
     }
 
     // MARK: - View Sizing & Layout

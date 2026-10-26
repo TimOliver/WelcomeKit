@@ -29,9 +29,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     ) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
-        // Match the welcome flow's dark palette and accent across the whole window.
+        // Share the welcome flow's accent across the whole window, in either appearance.
         let window = UIWindow(windowScene: windowScene)
-        window.overrideUserInterfaceStyle = .dark
         window.tintColor = ExampleTheme.accent
 
         // Retain the coordinator, and show the window before it presents the welcome flow.

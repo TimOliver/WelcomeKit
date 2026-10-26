@@ -31,7 +31,7 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
 
         // Surround the icon with a soft, evenly spread accent glow.
         addSubview(icon)
-        icon.layer.shadowColor = ExampleTheme.accent.cgColor
+        icon.layer.shadowColor = ExampleTheme.accent.resolvedColor(with: traitCollection).cgColor
         icon.layer.shadowOpacity = 0.2
         icon.layer.shadowRadius = 32
         icon.layer.shadowOffset = .zero
@@ -44,6 +44,17 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - Appearance
+
+    /// Resolves the glow's accent again when switching between Light and Dark Mode, since the
+    /// layer holds a fixed color rather than following the traits itself.
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) {
+            icon.layer.shadowColor = ExampleTheme.accent.resolvedColor(with: traitCollection).cgColor
+        }
     }
 
     // MARK: - View Sizing & Layout

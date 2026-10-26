@@ -28,7 +28,7 @@ enum ExampleWelcome {
         // Inherit the host's tint and apply the welcome pages' palette.
         appearance.backgroundColor = ExampleTheme.background
         appearance.secondaryBackgroundColor = ExampleTheme.card
-        appearance.titleColor = .white
+        appearance.titleColor = .label
         appearance.bodyColor = ExampleTheme.secondary
         appearance.captionColor = ExampleTheme.quiet
         appearance.buttonTextColor = .white
@@ -154,12 +154,12 @@ enum ExampleWelcome {
     /// Highlights a phrase while leaving the remaining text styled by the welcome appearance.
     /// - Parameters:
     ///   - text: The complete body text to display.
-    ///   - phrase: The portion of the text to draw in semibold white type.
+    ///   - phrase: The portion of the text to draw in semibold type, in the heading's color.
     private static func emphasized(_ text: String, phrase: String) -> WelcomeText {
         let attributed = NSMutableAttributedString(string: text)
         attributed.addAttributes([
             .font: UIFont.systemFont(ofSize: 17, weight: .semibold),
-            .foregroundColor: UIColor.white
+            .foregroundColor: UIColor.label
         ], range: (text as NSString).range(of: phrase))
         return .attributed(attributed)
     }

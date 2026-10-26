@@ -20,7 +20,7 @@ final class LinkRowView: UIView {
     private let symbolView = UIImageView(image: UIImage(systemName: "link"))
 
     /// The link's name.
-    private let titleLabel = UILabel.example("Links", style: .headline, color: .white)
+    private let titleLabel = UILabel.example("Links", style: .headline, color: .label)
 
     /// The link's address, in a monospaced font so it reads as one.
     private let addressLabel: UILabel = {
