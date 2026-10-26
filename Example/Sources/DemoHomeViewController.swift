@@ -112,7 +112,6 @@ final class DemoHomeViewController: UIViewController {
 
         // Show the result rows on the plain background, without selection.
         view.accessibilityIdentifier = "example.home"
-        tableView.backgroundColor = .systemBackground
         tableView.allowsSelection = false
         tableView.dataSource = self
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
