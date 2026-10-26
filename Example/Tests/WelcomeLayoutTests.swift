@@ -669,10 +669,13 @@ final class WelcomeLayoutTests: XCTestCase {
         layout(controller)
 
         // The row's reserve is everything above the content: the row and its gap, clear of the safe area.
+        // The sheet is measured with the media at its roomiest gap, which the page gives up
+        // before needing the row, so take that away too.
         let back = try navigationButton("welcome.back", in: controller)
         let reserve = back.frame.maxY + 8 - controller.view.safeAreaInsets.top
+        let gapRange = WelcomePageContentView.maximumMediaTextGap - WelcomePageContentView.minimumMediaTextGap
         var size = controller.preferredContentSize
-        size.height -= reserve
+        size.height -= reserve + gapRange
         controller.view.frame.size = size
         layout(controller)
         return (host, controller)

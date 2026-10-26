@@ -78,8 +78,13 @@ internal final class WelcomePageContentView: UIView {
     /// by only a few points when content nearly fits.
     private static let minimumFittingPadding: CGFloat = 8
 
-    /// The space between the media and text when they sit in one column.
-    private static let mediaTextGap: CGFloat = 24
+    /// The least space between the media and text when they sit in one column. Short screens,
+    /// like iPhone Duo's outer display, need it this snug for the page to fit without scrolling.
+    static let minimumMediaTextGap: CGFloat = 24
+
+    /// The most space between the media and text when they sit in one column. Pages with spare
+    /// height, like those in a sheet on iPad, grow the gap toward this so the media can breathe.
+    static let maximumMediaTextGap: CGFloat = 32
 
     /// The space between the text and media columns when they sit side by side.
     private static let columnGap: CGFloat = 40
@@ -276,9 +281,12 @@ internal final class WelcomePageContentView: UIView {
     /// - Returns: The content's height, without the padding the page keeps around it.
     func fittingHeight(forAvailableWidth availableWidth: CGFloat, arrangement: Arrangement) -> CGFloat {
         // Measuring media beside the text never limits its height, since the sheet grows to fit it.
+        // Stacked media is measured at its roomiest gap, for the same reason; the page narrows the
+        // gap again should the sheet end up shorter than this.
         let arrangement = resolved(arrangement)
         return layoutComposition(arrangement, width: compositionWidth(arrangement, availableWidth: availableWidth),
-                                 mediaHeightLimit: .greatestFiniteMagnitude, applying: false)
+                                 mediaHeightLimit: .greatestFiniteMagnitude,
+                                 mediaTextGap: Self.maximumMediaTextGap, applying: false)
     }
 
     /// The arrangement this page actually uses. Pages without media stay stacked.
@@ -334,9 +342,21 @@ internal final class WelcomePageContentView: UIView {
         // screen makes the page scroll rather than clipping it.
         let arrangement = resolved(self.arrangement)
         let width = compositionWidth(arrangement, availableWidth: max(0, visibleBounds.width - Self.horizontalMargin * 2))
-        let contentHeight = layoutComposition(arrangement, width: width,
-                                              mediaHeightLimit: max(0, visibleBounds.height - Self.scrollingPadding * 2),
-                                              applying: true)
+        let mediaHeightLimit = max(0, visibleBounds.height - Self.scrollingPadding * 2)
+
+        // Stacked media and text sit at their snuggest gap on short screens, and further apart as
+        // the page has height to spare beyond its usual padding. The gap only takes room the page
+        // would otherwise leave empty, so it never makes the page scroll or eat into its padding.
+        var mediaTextGap = Self.minimumMediaTextGap
+        if arrangement == .stacked, mediaView != nil {
+            let snugHeight = layoutComposition(arrangement, width: width, mediaHeightLimit: mediaHeightLimit,
+                                               mediaTextGap: mediaTextGap, applying: false)
+            let spareHeight = max(0, mediaHeightLimit - snugHeight)
+            mediaTextGap += min(spareHeight, Self.maximumMediaTextGap - Self.minimumMediaTextGap)
+        }
+
+        let contentHeight = layoutComposition(arrangement, width: width, mediaHeightLimit: mediaHeightLimit,
+                                              mediaTextGap: mediaTextGap, applying: true)
 
         // A tall composition scrolls with padding above and below it, and can always be
         // scrolled fully clear of the controls that overlap the top and bottom of the page.
@@ -439,11 +459,12 @@ internal final class WelcomePageContentView: UIView {
     ///   - arrangement: A resolved arrangement.
     ///   - width: The composition's width.
     ///   - mediaHeightLimit: The most height media beside the text may take.
+    ///   - mediaTextGap: The space between media and the text below it when stacked.
     ///   - applying: Whether to move the views, rather than only measure them.
     /// - Returns: The composition's height.
     @discardableResult
     private func layoutComposition(_ arrangement: Arrangement, width: CGFloat, mediaHeightLimit: CGFloat,
-                                   applying: Bool) -> CGFloat {
+                                   mediaTextGap: CGFloat, applying: Bool) -> CGFloat {
         // Frames are placed left to right, then mirrored within the composition for right-to-left.
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let compositionBounds = CGRect(x: 0, y: 0, width: width, height: 0)
@@ -459,7 +480,7 @@ internal final class WelcomePageContentView: UIView {
                     mediaView.setLayoutFrame(CGRect(origin: .zero, size: size)
                         .mirrored(in: compositionBounds, when: isRightToLeft))
                 }
-                mediaSpace = size.height + Self.mediaTextGap
+                mediaSpace = size.height + mediaTextGap
             }
 
             // Lay out the text below the media, and total the column's height.
@@ -507,9 +528,10 @@ internal final class WelcomePageContentView: UIView {
         // Hidden descriptions contribute neither height nor spacing.
         let labels: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
         for (index, label) in labels.enumerated() {
-            // Space each label below the one before it.
+            // Space each label below the one before it. The description sits a little closer to
+            // the title it explains than the caption does to the description.
             if index > 0 {
-                height += 16
+                height += labels[index - 1] === titleView ? 12 : 16
             }
 
             // Measure the label, and only move it when laying out rather than measuring.

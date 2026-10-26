@@ -540,11 +540,13 @@ final class WelcomePageContentTests: XCTestCase {
         defer { host.close() }
         layout(controller)
 
-        // Measure the content from the top of the media to the bottom of the option.
+        // Measure the content from the top of the media to the bottom of the option. The tall host
+        // spaces the media at its roomiest gap, which narrows to its snuggest once space is tight.
         let scroll: UIScrollView = try find("welcome.content.gutter", in: content)
         let option: UIControl = try find("welcome.option.gutter.last", in: content)
         let contentHeight = option.convert(option.bounds, to: content).maxY
             - media.convert(media.bounds, to: content).minY
+            - (WelcomePageContentView.maximumMediaTextGap - WelcomePageContentView.minimumMediaTextGap)
 
         // Regular scrolling padding leaves too little room. With navigation beside it, the
         // content keeps 20 points above it and can still end exactly at the footer's edge.
