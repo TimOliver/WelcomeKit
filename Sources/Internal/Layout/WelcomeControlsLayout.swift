@@ -35,9 +35,38 @@ internal struct WelcomeControlsLayout {
     /// The usual space between the primary button and the sides and bottom of its surface.
     static let footerEdgeMargin: CGFloat = 24
 
+    /// The usual space between the page indicator and the primary button below it.
+    static let indicatorGap: CGFloat = 4
+
+    /// The spacing a floating sheet keeps around its controls.
+    struct SheetSpacing: Equatable {
+
+        /// How far Back and Skip sit from the sheet's top and sides, concentric with its corners.
+        var cornerInset: CGFloat
+
+        /// How far the primary button sits above the sheet's bottom edge.
+        var bottomInset: CGFloat
+
+        /// The space between the page indicator and the primary button below it.
+        var indicatorGap: CGFloat
+
+        /// The spacing for most sheets, which keeps the controls close to the edges to leave room for content.
+        static let standard = SheetSpacing(cornerInset: WelcomeControlsLayout.sheetCornerInset,
+                                           bottomInset: WelcomeControlsLayout.footerEdgeMargin,
+                                           indicatorGap: WelcomeControlsLayout.indicatorGap)
+
+        /// The spacing for a stacked sheet on a large screen, which can afford to set its controls
+        /// further in from its edges and space them further apart. The sheet's corners grow with
+        /// the corner inset, staying concentric with Back and Skip.
+        static let roomy = SheetSpacing(cornerInset: 32, bottomInset: 40, indicatorGap: 12)
+    }
+
     /// The corner radius of a floating sheet, concentric with its inset navigation buttons.
-    static func sheetCornerRadius(buttonHeight: CGFloat) -> CGFloat {
-        sheetCornerInset + buttonHeight / 2
+    /// - Parameters:
+    ///   - buttonHeight: The height of the navigation buttons in the sheet's corners.
+    ///   - inset: How far the sheet insets those buttons from its edges.
+    static func sheetCornerRadius(buttonHeight: CGFloat, inset: CGFloat = sheetCornerInset) -> CGFloat {
+        inset + buttonHeight / 2
     }
 
     // MARK: - Inputs
@@ -48,6 +77,9 @@ internal struct WelcomeControlsLayout {
         let safeAreaInsets: UIEdgeInsets
         let isCompact: Bool
         let isSheet: Bool
+
+        /// The spacing a sheet keeps around its controls. Ignored outside a sheet.
+        let sheetSpacing: SheetSpacing
         let isRightToLeft: Bool
         let verticalBarStrip: CGRect?
         let occlusions: [CGRect]
@@ -62,7 +94,7 @@ internal struct WelcomeControlsLayout {
 
         /// Captures UIKit's geometry once, including camera and corner reservations when available.
         @MainActor
-        init(view: UIView, traits: UITraitCollection, isSheet: Bool) {
+        init(view: UIView, traits: UITraitCollection, isSheet: Bool, sheetSpacing: SheetSpacing = .standard) {
             // Read the view's current geometry once for the whole pass.
             let bounds = view.bounds
             let safeBounds = bounds.inset(by: view.safeAreaInsets)
@@ -99,17 +131,18 @@ internal struct WelcomeControlsLayout {
 
             self.init(bounds: bounds, safeAreaInsets: view.safeAreaInsets,
                       isCompact: traits.verticalSizeClass == .compact,
-                      isSheet: isSheet, isRightToLeft: isRightToLeft,
+                      isSheet: isSheet, sheetSpacing: sheetSpacing, isRightToLeft: isRightToLeft,
                       verticalBarStrip: strip, occlusions: occlusions)
         }
 
         /// Also accepts supplied geometry, so unusual screen shapes can be verified independently.
         init(bounds: CGRect, safeAreaInsets: UIEdgeInsets, isCompact: Bool, isSheet: Bool,
-             isRightToLeft: Bool, verticalBarStrip: CGRect? = nil, occlusions: [CGRect] = []) {
+             sheetSpacing: SheetSpacing = .standard, isRightToLeft: Bool, verticalBarStrip: CGRect? = nil, occlusions: [CGRect] = []) {
             self.bounds = bounds
             self.safeAreaInsets = safeAreaInsets
             self.isCompact = isCompact
             self.isSheet = isSheet
+            self.sheetSpacing = sheetSpacing
             self.isRightToLeft = isRightToLeft
             self.verticalBarStrip = verticalBarStrip
             self.occlusions = occlusions
@@ -371,8 +404,8 @@ internal struct WelcomeControlsLayout {
         let backSize = measurements.back
         let skipSize = measurements.skip
         let rowHeight = max(44, backSize.height, skipSize.height)
-        let sideInset: CGFloat = environment.isSheet ? Self.sheetCornerInset : 16
-        let rowTop = safeBounds.minY + (environment.isSheet ? Self.sheetCornerInset : 0)
+        let sideInset: CGFloat = environment.isSheet ? environment.sheetSpacing.cornerInset : 16
+        let rowTop = safeBounds.minY + (environment.isSheet ? environment.sheetSpacing.cornerInset : 0)
         let leadingX = safeBounds.minX + sideInset
         let trailingX = safeBounds.maxX - sideInset
 
@@ -384,10 +417,12 @@ internal struct WelcomeControlsLayout {
                           width: skipSize.width, height: skipSize.height)
             .mirrored(in: safeBounds, when: environment.isRightToLeft)
 
-        // A sheet keeps its corner inset. A side gutter uses the same margin to clear the home
+        // A sheet keeps its bottom inset. A side gutter uses the usual margin to clear the home
         // indicator even when it fades back in; elsewhere the safe area supplies the clearance.
         let bottomMargin: CGFloat
-        if environment.isSheet || hasVerticalGutter {
+        if environment.isSheet {
+            bottomMargin = environment.sheetSpacing.bottomInset
+        } else if hasVerticalGutter {
             bottomMargin = Self.footerEdgeMargin
         } else if environment.safeAreaInsets.bottom > 0 {
             // The home indicator's inset already keeps the button clear of it, so it rests just above it.
@@ -396,12 +431,13 @@ internal struct WelcomeControlsLayout {
             bottomMargin = 16
         }
 
-        // Stack the primary button on that margin, with the page indicator 4 points above it.
+        // Stack the primary button on that margin, with the page indicator a small gap above it, wider in a roomy sheet.
         let primaryHeight = measurements.primaryHeight(controlWidth)
         let progressHeight = ceil(measurements.progressSize(controlWidth).height)
         let primary = CGRect(x: controlX, y: environment.bounds.maxY - bottomMargin - primaryHeight,
                              width: controlWidth, height: primaryHeight)
-        let progress = CGRect(x: controlX, y: primary.minY - 4 - progressHeight,
+        let indicatorGap = environment.isSheet ? environment.sheetSpacing.indicatorGap : Self.indicatorGap
+        let progress = CGRect(x: controlX, y: primary.minY - indicatorGap - progressHeight,
                               width: controlWidth, height: progressHeight)
 
         // The page starts 8 points below the top row.
@@ -418,7 +454,7 @@ internal struct WelcomeControlsLayout {
         }
 
         // Inside a sheet, the row keeps the corner inset from its edges, concentric with the rounded corners.
-        let edgeInset = environment.isSheet ? Self.sheetCornerInset : WelcomePageContentView.horizontalMargin
+        let edgeInset = environment.isSheet ? environment.sheetSpacing.cornerInset : WelcomePageContentView.horizontalMargin
         let leadingInset: CGFloat = cameraIsLeading == true ? 16 : edgeInset
         let trailingInset: CGFloat = cameraIsLeading == false ? 16 : edgeInset
         let leadingX = safeBounds.minX + leadingInset

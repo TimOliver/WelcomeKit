@@ -32,10 +32,11 @@ final class WelcomeSheetSizingTests: XCTestCase {
         host.presenter.traitOverrides.horizontalSizeClass = .regular
         host.presenter.updateTraitsIfNeeded()
 
-        // The sheet is as wide as the content and its margins, and exactly as tall as the tallest
+        // The sheet is as wide as the content and its roomy margins, and exactly as tall as the tallest
         // page needs between the controls, so nothing scrolls where the screen allows that height.
+        let margins = WelcomePageContentView.Margins.roomySheet
         let size = controller.preferredContentSize
-        XCTAssertEqual(size.width, WelcomeAppearance().maximumContentWidth + 64, accuracy: 0.5)
+        XCTAssertEqual(size.width, WelcomeAppearance().maximumContentWidth + margins.horizontal * 2, accuracy: 0.5)
         controller.view.frame.size = size
         layout(controller)
         let scroll: UIScrollView = try find("welcome.content.tall", in: controller.view)
@@ -44,7 +45,23 @@ final class WelcomeSheetSizingTests: XCTestCase {
         // And no taller than needed: the content ends one padding plus the 4-point clearance
         // above the footer, rather than floating up into spare room.
         let page = try XCTUnwrap(scroll.superview as? WelcomePageContentView)
-        XCTAssertEqual(page.contentDepthBeneathControls, -WelcomePageContentView.scrollingPadding - 4, accuracy: 1)
+        XCTAssertEqual(page.contentDepthBeneathControls, -margins.vertical - 4, accuracy: 1)
+        XCTAssertEqual(page.margins, margins)
+
+        // Back sits further in from the roomy sheet's corner, which stays concentric with it.
+        let back = try navigationButton("welcome.back", in: controller)
+        let spacing = WelcomeControlsLayout.SheetSpacing.roomy
+        let inset = spacing.cornerInset
+        XCTAssertEqual(back.frame.minX, inset, accuracy: 0.5)
+        XCTAssertEqual(back.frame.minY, inset, accuracy: 0.5)
+        XCTAssertEqual(controller.view.layer.cornerRadius, inset + back.frame.height / 2, accuracy: 0.5)
+
+        // The primary button sits further above the roomy sheet's bottom edge too, with the page
+        // indicator further above it.
+        let primary = try navigationButton("welcome.primary", in: controller)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        XCTAssertEqual(size.height - primary.frame.maxY, spacing.bottomInset, accuracy: 0.5)
+        XCTAssertEqual(primary.frame.minY - progress.frame.maxY, spacing.indicatorGap, accuracy: 0.5)
     }
 
     @MainActor

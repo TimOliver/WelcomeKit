@@ -52,6 +52,11 @@ public struct WelcomePage {
     /// Switch options displayed below the text, in order. Option IDs must be unique within the flow.
     public var options: [WelcomeOption]
 
+    /// The widest the body text may grow, in points, or `nil` to fill the page's content width.
+    /// A narrower body can wrap into a shape that sits better beneath a short, large heading.
+    /// The body stays at the leading edge, and narrow screens still reduce it to fit.
+    public var maximumBodyWidth: CGFloat?
+
     // MARK: - Creation
 
     /// Creates a page to include in a welcome controller.
@@ -65,18 +70,22 @@ public struct WelcomePage {
     ///   - media: Custom media displayed above the text. Defaults to `nil`.
     ///   - options: Switch options displayed below the text, in order. Option IDs must be
     ///     unique across every page in the flow. Defaults to none.
+    ///   - maximumBodyWidth: The widest the body text may grow, in points. Defaults to `nil`,
+    ///     letting the body fill the page's content width.
     public init(id: ID,
                 title: WelcomeText,
                 body: WelcomeText? = nil,
                 caption: WelcomeText? = nil,
                 media: WelcomeMedia? = nil,
-                options: [WelcomeOption] = []) {
+                options: [WelcomeOption] = [],
+                maximumBodyWidth: CGFloat? = nil) {
         self.id = id
         self.title = title
         self.body = body
         self.caption = caption
         self.media = media
         self.options = options
+        self.maximumBodyWidth = maximumBodyWidth
     }
 }
 

@@ -52,6 +52,19 @@ final class WelcomeSheetLayoutTests: XCTestCase {
         XCTAssertEqual(width(of: hostSized), 664)
     }
 
+    func testOnlyStackedSheetsOnLargeScreensUseRoomyMargins() {
+        // A stacked sheet on a large screen sets its content further in from its edges.
+        XCTAssertEqual(sheetLayout(window: CGSize(width: 820, height: 1180)).pageMargins, .roomySheet)
+
+        // Sheets that need their room for content keep the standard margins: wide, small portrait,
+        // at accessibility text sizes, sized by the host, or covering the screen.
+        XCTAssertEqual(sheetLayout(window: CGSize(width: 820, height: 700)).pageMargins, .standard)
+        XCTAssertEqual(sheetLayout(window: CGSize(width: 669, height: 951)).pageMargins, .standard)
+        XCTAssertEqual(sheetLayout(window: CGSize(width: 820, height: 1180), accessibilityText: true).pageMargins, .standard)
+        XCTAssertEqual(sheetLayout(window: CGSize(width: 820, height: 1180), hostSize: true).pageMargins, .standard)
+        XCTAssertEqual(WelcomeSheetLayout(space: nil).pageMargins, .standard)
+    }
+
     func testFullScreenFlowsUseTheContentSizeWithoutAWindowToFit() {
         // Covering the screen, or before presentation, there's no window space to fit or to go wide in.
         let layout = WelcomeSheetLayout(space: nil)

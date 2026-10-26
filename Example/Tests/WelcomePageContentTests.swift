@@ -124,6 +124,42 @@ final class WelcomePageContentTests: XCTestCase {
     }
 
     @MainActor
+    func testMaximumBodyWidthNarrowsOnlyTheBodyAtTheLeadingEdge() throws {
+        // A page whose body may grow only 300 points wide, in a view with room for the full column.
+        let page = WelcomePage(id: "narrowBody", title: "A heading",
+                               body: "A body long enough to wrap once it is held narrower than the column.",
+                               caption: "A caption that keeps the column's full width.",
+                               maximumBodyWidth: 300)
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        let controller = UIViewController()
+        controller.view = content
+        let host = ViewHost(controller, size: CGSize(width: 1024, height: 800))
+        defer { host.close() }
+
+        for direction in [UITraitEnvironmentLayoutDirection.leftToRight, .rightToLeft] {
+            content.semanticContentAttribute = direction == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
+            layout(controller)
+
+            // The body keeps to 300 points, while the heading and caption fill the column.
+            let title: UIView = try find("welcome.title.narrowBody", in: content)
+            let labels = descendants(content).compactMap { $0 as? UILabel }
+            let body = try XCTUnwrap(labels.first { $0.attributedText?.string.hasPrefix("A body") == true })
+            let caption = try XCTUnwrap(labels.first { $0.attributedText?.string.hasPrefix("A caption") == true })
+            let titleFrame = title.convert(title.bounds, to: content)
+            let bodyFrame = body.convert(body.bounds, to: content)
+            XCTAssertEqual(bodyFrame.width, 300, accuracy: 0.5)
+            XCTAssertEqual(caption.convert(caption.bounds, to: content).width, titleFrame.width, accuracy: 0.5)
+
+            // The body stays against the heading's leading edge in either direction.
+            if direction == .rightToLeft {
+                XCTAssertEqual(bodyFrame.maxX, titleFrame.maxX, accuracy: 0.5)
+            } else {
+                XCTAssertEqual(bodyFrame.minX, titleFrame.minX, accuracy: 0.5)
+            }
+        }
+    }
+
+    @MainActor
     func testStackedMediaKeepsTheFullWidthUnlessItAsksForLess() throws {
         // One page with default-width media and one whose media asks for 200 points.
         let fullWidth = LifecycleMediaView()

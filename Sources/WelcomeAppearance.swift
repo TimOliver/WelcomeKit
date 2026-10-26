@@ -68,9 +68,9 @@ public struct WelcomeAppearance {
     /// WelcomeKit scales this font using the footnote text style.
     public var captionFont: UIFont = .systemFont(ofSize: 13)
 
-    /// The maximum width of the page content, in points. Defaults to 480.
+    /// The maximum width of the page content, in points. Defaults to 520.
     /// Narrower displays reduce the content width to fit the available space.
-    public var maximumContentWidth: CGFloat = 480
+    public var maximumContentWidth: CGFloat = 520
 
     // MARK: - Creation
 

@@ -89,6 +89,24 @@ internal struct WelcomeSheetLayout: Equatable {
         return space.bounds.width < 700 && space.bounds.height > space.bounds.width
     }
 
+    /// Whether the sheet sets its content and controls further in from its edges. Only a stacked
+    /// sheet on a large screen does. Wide, small portrait, and host-sized sheets, and those at
+    /// accessibility text sizes, keep the standard spacing so their content keeps its room.
+    private var isRoomy: Bool {
+        space != nil && !hasHostPreferredContentSize && !isWide && !usesAccessibilityText && !usesSmallPortraitSheet
+    }
+
+    /// The margins pages keep inside the sheet. A roomy sheet grows to fit its wider margins.
+    var pageMargins: WelcomePageContentView.Margins {
+        isRoomy ? .roomySheet : .standard
+    }
+
+    /// The spacing the sheet keeps around its controls. A roomy sheet sets them further in from
+    /// its edges and further apart, with corners that stay concentric with Back and Skip.
+    var controlSpacing: WelcomeControlsLayout.SheetSpacing {
+        isRoomy ? .roomy : .standard
+    }
+
     /// The actual width available for measuring wrapped text and custom media.
     func width(forContentWidth contentWidth: CGFloat, horizontalMargin: CGFloat) -> CGFloat {
         // Wide sheets use a fixed width; others fit the content and margins, but no less than the default.

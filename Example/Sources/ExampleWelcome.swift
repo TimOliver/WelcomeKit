@@ -39,7 +39,7 @@ enum ExampleWelcome {
         appearance.captionFont = .systemFont(ofSize: 13)
 
         // Keep lines of text to a comfortable reading length on wide screens.
-        appearance.maximumContentWidth = 480
+        appearance.maximumContentWidth = 520
         return appearance
     }
 
@@ -55,7 +55,9 @@ enum ExampleWelcome {
                 id: "welcome",
                 title: heroTitle("Welcome to\nWelcomeKit", accenting: "WelcomeKit"),
                 body: heroBody("A thoughtful first hello for your app. Explore a few features, then make yourself at home."),
-                media: WelcomeMedia { AppIconMediaView() }
+                media: WelcomeMedia { AppIconMediaView() },
+                // Wrap the body to roughly the heading's width on wide screens, rather than the full column.
+                maximumBodyWidth: 460
             ),
 
             // Introduce features with a built-in grid, whose cards zoom in the first time the page settles.

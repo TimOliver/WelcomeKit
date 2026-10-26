@@ -63,15 +63,15 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Layout Constants
 
-    /// The space between the content and each side of the visible region. The controller aligns
-    /// the controls beneath the content with it.
+    /// The usual space between the content and each side of the visible region. The controller aligns
+    /// the controls beneath the content with it. Roomy sheets use wider `margins`.
     static let horizontalMargin: CGFloat = 32
 
     /// The share of the spare vertical space placed above content that fits without scrolling.
     /// Less than half places the content slightly above center, where it looks balanced.
     private static let verticalPositionRatio: CGFloat = 1 / 3
 
-    /// The usual space above and below content tall enough to scroll.
+    /// The usual space above and below content tall enough to scroll. Roomy sheets use taller `margins`.
     static let scrollingPadding: CGFloat = 24
 
     /// The least space above and below content that fits without scrolling. It avoids scrolling
@@ -115,6 +115,36 @@ internal final class WelcomePageContentView: UIView {
     var arrangement: Arrangement = .stacked {
         didSet {
             guard arrangement != oldValue else { return }
+            setNeedsLayout()
+        }
+    }
+
+    // MARK: - Margins
+
+    /// The space a page keeps between its content and the edges of its visible region.
+    struct Margins: Equatable {
+
+        /// The space between the content and each side.
+        var horizontal: CGFloat
+
+        /// The usual space above and below content tall enough to scroll, and the most a page
+        /// keeps when its content fits.
+        var vertical: CGFloat
+
+        /// The margins for phones, full-screen flows, and sheets that need their room for content.
+        static let standard = Margins(horizontal: WelcomePageContentView.horizontalMargin,
+                                      vertical: WelcomePageContentView.scrollingPadding)
+
+        /// The margins for a stacked sheet floating on a large screen, which has room to set its
+        /// content further in from its edges than a phone screen does.
+        static let roomySheet = Margins(horizontal: 56, vertical: 56)
+    }
+
+    /// The space this page keeps around its content. The controller chooses it for its presentation,
+    /// and measures the sheet with the same margins.
+    var margins = Margins.standard {
+        didSet {
+            guard margins != oldValue else { return }
             setNeedsLayout()
         }
     }
@@ -341,8 +371,8 @@ internal final class WelcomePageContentView: UIView {
         // using the width inside the side margins. Media beside the text that's taller than the
         // screen makes the page scroll rather than clipping it.
         let arrangement = resolved(self.arrangement)
-        let width = compositionWidth(arrangement, availableWidth: max(0, visibleBounds.width - Self.horizontalMargin * 2))
-        let mediaHeightLimit = max(0, visibleBounds.height - Self.scrollingPadding * 2)
+        let width = compositionWidth(arrangement, availableWidth: max(0, visibleBounds.width - margins.horizontal * 2))
+        let mediaHeightLimit = max(0, visibleBounds.height - margins.vertical * 2)
 
         // Stacked media and text sit at their snuggest gap on short screens, and further apart as
         // the page has height to spare beyond its usual padding. The gap only takes room the page
@@ -367,8 +397,8 @@ internal final class WelcomePageContentView: UIView {
         // a sliver. Side-by-side columns sit centered; stacked content sits slightly above center.
         let fitsWithoutScrolling = contentHeight + Self.minimumFittingPadding * 2 <= visibleBounds.height
         let padding = fitsWithoutScrolling
-            ? min(Self.scrollingPadding, (visibleBounds.height - contentHeight) / 2)
-            : Self.scrollingPadding
+            ? min(margins.vertical, (visibleBounds.height - contentHeight) / 2)
+            : margins.vertical
 
         // Make the container at least the page's height, and tall enough to scroll the padded content clear.
         let verticalInsets = contentInsets.top + contentInsets.bottom
@@ -524,6 +554,7 @@ internal final class WelcomePageContentView: UIView {
         // Track the column's running height and the widest line it has used so far.
         var height: CGFloat = 0
         var usedWidth: CGFloat = 0
+        let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
 
         // Hidden descriptions contribute neither height nor spacing.
         let labels: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
@@ -534,14 +565,21 @@ internal final class WelcomePageContentView: UIView {
                 height += labels[index - 1] === titleView ? 12 : 16
             }
 
+            // The page may hold its body narrower than the column, against the column's leading edge.
+            var labelWidth = width
+            if label === bodyLabel, let maximumBodyWidth = page.maximumBodyWidth {
+                labelWidth = min(width, max(0, maximumBodyWidth))
+            }
+
             // Measure the label, and only move it when laying out rather than measuring.
-            let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-            let labelHeight = width > 0 ? ceil(size.height) : 0
+            let size = label.sizeThatFits(CGSize(width: labelWidth, height: .greatestFiniteMagnitude))
+            let labelHeight = labelWidth > 0 ? ceil(size.height) : 0
             if let origin {
-                label.setLayoutFrame(CGRect(x: origin.x, y: origin.y + height, width: width, height: labelHeight))
+                let labelX = isRightToLeft ? origin.x + width - labelWidth : origin.x
+                label.setLayoutFrame(CGRect(x: labelX, y: origin.y + height, width: labelWidth, height: labelHeight))
             }
             height += labelHeight
-            usedWidth = max(usedWidth, min(width, ceil(size.width)))
+            usedWidth = max(usedWidth, min(labelWidth, ceil(size.width)))
         }
 
         // Follow the text with the full-width option rows, set further apart from the text than each other.

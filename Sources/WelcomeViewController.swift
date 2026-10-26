@@ -231,13 +231,14 @@ public final class WelcomeViewController: UIViewController {
     ///   fit their side-by-side pages; small portrait sheets cap their height and let pages scroll.
     private func measuredSheetSize(sheetLayout: WelcomeSheetLayout) -> CGSize {
         // Find the sheet's width from the content width and its margins, within the space available.
+        // The pages lay out with these same margins once the sheet takes this size.
+        let margins = sheetLayout.pageMargins
         let maximumContentWidth = max(1, appearance.maximumContentWidth)
-        let width = sheetLayout.width(forContentWidth: maximumContentWidth,
-                                      horizontalMargin: WelcomePageContentView.horizontalMargin)
+        let width = sheetLayout.width(forContentWidth: maximumContentWidth, horizontalMargin: margins.horizontal)
 
         // Measure at the width the presentation will actually grant, so narrowing the sheet
         // accounts for wrapped text. Each page arranges itself exactly as it will lay out.
-        let availableContentWidth = max(0, width - WelcomePageContentView.horizontalMargin * 2)
+        let availableContentWidth = max(0, width - margins.horizontal * 2)
         let arrangement = pageArrangement
         let tallestPage = contentViews.map {
             $0.fittingHeight(forAvailableWidth: availableContentWidth, arrangement: arrangement)
@@ -248,12 +249,12 @@ public final class WelcomeViewController: UIViewController {
         let environment = WelcomeControlsLayout.Environment(
             bounds: CGRect(origin: .zero, size: CGSize(width: width, height: WelcomeSheetLayout.defaultSize.height)),
             safeAreaInsets: view.safeAreaInsets, isCompact: traitCollection.verticalSizeClass == .compact,
-            isSheet: true, isRightToLeft: isRightToLeft
+            isSheet: true, sheetSpacing: sheetLayout.controlSpacing, isRightToLeft: isRightToLeft
         )
         let insets = controlsView.measure(in: environment).contentInsets
 
         // Fit the tallest page and its padding between the controls, within the sheet's size limits.
-        let height = ceil(insets.top + WelcomePageContentView.scrollingPadding * 2 + tallestPage + insets.bottom)
+        let height = ceil(insets.top + margins.vertical * 2 + tallestPage + insets.bottom)
         return sheetLayout.size(width: width, fittingHeight: height)
     }
 
@@ -408,10 +409,13 @@ public final class WelcomeViewController: UIViewController {
 
     /// Rounds the shared background and clips its content while floating as a sheet, concentric
     /// with the inset buttons. Full-screen presentations fill the display without inset corners.
-    /// - Parameter buttonHeight: The height of the navigation buttons in the sheet's corners.
-    private func updateSheetCorners(buttonHeight: CGFloat) {
+    /// - Parameters:
+    ///   - buttonHeight: The height of the navigation buttons in the sheet's corners.
+    ///   - inset: How far the sheet insets those buttons from its edges.
+    private func updateSheetCorners(buttonHeight: CGFloat, inset: CGFloat) {
         // Round the background concentrically with the buttons as a sheet, or square it off when full screen.
-        let radius = isPresentedAsSheet ? WelcomeControlsLayout.sheetCornerRadius(buttonHeight: buttonHeight) : 0
+        let radius = isPresentedAsSheet
+            ? WelcomeControlsLayout.sheetCornerRadius(buttonHeight: buttonHeight, inset: inset) : 0
         presentationBackgroundView.layer.cornerRadius = radius
 
         // Clip the view to the same corners, touching its layer only when the radius changes.
@@ -434,11 +438,15 @@ public final class WelcomeViewController: UIViewController {
     private func layoutControls() {
         // The overlay shares the page viewport, with the root view supplying its safe area and occlusions.
         controlsView.frame = view.bounds
+        // A roomy sheet sets its controls further in and apart, and its corners follow to stay
+        // concentric with Back and Skip.
+        let sheetLayout = self.sheetLayout
+        let spacing = sheetLayout.controlSpacing
         let environment = WelcomeControlsLayout.Environment(view: view, traits: traitCollection,
-                                                            isSheet: isPresentedAsSheet)
+                                                            isSheet: isPresentedAsSheet, sheetSpacing: spacing)
         let layout = controlsView.applyLayout(in: environment)
         let frames = layout.controls
-        updateSheetCorners(buttonHeight: frames.back.height)
+        updateSheetCorners(buttonHeight: frames.back.height, inset: spacing.cornerInset)
 
         // Resize and reposition the pages for the current viewport and reading direction.
         pagingView.isRightToLeft = isRightToLeft
@@ -446,13 +454,16 @@ public final class WelcomeViewController: UIViewController {
 
         // Only an overflowing page may reclaim the navigation row, and it must still clear
         // whichever buttons are visible on that page: Back after the first, and Skip before the last.
+        // Every page shares the sheet's margins, which match those it was measured with.
         let arrangement = pageArrangement
+        let margins = sheetLayout.pageMargins
         for (index, content) in contentViews.enumerated() {
             var obstacles: [CGRect] = []
             if index > 0 { obstacles.append(frames.back) }
             if index < contentViews.count - 1 { obstacles.append(frames.skip) }
             content.geometry = layout.pageGeometry(navigationObstacles: obstacles)
             content.arrangement = arrangement
+            content.margins = margins
         }
 
         // The new insets may change whether content flows beneath the footer.
