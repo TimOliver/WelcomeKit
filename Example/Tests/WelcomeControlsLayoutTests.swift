@@ -244,14 +244,40 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         XCTAssertEqual(widest.controls.primary.minX - widest.controls.skip.maxX, 12, accuracy: 0.001)
     }
 
+    func testTopRowClearsTheWindowControlsInTheirPhysicalCorner() {
+        // A narrow iPad window, as in split screen, with its traffic lights in the top-left corner.
+        let bounds = CGRect(x: 0, y: 0, width: 375, height: 800)
+        let insets = UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0)
+        let windowControls = UIEdgeInsets(top: 24, left: 90, bottom: 20, right: 0)
+
+        // Back moves in 24 points beyond the window's controls, staying level with Skip.
+        let leftToRight = measure(bounds: bounds, safeAreaInsets: insets, compact: false,
+                                  windowControlsInsets: windowControls)
+        XCTAssertEqual(leftToRight.controls.back.minX, 114)
+        XCTAssertEqual(leftToRight.controls.back.minY, leftToRight.controls.skip.minY)
+        XCTAssertEqual(bounds.maxX - leftToRight.controls.skip.maxX, 16)
+
+        // In right-to-left, Skip takes the left corner and moves in instead, while Back keeps its margin.
+        let rightToLeft = measure(bounds: bounds, safeAreaInsets: insets, compact: false, rightToLeft: true,
+                                  windowControlsInsets: windowControls)
+        XCTAssertEqual(rightToLeft.controls.skip.minX, 114)
+        XCTAssertEqual(bounds.maxX - rightToLeft.controls.back.maxX, 16)
+
+        // Without window controls, Back keeps its usual margin.
+        let plain = measure(bounds: bounds, safeAreaInsets: insets, compact: false)
+        XCTAssertEqual(plain.controls.back.minX, 16)
+    }
+
     // MARK: - Fixtures
 
     private func measure(bounds: CGRect, safeAreaInsets: UIEdgeInsets, compact: Bool, sheet: Bool = false,
                          rightToLeft: Bool = false, strip: CGRect? = nil,
-                         occlusions: [CGRect] = [], primaryWidth: CGFloat = 0) -> WelcomeControlsLayout.Result {
+                         occlusions: [CGRect] = [], primaryWidth: CGFloat = 0,
+                         windowControlsInsets: UIEdgeInsets? = nil) -> WelcomeControlsLayout.Result {
         let environment = WelcomeControlsLayout.Environment(
             bounds: bounds, safeAreaInsets: safeAreaInsets, isCompact: compact, isSheet: sheet,
-            isRightToLeft: rightToLeft, verticalBarStrip: strip, occlusions: occlusions
+            isRightToLeft: rightToLeft, verticalBarStrip: strip, occlusions: occlusions,
+            windowControlsInsets: windowControlsInsets
         )
         let measurements = WelcomeControlsLayout.Measurements(
             back: CGSize(width: 44, height: 44), skip: CGSize(width: compact ? 68 : 44, height: 44),

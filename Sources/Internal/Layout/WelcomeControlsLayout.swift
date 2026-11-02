@@ -30,13 +30,13 @@ internal struct WelcomeControlsLayout {
     // MARK: - Shared Metrics
 
     /// The inset that keeps a sheet's controls concentric with its rounded corners.
-    static let sheetCornerInset: CGFloat = 24
+    nonisolated static let sheetCornerInset: CGFloat = 24
 
     /// The usual space between the primary button and the sides and bottom of its surface.
-    static let footerEdgeMargin: CGFloat = 24
+    nonisolated static let footerEdgeMargin: CGFloat = 24
 
     /// The usual space between the page indicator and the primary button below it.
-    static let indicatorGap: CGFloat = 4
+    nonisolated static let indicatorGap: CGFloat = 4
 
     /// The spacing a floating sheet keeps around its controls.
     struct SheetSpacing: Equatable {
@@ -84,7 +84,14 @@ internal struct WelcomeControlsLayout {
         let verticalBarStrip: CGRect?
         let occlusions: [CGRect]
 
+        /// The safe area widened at its top corners to clear the window's controls, such as the
+        /// traffic lights of a windowed iPad app. The top row's buttons stay within it.
+        let windowControlsInsets: UIEdgeInsets
+
         var safeBounds: CGRect { bounds.inset(by: safeAreaInsets) }
+
+        /// The span of the top row that's clear of the window's controls.
+        var windowControlsBounds: CGRect { bounds.inset(by: windowControlsInsets) }
 
         /// A visible system bar needs enough width for a navigation button beside the page.
         var verticalGutter: CGRect? {
@@ -129,15 +136,26 @@ internal struct WelcomeControlsLayout {
             }
             #endif
 
+            // A windowed app's controls sit in a top corner. Adapting the safe area horizontally
+            // keeps the top row at its usual height while moving its edges in beside them. A
+            // floating sheet sits clear of the window's corners, so only a full-screen flow needs this.
+            var windowControlsInsets = view.safeAreaInsets
+            if #available(iOS 26.0, *), !isSheet {
+                windowControlsInsets = view.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal))
+            }
+
             self.init(bounds: bounds, safeAreaInsets: view.safeAreaInsets,
                       isCompact: traits.verticalSizeClass == .compact,
                       isSheet: isSheet, sheetSpacing: sheetSpacing, isRightToLeft: isRightToLeft,
-                      verticalBarStrip: strip, occlusions: occlusions)
+                      verticalBarStrip: strip, occlusions: occlusions,
+                      windowControlsInsets: windowControlsInsets)
         }
 
         /// Also accepts supplied geometry, so unusual screen shapes can be verified independently.
+        /// Without `windowControlsInsets`, the top row only keeps within the safe area.
         init(bounds: CGRect, safeAreaInsets: UIEdgeInsets, isCompact: Bool, isSheet: Bool,
-             sheetSpacing: SheetSpacing = .standard, isRightToLeft: Bool, verticalBarStrip: CGRect? = nil, occlusions: [CGRect] = []) {
+             sheetSpacing: SheetSpacing = .standard, isRightToLeft: Bool, verticalBarStrip: CGRect? = nil, occlusions: [CGRect] = [],
+             windowControlsInsets: UIEdgeInsets? = nil) {
             self.bounds = bounds
             self.safeAreaInsets = safeAreaInsets
             self.isCompact = isCompact
@@ -146,6 +164,7 @@ internal struct WelcomeControlsLayout {
             self.isRightToLeft = isRightToLeft
             self.verticalBarStrip = verticalBarStrip
             self.occlusions = occlusions
+            self.windowControlsInsets = windowControlsInsets ?? safeAreaInsets
         }
     }
 
@@ -409,13 +428,28 @@ internal struct WelcomeControlsLayout {
         let leadingX = safeBounds.minX + sideInset
         let trailingX = safeBounds.maxX - sideInset
 
+        // Moves a button in beside the window's controls when they share its corner. The
+        // controls keep their physical corner, so this applies after mirroring for right-to-left.
+        // Only a side the controls occupy gains the gap, so the other keeps its usual margin.
+        let clearBounds = environment.windowControlsBounds
+        let screenSafeBounds = environment.safeBounds
+        let windowControlsGap: CGFloat = 24
+        let clearMinX = clearBounds.minX > screenSafeBounds.minX ? clearBounds.minX + windowControlsGap : -CGFloat.infinity
+        let clearMaxX = clearBounds.maxX < screenSafeBounds.maxX ? clearBounds.maxX - windowControlsGap : CGFloat.infinity
+        func clearingWindowControls(_ frame: CGRect) -> CGRect {
+            var frame = frame
+            frame.origin.x = max(frame.minX, clearMinX)
+            frame.origin.x = min(frame.minX, clearMaxX - frame.width)
+            return frame
+        }
+
         // Back leads and Skip trails, each centered vertically in the row and mirrored for right-to-left.
-        let back = CGRect(x: leadingX, y: rowTop + (rowHeight - backSize.height) / 2,
-                          width: backSize.width, height: backSize.height)
-            .mirrored(in: safeBounds, when: environment.isRightToLeft)
-        let skip = CGRect(x: trailingX - skipSize.width, y: rowTop + (rowHeight - skipSize.height) / 2,
-                          width: skipSize.width, height: skipSize.height)
-            .mirrored(in: safeBounds, when: environment.isRightToLeft)
+        let back = clearingWindowControls(CGRect(x: leadingX, y: rowTop + (rowHeight - backSize.height) / 2,
+                                                 width: backSize.width, height: backSize.height)
+            .mirrored(in: safeBounds, when: environment.isRightToLeft))
+        let skip = clearingWindowControls(CGRect(x: trailingX - skipSize.width, y: rowTop + (rowHeight - skipSize.height) / 2,
+                                                 width: skipSize.width, height: skipSize.height)
+            .mirrored(in: safeBounds, when: environment.isRightToLeft))
 
         // A sheet keeps its bottom inset. A side gutter uses the usual margin to clear the home
         // indicator even when it fades back in; elsewhere the safe area supplies the clearance.

@@ -65,14 +65,14 @@ internal final class WelcomePageContentView: UIView {
 
     /// The usual space between the content and each side of the visible region. The controller aligns
     /// the controls beneath the content with it. Roomy sheets use wider `margins`.
-    static let horizontalMargin: CGFloat = 32
+    nonisolated static let horizontalMargin: CGFloat = 32
 
     /// The share of the spare vertical space placed above content that fits without scrolling.
     /// Less than half places the content slightly above center, where it looks balanced.
     private static let verticalPositionRatio: CGFloat = 1 / 3
 
     /// The usual space above and below content tall enough to scroll. Roomy sheets use taller `margins`.
-    static let scrollingPadding: CGFloat = 24
+    nonisolated static let scrollingPadding: CGFloat = 24
 
     /// The least space above and below content that fits without scrolling. It avoids scrolling
     /// by only a few points when content nearly fits.
