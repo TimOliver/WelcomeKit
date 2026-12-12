@@ -24,8 +24,9 @@ import BlurUIKit
 import UIKit
 
 /// Centers the presented flow over the app at its preferred content size, within the screen's
-/// safe area, or covers the screen where the width is compact, and blurs and dims the app behind
-/// it either way. The flow rounds its own corners.
+/// safe area, or covers the screen where the width is compact. Either way it blurs and dims the
+/// app behind it, and zooms that app in for as long as the flow is on screen, the way the Home
+/// Screen zooms while an app is open. The flow rounds its own corners.
 @MainActor
 internal final class WelcomeSheetPresentationController: UIPresentationController {
 
@@ -58,6 +59,49 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         dimmingView.removeFromSuperview()
     }
 
+    // MARK: - Backdrop Zoom
+
+    /// The key of the animation that zooms the app behind the flow.
+    static let backdropZoomAnimationKey = "WelcomeKit.backdropZoom"
+
+    /// The presenting view's sublayer transform from before the flow zoomed it, restored as the
+    /// flow leaves, or `nil` while the app isn't zoomed.
+    private var originalBackdropTransform: CATransform3D?
+
+    /// Zooms the app behind the flow in, or back out to where it was, on the spring the flow's own
+    /// zoom uses when animated. Reduce Motion leaves the app at its normal size.
+    ///
+    /// The zoom scales the presenting view's sublayers rather than the view itself. A transform on
+    /// the view would make UIKit resize it wrongly when the window rotates or resizes behind the
+    /// flow; scaling its contents leaves its frame, layout, and safe area untouched.
+    private func setBackdropZoomed(_ zoomed: Bool, animated: Bool) {
+        let layer = presentingViewController.view.layer
+
+        // Find where the zoom is heading: in from the resting transform, or back out to it.
+        let target: CATransform3D
+        if zoomed {
+            guard originalBackdropTransform == nil, !UIAccessibility.isReduceMotionEnabled else { return }
+            originalBackdropTransform = layer.sublayerTransform
+            let scale = WelcomeSheetAnimator.backdropScale
+            target = CATransform3DScale(layer.sublayerTransform, scale, scale, 1)
+        } else {
+            guard let original = originalBackdropTransform else { return }
+            originalBackdropTransform = nil
+            target = original
+        }
+
+        // Start from wherever the app appears right now, so a zoom caught partway carries on smoothly.
+        if animated {
+            let spring = WelcomeSheetAnimator.springAnimation(keyPath: "sublayerTransform")
+            spring.fromValue = NSValue(caTransform3D: layer.presentation()?.sublayerTransform ?? layer.sublayerTransform)
+            spring.toValue = NSValue(caTransform3D: target)
+            layer.add(spring, forKey: Self.backdropZoomAnimationKey)
+        } else {
+            layer.removeAnimation(forKey: Self.backdropZoomAnimationKey)
+        }
+        layer.sublayerTransform = target
+    }
+
     /// The presenting controller's view stays in place, so the app remains visible behind the sheet.
     override var shouldRemovePresentersView: Bool { false }
 
@@ -80,7 +124,7 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         return space.frame(for: presentedViewController.preferredContentSize)
     }
 
-    /// Blurs and dims the app alongside the sheet's arrival.
+    /// Blurs, dims, and zooms the app in alongside the sheet's arrival.
     override func presentationTransitionWillBegin() {
         super.presentationTransitionWillBegin()
         guard let containerView else { return }
@@ -102,26 +146,34 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         animateBackdrop(shown: true)
     }
 
-    /// Fades the backdrop over the transition at a constant rate, like the flow's own fade, rather
-    /// than with the transition coordinator's easing. BlurUIKit paces the blur's radius itself.
+    /// Brings the backdrop in or out with the transition: the app zooms on the flow's own spring,
+    /// while the blur and dimming change at a constant rate over the same time, rather than with
+    /// the transition coordinator's easing. BlurUIKit paces the blur's radius itself.
     /// The coordinator doesn't report the animator's duration from here, so this uses it directly.
     private func animateBackdrop(shown: Bool) {
-        guard presentedViewController.transitionCoordinator?.isAnimated == true else {
+        let animated = presentedViewController.transitionCoordinator?.isAnimated == true
+        setBackdropZoomed(shown, animated: animated)
+        guard animated else {
             setBackdropShown(shown)
             return
         }
 
-        // Arrival matches the flow's fade, while departure lasts as long as the backdrop takes to clear.
-        let duration = shown ? WelcomeSheetAnimator.duration : WelcomeSheetAnimator.backdropClearDuration
-        UIView.animate(withDuration: duration, delay: 0, options: .curveLinear) { [self] in
+        // The blur and dimming take as long as the zoom takes to settle.
+        UIView.animate(withDuration: WelcomeSheetAnimator.duration, delay: 0, options: .curveLinear) { [self] in
             setBackdropShown(shown)
         }
     }
 
+    /// Whether the flow has finished arriving and hasn't started to leave. Only then does a new
+    /// measured size animate.
+    private var isSettled = false
+
     /// Removes the backdrop if the presentation was cancelled.
     override func presentationTransitionDidEnd(_ completed: Bool) {
         super.presentationTransitionDidEnd(completed)
+        isSettled = completed
         if !completed {
+            setBackdropZoomed(false, animated: false)
             removeBackdrop()
         }
     }
@@ -129,14 +181,19 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     /// Clears the blur and dimming alongside the sheet's departure.
     override func dismissalTransitionWillBegin() {
         super.dismissalTransitionWillBegin()
+        isSettled = false
         animateBackdrop(shown: false)
     }
 
-    /// Removes the backdrop once the sheet has gone.
+    /// Removes the backdrop once the sheet has gone, or puts it back if the dismissal was cancelled.
     override func dismissalTransitionDidEnd(_ completed: Bool) {
         super.dismissalTransitionDidEnd(completed)
         if completed {
             removeBackdrop()
+        } else {
+            setBackdropZoomed(true, animated: false)
+            setBackdropShown(true)
+            isSettled = true
         }
     }
 
@@ -173,6 +230,20 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     override func preferredContentSizeDidChange(forChildContentContainer container: UIContentContainer) {
         super.preferredContentSizeDidChange(forChildContentContainer: container)
         guard let containerView, presentedView?.window != nil else { return }
+
+        // The flow measures its pages during its first layout, as it arrives. Its views have no
+        // size yet, so animating then would grow each of them from nothing, even in a presentation
+        // without animation, such as at launch. Until the flow has arrived, it just takes the new size.
+        //
+        // A size that follows the window, rather than the flow's own content, also isn't animated
+        // here. The window settles through several sizes and safe areas as an app launches, which
+        // would otherwise show as the sheet growing into place, and when the window rotates or
+        // resizes later, the sheet's next layout already runs inside the system's own animation.
+        let followsWindow = (presentedViewController as? WelcomeViewController)?.isResizingSheetForWindow ?? false
+        guard isSettled, !followsWindow else {
+            containerView.setNeedsLayout()
+            return
+        }
 
         // Animate the container's next layout pass, so the sheet glides to its new size.
         UIView.animate(withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {

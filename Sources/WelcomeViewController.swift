@@ -201,6 +201,16 @@ public final class WelcomeViewController: UIViewController {
     /// again. Measuring every page is expensive, and layout runs often, such as during swipes.
     private var sheetMeasurementInputs: SheetMeasurementInputs?
 
+    /// The inputs the sheet was last measured with. Unlike `sheetMeasurementInputs`, a change to
+    /// the controls doesn't clear this, so it always tells whether the window has changed since.
+    private var lastSheetMeasurementInputs: SheetMeasurementInputs?
+
+    /// Whether the preferred size being assigned follows a change to the window, such as its size,
+    /// safe area, or shape, or is the flow's first measurement, rather than a change to the flow's
+    /// own content, such as its text size or a button title. The presentation animates only
+    /// content changes itself; the system animates the window's.
+    private(set) var isResizingSheetForWindow = false
+
     /// Sizes the sheet to the flow unless the host chose a size: as wide as the content and its
     /// margins, and tall enough for the tallest page between the controls. Smaller portrait
     /// windows cap that height to leave the app visible around the sheet; taller pages scroll.
@@ -217,6 +227,15 @@ public final class WelcomeViewController: UIViewController {
         )
         guard inputs != sheetMeasurementInputs else { return }
         sheetMeasurementInputs = inputs
+
+        // Note whether the window changed, or only the flow's content, for the presentation's benefit.
+        let previous = lastSheetMeasurementInputs
+        lastSheetMeasurementInputs = inputs
+        isResizingSheetForWindow = previous.map {
+            $0.sheetLayout.space != inputs.sheetLayout.space || $0.verticalSizeClass != inputs.verticalSizeClass
+                || $0.safeAreaInsets != inputs.safeAreaInsets || $0.isRightToLeft != inputs.isRightToLeft
+        } ?? true
+        defer { isResizingSheetForWindow = false }
 
         // Assign only a changed size, since every assignment asks the presentation to lay out again.
         let size = measuredSheetSize(sheetLayout: inputs.sheetLayout)

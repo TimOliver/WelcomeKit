@@ -67,11 +67,13 @@ final class WelcomePresentationTests: XCTestCase {
         let presenting = transitioning.animationController?(forPresented: controller, presenting: presenter, source: presenter)
         let dismissing = transitioning.animationController?(forDismissed: controller)
 
-        // Both exist, with a short arrival and a dismissal that outlasts it.
+        // Both exist, and each lasts as long as the zoom's quick spring takes to settle.
         XCTAssertNotNil(presenting)
         XCTAssertNotNil(dismissing)
-        XCTAssertEqual(presenting?.transitionDuration(using: nil), 0.45)
-        XCTAssertEqual(dismissing?.transitionDuration(using: nil), 1.0, "A sheet's dismissal lasts while the backdrop clears.")
+        XCTAssertEqual(presenting?.transitionDuration(using: nil), WelcomeSheetAnimator.duration)
+        XCTAssertEqual(dismissing?.transitionDuration(using: nil), WelcomeSheetAnimator.duration)
+        XCTAssertGreaterThan(WelcomeSheetAnimator.duration, WelcomeSheetAnimator.fadeDuration)
+        XCTAssertLessThan(WelcomeSheetAnimator.duration, 0.75, "The flow opens and closes briskly.")
     }
 
     // MARK: - Backdrop & Animations
@@ -100,18 +102,24 @@ final class WelcomePresentationTests: XCTestCase {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertTrue(controller.transitionCoordinator?.isAnimated == true)
-        try await Task.sleep(nanoseconds: 100_000_000)
+        try await Task.sleep(nanoseconds: 50_000_000)
     }
 
-    /// Checks the actual Core Animation timing, since linear keyframe interpolation alone
-    /// does not prevent UIKit from applying an eased curve to the whole dismissal.
+    /// Checks the actual Core Animation timing of a dismissal: the fade runs at a constant rate
+    /// for its own short duration, while the zoom follows the spring it shares with the app behind.
     @MainActor
-    private func assertLinearDismissalAnimation(on layer: CALayer, forKey key: String,
-                                                file: StaticString = #filePath, line: UInt = #line) throws {
-        // The animation exists and lasts exactly as long as the backdrop takes to clear.
+    private func assertDismissalAnimation(on layer: CALayer, forKey key: String,
+                                          file: StaticString = #filePath, line: UInt = #line) throws {
         let animation = try XCTUnwrap(layer.animation(forKey: key),
                                       "Missing dismissal animation for \(key)", file: file, line: line)
-        XCTAssertEqual(animation.duration, WelcomeSheetAnimator.backdropClearDuration,
+
+        // The zoom is a spring, which paces itself.
+        guard key == "opacity" else {
+            XCTAssertTrue(animation is CASpringAnimation, "The \(key) dismissal must follow the spring.",
+                          file: file, line: line)
+            return
+        }
+        XCTAssertEqual(animation.duration, WelcomeSheetAnimator.fadeDuration,
                        accuracy: 0.001, file: file, line: line)
 
         // A nil Core Animation timing function means linear pacing. Explicit linear curves
@@ -124,6 +132,111 @@ final class WelcomePresentationTests: XCTestCase {
                                "The \(key) dismissal must not ease in or out.", file: file, line: line)
             }
         }
+    }
+
+    /// The scale the app behind the flow is drawn at, from its view's sublayer transform.
+    @MainActor
+    private func backdropScale(of host: ModalHost) -> CGFloat {
+        host.presenter.view.layer.sublayerTransform.m11
+    }
+
+    @MainActor
+    func testAppBehindTheFlowStaysZoomedInWhileItIsPresented() async throws {
+        try XCTSkipIf(UIAccessibility.isReduceMotionEnabled, "Reduce Motion leaves the app at its normal size.")
+
+        // Present the flow with animation, and sample the app behind it partway through.
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        let presenterLayer = host.presenter.view.layer
+        XCTAssertEqual(backdropScale(of: host), 1)
+        let presentation = Task { await host.present(controller, animated: true) }
+        try await waitForModalAnimation(controller)
+
+        // The app zooms in on a spring, without a transform on its own view, which UIKit lays out.
+        XCTAssertTrue(presenterLayer.animation(forKey: WelcomeSheetPresentationController.backdropZoomAnimationKey)
+                      is CASpringAnimation)
+        let arriving = try XCTUnwrap(presenterLayer.presentation()).sublayerTransform.m11
+        XCTAssertGreaterThan(arriving, 1)
+        XCTAssertLessThan(arriving, WelcomeSheetAnimator.backdropScale)
+        XCTAssertEqual(host.presenter.view.transform, .identity)
+
+        // It stays zoomed in for as long as the flow is on screen.
+        await presentation.value
+        XCTAssertEqual(backdropScale(of: host), WelcomeSheetAnimator.backdropScale, accuracy: 0.0001)
+
+        // Dismissing zooms it back out, and leaves it exactly as it was.
+        let dismissal = Task { await host.dismiss(animated: true) }
+        try await waitForModalAnimation(controller)
+        let departing = try XCTUnwrap(presenterLayer.presentation()).sublayerTransform.m11
+        XCTAssertGreaterThan(departing, 1)
+        XCTAssertLessThan(departing, WelcomeSheetAnimator.backdropScale)
+        await dismissal.value
+        XCTAssertTrue(CATransform3DIsIdentity(presenterLayer.sublayerTransform))
+    }
+
+    @MainActor
+    func testAppBehindTheFlowZoomsWithoutAnimationToo() async throws {
+        try XCTSkipIf(UIAccessibility.isReduceMotionEnabled, "Reduce Motion leaves the app at its normal size.")
+
+        // Presenting without animation, as at launch, still zooms the app behind the flow.
+        let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller, animated: false)
+        XCTAssertEqual(backdropScale(of: host), WelcomeSheetAnimator.backdropScale, accuracy: 0.0001)
+
+        // Dismissing without animation puts the app back as well.
+        await host.dismiss()
+        XCTAssertTrue(CATransform3DIsIdentity(host.presenter.view.layer.sublayerTransform))
+    }
+
+    @MainActor
+    func testSheetPresentedWithoutAnimationAppearsAtItsSizeWithoutResizing() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+
+        // Present the flow as a sheet without animation, as an app does at launch, over a window
+        // large enough that the sheet measures itself wider than the presentation's default.
+        let options = (0..<8).map { WelcomeOption(id: WelcomeOption.ID(rawValue: "option\($0)"), title: "Option \($0)") }
+        let controller = WelcomeViewController(pages: [optionsPage("tall", choices: options)], entrance: nil)
+        let host = try ModalHost()
+        host.window.traitOverrides.horizontalSizeClass = .regular
+        let presentation = Task { await host.present(controller, animated: false) }
+        for _ in 0..<100 where controller.view.window == nil {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertNotEqual(controller.preferredContentSize, WelcomeSheetLayout.defaultSize,
+                          "The page must be tall enough for the sheet to measure a size of its own.")
+
+        // Measuring its pages during the first layout must not make the sheet, or anything inside
+        // it, glide to that size from nothing.
+        for view in [controller.view!] + descendants(controller.view) {
+            let resizing = (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("bounds") || $0.hasPrefix("position") }
+            XCTAssertEqual(resizing, [], "\(type(of: view)) arrives at its size rather than growing into it.")
+        }
+        await presentation.value
+        XCTAssertEqual(controller.view.frame, controller.presentationController?.frameOfPresentedViewInContainerView)
+        await host.dismiss()
+        host.close()
+
+        // At launch the app presents straight after showing its window, before anything has
+        // appeared or been laid out, and the flow must arrive at its size then as well.
+        let launchController = WelcomeViewController(pages: [optionsPage("tall", choices: options)], entrance: nil)
+        let launchHost = try ModalHost()
+        defer { launchHost.close() }
+        launchHost.window.traitOverrides.horizontalSizeClass = .regular
+        launchHost.window.makeKeyAndVisible()
+        launchHost.presenter.present(launchController, animated: false)
+        for _ in 0..<6 {
+            for view in [launchController.view!] + descendants(launchController.view) {
+                let resizing = (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("bounds") || $0.hasPrefix("position") }
+                XCTAssertEqual(resizing, [], "\(type(of: view)) arrives at its size rather than growing into it.")
+            }
+            await Task.yield()
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(launchController.view.frame,
+                       launchController.presentationController?.frameOfPresentedViewInContainerView)
     }
 
     @MainActor
@@ -223,7 +336,7 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertLessThan(arrivingSheet.opacity, 1)
         if !UIAccessibility.isReduceMotionEnabled {
             XCTAssertLessThan(arrivingSheet.transform.m11, 1)
-            XCTAssertGreaterThan(arrivingSheet.transform.m11, 0.9)
+            XCTAssertGreaterThan(arrivingSheet.transform.m11, WelcomeSheetAnimator.flowScale)
         }
 
         // Inside the sheet, the content itself neither fades nor scales separately.
@@ -260,13 +373,13 @@ final class WelcomePresentationTests: XCTestCase {
         let dismissal = Task { await host.dismiss(animated: true) }
         try await waitForModalAnimation(controller)
 
-        // The departing sheet fades as one live group, at a linear pace rather than an eased one.
+        // The departing sheet fades as one live group at a linear pace, shrinking on the spring.
         XCTAssertTrue(sheetLayer.allowsGroupOpacity)
         XCTAssertFalse(sheetLayer.shouldRasterize, "Group opacity must not enable rasterization.")
         XCTAssertFalse(controller.presentationContentView.layer.shouldRasterize)
-        try assertLinearDismissalAnimation(on: controller.view.layer, forKey: "opacity")
+        try assertDismissalAnimation(on: controller.view.layer, forKey: "opacity")
         if !UIAccessibility.isReduceMotionEnabled {
-            try assertLinearDismissalAnimation(on: controller.view.layer, forKey: "transform")
+            try assertDismissalAnimation(on: controller.view.layer, forKey: "transform")
         }
 
         // Once dismissed, the backdrop is gone and the sheet layer's original grouping is restored.
@@ -333,7 +446,7 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertLessThan(arrivingContent.opacity, 1)
         if !UIAccessibility.isReduceMotionEnabled {
             XCTAssertLessThan(arrivingContent.transform.m11, 1)
-            XCTAssertGreaterThan(arrivingContent.transform.m11, 0.9)
+            XCTAssertGreaterThan(arrivingContent.transform.m11, WelcomeSheetAnimator.flowScale)
         } else {
             XCTAssertEqual(arrivingContent.transform.m11, 1)
         }
@@ -391,11 +504,11 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertEqual(departingBackground.frame, controller.view.bounds)
         XCTAssertEqual(background.backgroundColor, backgroundColor)
 
-        // Both fades, and the content's zoom, run at a linear pace.
-        try assertLinearDismissalAnimation(on: background.layer, forKey: "opacity")
-        try assertLinearDismissalAnimation(on: controller.presentationContentView.layer, forKey: "opacity")
+        // Both fades run at a linear pace, and the content's zoom follows the spring.
+        try assertDismissalAnimation(on: background.layer, forKey: "opacity")
+        try assertDismissalAnimation(on: controller.presentationContentView.layer, forKey: "opacity")
         if !UIAccessibility.isReduceMotionEnabled {
-            try assertLinearDismissalAnimation(on: controller.presentationContentView.layer, forKey: "transform")
+            try assertDismissalAnimation(on: controller.presentationContentView.layer, forKey: "transform")
         }
 
         // The content fades out while zooming down, or without zooming when Reduce Motion is on.
@@ -404,7 +517,7 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertLessThan(departingContent.opacity, 1)
         if !UIAccessibility.isReduceMotionEnabled {
             XCTAssertLessThan(departingContent.transform.m11, 1)
-            XCTAssertGreaterThan(departingContent.transform.m11, 0.9)
+            XCTAssertGreaterThan(departingContent.transform.m11, WelcomeSheetAnimator.flowScale)
         } else {
             XCTAssertEqual(departingContent.transform.m11, 1)
         }
