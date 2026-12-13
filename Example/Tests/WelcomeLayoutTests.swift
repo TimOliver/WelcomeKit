@@ -15,8 +15,7 @@ final class WelcomeLayoutTests: XCTestCase {
         defer { host.close() }
         layout(controller)
 
-        // The overlay belongs to the same presentation content as the pager, so both take part
-        // in the controller's zoom and fade while the shared background stays separate.
+        // The overlay, pager, and background zoom and fade as one surface.
         let overlay: UIView = try find("welcome.controls", in: controller.view)
         let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
         XCTAssertTrue(overlay.superview === controller.presentationContentView)

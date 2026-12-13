@@ -7,6 +7,13 @@ import XCTest
 /// Builds pages and drives the hosted controller, shared by every UIKit test suite.
 extension XCTestCase {
 
+    @MainActor
+    func topLeftRadius(of view: UIView) -> CGFloat {
+        if #available(iOS 26.0, *) {
+            return view.effectiveRadius(corner: .topLeft)
+        }
+        return view.layer.cornerRadius
+    }
 
     @MainActor
     func informationPage(_ id: WelcomePage.ID, media: WelcomeMedia? = nil) -> WelcomePage {

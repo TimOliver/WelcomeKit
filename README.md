@@ -93,7 +93,9 @@ The sheet fits the tallest page and the controls, within the window's safe area.
 - Windows shorter than 800 points use a sheet up to 736 points wide and fit its height to the content. Media sits beside the text unless accessibility text needs the full width.
 - Set `preferredContentSize` before presenting to choose your own size and bypass the automatic sheet proportions.
 
-Animated presentations zoom and fade the sheet as a unit. Full-screen presentations zoom only the content while the background fades at full size. The app behind the flow zooms in, blurs, and dims until dismissal. When the host dismisses the flow after Get Started, a slower zoom and fade reveal the app. Skip keeps the usual quick dismissal. Reduce Motion uses a short fade for both.
+The background and content zoom and fade together in both layouts. On iOS 26 and later, the full-screen view follows each corner of its window. Earlier versions use the bottom safe area inset to approximate rounded corners during the zoom.
+
+The app behind the flow zooms in, blurs, and dims until dismissal. When the host dismisses the flow after Get Started, a slower zoom and fade reveal the app. Skip keeps the usual quick dismissal. Reduce Motion uses a short fade for both.
 
 ### Navigation and completion
 

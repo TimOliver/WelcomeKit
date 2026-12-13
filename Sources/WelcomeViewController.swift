@@ -255,24 +255,8 @@ public final class WelcomeViewController: UIViewController {
 
     // MARK: - Presentation
 
-    /// The shared background behind every page and control. It stays at screen size during a
-    /// full-screen transition, and follows the rounded surface when the flow floats as a sheet.
-    internal let presentationBackgroundView: UIView = {
-        let view = UIView()
-        view.isUserInteractionEnabled = false
-        view.isAccessibilityElement = false
-        view.layer.cornerCurve = .continuous
-        return view
-    }()
-
-    /// Holds the pages and controls separately from the shared background. Full-screen
-    /// transitions scale this content while the background continues to cover the screen.
-    /// Normally its layers composite individually; dismissal temporarily flattens them for a clean fade.
-    internal let presentationContentView: UIView = {
-        let view = UIView()
-        view.layer.allowsGroupOpacity = false
-        return view
-    }()
+    /// The background, pages, and controls share one surface inside the controller's rounded edges.
+    internal let presentationContentView = UIView()
 
     /// Completion is only possible on the final page, where Skip is unavailable.
     internal var didComplete: Bool { state.isFinished && state.isLastPage }
@@ -294,13 +278,13 @@ public final class WelcomeViewController: UIViewController {
         // Apply the host's appearance before configuring child views.
         view.backgroundColor = .clear
         view.isOpaque = false
-        presentationBackgroundView.backgroundColor = appearance.backgroundColor
+        view.clipsToBounds = true
+        view.layer.cornerCurve = .continuous
+        presentationContentView.backgroundColor = appearance.backgroundColor
         if let tintColor = appearance.tintColor {
             view.tintColor = tintColor
         }
 
-        // Layer the shared background beneath the container for the pages and controls.
-        view.addSubview(presentationBackgroundView)
         view.addSubview(presentationContentView)
 
         // Configure and scale all of the views
@@ -390,10 +374,7 @@ public final class WelcomeViewController: UIViewController {
     }
 
     private func layoutFlow() {
-        // Bounds and center remain well-defined while the presentation scales the content.
-        // All page and control frames still use the root view's coordinates and safe area.
-        presentationBackgroundView.frame = view.bounds
-        presentationContentView.setLayoutFrame(view.bounds)
+        presentationContentView.frame = view.bounds
 
         // Lay out the controls and pages, then fit the sheet to them. The sheet's container is known by
         // now, including resizes that keep the same size class, and trait changes have reached every page.
@@ -443,20 +424,19 @@ public final class WelcomeViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    /// Rounds the shared background and clips its content while floating as a sheet, concentric
-    /// with the buttons inset from its edges. Full-screen presentations fill the display without
-    /// inset corners.
-    private func updateSheetCorners(buttonHeight: CGFloat, in environment: WelcomeControlsLayout.Environment) {
-        // Round the background concentrically with the buttons as a sheet, or square it off when full screen.
-        let radius = environment.isSheet
-            ? WelcomeControlsLayout.sheetCornerRadius(buttonHeight: buttonHeight, inset: environment.sheetSpacing.cornerInset) : 0
-        presentationBackgroundView.layer.cornerRadius = radius
-
-        // Clip the view to the same corners, touching its layer only when the radius changes.
-        guard view.layer.cornerRadius != radius else { return }
-        view.layer.cornerRadius = radius
-        view.layer.cornerCurve = .continuous
-        view.layer.masksToBounds = radius > 0
+    /// Match each window corner at full size. Floating sheets stay concentric with their buttons.
+    private func updateCorners(buttonHeight: CGFloat, in environment: WelcomeControlsLayout.Environment) {
+        let radius = WelcomeControlsLayout.sheetCornerRadius(buttonHeight: buttonHeight,
+                                                             inset: environment.sheetSpacing.cornerInset)
+        if #available(iOS 26.0, *) {
+            let corners = UICornerConfiguration.corners(radius: environment.isSheet
+                ? .fixed(Double(radius)) : .containerConcentric())
+            if view.cornerConfiguration != corners {
+                view.cornerConfiguration = corners
+            }
+        } else {
+            view.layer.cornerRadius = environment.isSheet ? radius : 0
+        }
     }
 
     /// How pages arrange their media and text. Short screens, which share one compact bar for the
@@ -479,7 +459,7 @@ public final class WelcomeViewController: UIViewController {
                                                             sheetSpacing: sheetLayout.controlSpacing)
         let layout = controlsView.applyLayout(in: environment)
         let frames = layout.controls
-        updateSheetCorners(buttonHeight: frames.back.height, in: environment)
+        updateCorners(buttonHeight: frames.back.height, in: environment)
 
         // Resize and reposition the pages for the current viewport and reading direction.
         pagingView.isRightToLeft = isRightToLeft

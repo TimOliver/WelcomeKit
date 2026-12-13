@@ -23,9 +23,8 @@
 
 import UIKit
 
-/// The flow and the app behind it zoom together. A sheet scales as a whole, while full-screen
-/// presentations scale only their content over a stationary background. Reduce Motion keeps
-/// only the short fade.
+/// The flow zooms and fades as one rounded surface, both full screen and in a sheet.
+/// The app behind it zooms in step. Reduce Motion keeps only the short fade.
 @MainActor
 internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTransitioning {
 
@@ -99,39 +98,22 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
         let shrunk = CGAffineTransform(scaleX: Self.flowScale, y: Self.flowScale)
         let container = context.containerView
-        let frame = isPresenting ? context.finalFrame(for: controller) : view.frame
 
         // An arriving flow is added to the container at its final frame and laid out before animating.
         if isPresenting {
-            view.frame = frame
+            view.frame = context.finalFrame(for: controller)
             container.addSubview(view)
             view.layoutIfNeeded()
         }
 
-        // The full-screen background never scales. It fades independently of the
-        // transparent content, which can flatten for dismissal without including the background.
-        let welcomeController = controller as? WelcomeViewController
-        let content = frame == container.bounds
-            ? welcomeController?.presentationContentView : nil
-        let background = content != nil ? welcomeController?.presentationBackgroundView : nil
-        let animatedView = content ?? view
-
-        // Record the original state, so it can be restored however the transition ends.
-        let originalBackgroundAlpha = background?.alpha ?? 1
-        let originalAlpha = animatedView.alpha
-        let originalTransform = animatedView.transform
-        let layer = animatedView.layer
+        let originalAlpha = view.alpha
+        let originalTransform = view.transform
+        let layer = view.layer
         let originalGroupOpacity = layer.allowsGroupOpacity
-
-        // Shows or hides the animated view and its background together.
-        let setVisible = { (visible: Bool) in
-            animatedView.alpha = visible ? originalAlpha : 0
-            background?.alpha = visible ? originalBackgroundAlpha : 0
-        }
 
         // Start an arriving flow hidden, or prepare a departing one for a clean fade.
         if isPresenting {
-            setVisible(false)
+            view.alpha = 0
         } else {
             // Composite overlapping artwork and controls together before applying the fade.
             layer.allowsGroupOpacity = true
@@ -147,8 +129,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             }
 
             // Return the animated view to its original state before handing control back to UIKit.
-            animatedView.transform = originalTransform
-            setVisible(true)
+            view.alpha = originalAlpha
             if !isPresenting {
                 layer.allowsGroupOpacity = originalGroupOpacity
             }
@@ -157,7 +138,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
         // The fade runs at a constant rate either way, and finishes before the zoom settles.
         let fade = UIViewPropertyAnimator(duration: timing.fadeDuration, curve: .linear) { [isPresenting] in
-            setVisible(isPresenting)
+            view.alpha = isPresenting ? originalAlpha : 0
         }
 
         // With Reduce Motion the fade is the whole transition, so its end completes it.
@@ -179,8 +160,19 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         fade.startAnimation()
         CATransaction.begin()
         CATransaction.setCompletionBlock(completion)
-        animatedView.transform = end
+        // Keep the model at full size so UIKit resolves concentric corners against the window
+        // even as the presentation layer shrinks. The view is fully transparent by the end.
         layer.add(zoom, forKey: "transform")
+
+        // Older UIKit has no window corner geometry. Estimate rounding from the bottom inset
+        // only during a full-screen zoom so the resting view always covers the display.
+        if #unavailable(iOS 26.0), view.frame == container.bounds, view.safeAreaInsets.bottom > 0 {
+            let radius = view.safeAreaInsets.bottom
+            let corners = timing.springAnimation(keyPath: "cornerRadius")
+            corners.fromValue = isPresenting ? radius : 0
+            corners.toValue = isPresenting ? 0 : radius
+            layer.add(corners, forKey: "cornerRadius")
+        }
         CATransaction.commit()
     }
 }
