@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		0A05A59CC3C4B571B46FC1C3 /* WelcomeNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8F3417388FB5ED8D04A758 /* WelcomeNavigationTests.swift */; };
-		21EED5686CC70D74DDE7CEEE /* LinkRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9AB656AEEDC9CC80D882F31 /* LinkRowView.swift */; };
 		369C62C5C5EB4740EFD7B7DE /* WelcomeMediaEntranceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1058F064BA93E69B25DA0B68 /* WelcomeMediaEntranceTests.swift */; };
 		3A208B5B71F0059D12AC5B3D /* WelcomePageContentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E3B789F5AF1EA71D6FA06F3 /* WelcomePageContentTests.swift */; };
 		3CA716BA341C13A7E50708F7 /* DemoHomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2934BA2B9869B04DFE62EA1D /* DemoHomeViewController.swift */; };
@@ -78,7 +77,6 @@
 		C86E8406E553EF97A25B09D4 /* AppTileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTileView.swift; sourceTree = "<group>"; };
 		D06449C733F63360DAA4499A /* ExampleWelcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExampleWelcome.swift; sourceTree = "<group>"; };
 		D2D40DA52AF784DCC963AEAD /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		D9AB656AEEDC9CC80D882F31 /* LinkRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkRowView.swift; sourceTree = "<group>"; };
 		DA8F3417388FB5ED8D04A758 /* WelcomeNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeNavigationTests.swift; sourceTree = "<group>"; };
 		E3DD4CCDDD378382D83C21E6 /* WelcomeKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = WelcomeKit; path = ..; sourceTree = SOURCE_ROOT; };
 		EE131AEE4DD91A8B8C032A2B /* WelcomeTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeTestSupport.swift; sourceTree = "<group>"; };
@@ -144,7 +142,6 @@
 			isa = PBXGroup;
 			children = (
 				C86E8406E553EF97A25B09D4 /* AppTileView.swift */,
-				D9AB656AEEDC9CC80D882F31 /* LinkRowView.swift */,
 				BFA59358BB2659FCB854391B /* SampleCardView.swift */,
 			);
 			path = Components;
@@ -316,7 +313,6 @@
 				9A285F9E3A91513FB60E0818 /* ExampleCoordinator.swift in Sources */,
 				F2A4C05DA0F087F72CD7AF35 /* ExampleTheme.swift in Sources */,
 				B9E3387E5E303D05B075F302 /* ExampleWelcome.swift in Sources */,
-				21EED5686CC70D74DDE7CEEE /* LinkRowView.swift in Sources */,
 				7C084F9597BD8A392BFAA784 /* SampleCardView.swift in Sources */,
 				4E9AB7071A90F51A394D1C76 /* SampleCardsView.swift in Sources */,
 				A2CD5689A93A190CA0EFEC7E /* SceneDelegate.swift in Sources */,

@@ -74,7 +74,7 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     /// The zoom scales the presenting view's sublayers rather than the view itself. A transform on
     /// the view would make UIKit resize it wrongly when the window rotates or resizes behind the
     /// flow; scaling its contents leaves its frame, layout, and safe area untouched.
-    private func setBackdropZoomed(_ zoomed: Bool, animated: Bool) {
+    private func setBackdropZoomed(_ zoomed: Bool, timing: WelcomeSheetAnimator.Timing?) {
         let layer = presentingViewController.view.layer
 
         // Find where the zoom is heading: in from the resting transform, or back out to it.
@@ -91,8 +91,8 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         }
 
         // Start from wherever the app appears right now, so a zoom caught partway carries on smoothly.
-        if animated {
-            let spring = WelcomeSheetAnimator.springAnimation(keyPath: "sublayerTransform")
+        if let timing, !UIAccessibility.isReduceMotionEnabled {
+            let spring = timing.springAnimation(keyPath: "sublayerTransform")
             spring.fromValue = NSValue(caTransform3D: layer.presentation()?.sublayerTransform ?? layer.sublayerTransform)
             spring.toValue = NSValue(caTransform3D: target)
             layer.add(spring, forKey: Self.backdropZoomAnimationKey)
@@ -145,13 +145,14 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     /// The app zooms on the flow's spring while blur and dimming follow its shorter linear fade.
     private func animateBackdrop(shown: Bool) {
         let animated = presentedViewController.transitionCoordinator?.isAnimated == true
-        setBackdropZoomed(shown, animated: animated)
+        let timing: WelcomeSheetAnimator.Timing = shown ? .standard : .dismissal(of: presentedViewController)
+        setBackdropZoomed(shown, timing: animated ? timing : nil)
         guard animated else {
             setBackdropShown(shown)
             return
         }
 
-        UIView.animate(withDuration: WelcomeSheetAnimator.fadeDuration, delay: 0, options: .curveLinear) { [self] in
+        UIView.animate(withDuration: timing.fadeDuration, delay: 0, options: .curveLinear) { [self] in
             setBackdropShown(shown)
         }
     }
@@ -160,7 +161,7 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     override func presentationTransitionDidEnd(_ completed: Bool) {
         super.presentationTransitionDidEnd(completed)
         if !completed {
-            setBackdropZoomed(false, animated: false)
+            setBackdropZoomed(false, timing: nil)
             removeBackdrop()
         }
     }
@@ -177,7 +178,7 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         if completed {
             removeBackdrop()
         } else {
-            setBackdropZoomed(true, animated: false)
+            setBackdropZoomed(true, timing: nil)
             setBackdropShown(true)
         }
     }

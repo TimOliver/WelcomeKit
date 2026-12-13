@@ -68,13 +68,60 @@ final class WelcomePresentationTests: XCTestCase {
         let dismissing = transitioning.animationController?(forDismissed: controller)
 
         // Only the zoom continues past the first third of the transition.
-        let duration = UIAccessibility.isReduceMotionEnabled
-            ? WelcomeSheetAnimator.fadeDuration : WelcomeSheetAnimator.duration
+        let standard = WelcomeSheetAnimator.Timing.standard
+        let duration = UIAccessibility.isReduceMotionEnabled ? standard.fadeDuration : standard.duration
         XCTAssertEqual(presenting?.transitionDuration(using: nil), duration)
         XCTAssertEqual(dismissing?.transitionDuration(using: nil), duration)
-        XCTAssertLessThan(WelcomeSheetAnimator.fadeDuration, WelcomeSheetAnimator.duration / 3)
-        XCTAssertGreaterThan(WelcomeSheetAnimator.duration, 0.75, "Leave room for the zoom to settle.")
-        XCTAssertLessThanOrEqual(WelcomeSheetAnimator.duration, 1)
+        XCTAssertLessThan(standard.fadeDuration, standard.duration / 3)
+        XCTAssertGreaterThan(standard.duration, 0.75, "Leave room for the zoom to settle.")
+        XCTAssertLessThanOrEqual(standard.duration, 1)
+
+        // The foreground travels farther than the app behind it on the same spring.
+        XCTAssertGreaterThan(1 - WelcomeSheetAnimator.flowScale, WelcomeSheetAnimator.backdropScale - 1)
+    }
+
+    @MainActor
+    func testGetStartedSlowsTheWholeRevealWhileSkipKeepsTheOriginalTiming() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
+        let standard = WelcomeSheetAnimator.Timing.standard
+        let completion = WelcomeSheetAnimator.Timing.completion
+        XCTAssertEqual(standard.fadeDuration, 0.18)
+        XCTAssertGreaterThan(completion.fadeDuration, standard.fadeDuration)
+        XCTAssertGreaterThan(completion.duration, standard.duration)
+        XCTAssertLessThan(completion.fadeDuration, completion.duration / 3)
+
+        for width in [UIUserInterfaceSizeClass.compact, .regular] {
+            for complete in [false, true] {
+                let host = try ModalHost()
+                defer { host.close() }
+                host.window.traitOverrides.horizontalSizeClass = width
+                let pages = complete ? [informationPage("last")] : [informationPage("first"), informationPage("last")]
+                let controller = WelcomeViewController(pages: pages, entrance: nil)
+                await host.present(controller)
+                let container = try XCTUnwrap(controller.presentationController?.containerView)
+                let flow = width == .compact ? controller.presentationContentView.layer : controller.view.layer
+
+                // The host may dismiss later, after it has processed the outcome.
+                try tap(complete ? "welcome.primary" : "welcome.skip", in: controller)
+                let dismissal = Task { await host.dismiss(animated: true) }
+                try await waitForModalAnimation(controller)
+
+                let timing = complete && !UIAccessibility.isReduceMotionEnabled ? completion : standard
+                try assertBackdropFade(in: container, timing: timing)
+                try assertTransitionAnimation(on: flow, forKey: "opacity", timing: timing)
+                if width == .compact {
+                    try assertTransitionAnimation(on: controller.presentationBackgroundView.layer,
+                                                  forKey: "opacity", timing: timing)
+                }
+                if !UIAccessibility.isReduceMotionEnabled {
+                    try assertTransitionAnimation(on: flow, forKey: "transform", timing: timing)
+                    let key = WelcomeSheetPresentationController.backdropZoomAnimationKey
+                    try assertTransitionAnimation(on: host.presenter.view.layer, forKey: key, timing: timing)
+                }
+                await dismissal.value
+                XCTAssertTrue(CATransform3DIsIdentity(host.presenter.view.layer.sublayerTransform))
+            }
+        }
     }
 
     // MARK: - Backdrop & Animations
@@ -114,6 +161,7 @@ final class WelcomePresentationTests: XCTestCase {
     /// for its own short duration, while the zoom follows the spring it shares with the app behind.
     @MainActor
     private func assertTransitionAnimation(on layer: CALayer, forKey key: String,
+                                           timing: WelcomeSheetAnimator.Timing = .standard,
                                           file: StaticString = #filePath, line: UInt = #line) throws {
         let animation = try XCTUnwrap(layer.animation(forKey: key),
                                       "Missing transition animation for \(key)", file: file, line: line)
@@ -121,7 +169,7 @@ final class WelcomePresentationTests: XCTestCase {
         // Both zooms start in motion and settle together without overshooting.
         if key == "transform" || key == WelcomeSheetPresentationController.backdropZoomAnimationKey {
             let spring = try XCTUnwrap(animation as? CASpringAnimation, file: file, line: line)
-            XCTAssertEqual(spring.duration, WelcomeSheetAnimator.duration, accuracy: 0.001, file: file, line: line)
+            XCTAssertEqual(spring.duration, timing.duration, accuracy: 0.001, file: file, line: line)
             XCTAssertGreaterThan(spring.initialVelocity, 0, file: file, line: line)
             XCTAssertEqual(spring.initialVelocity, (spring.stiffness / spring.mass).squareRoot(),
                            accuracy: 0.001, file: file, line: line)
@@ -129,15 +177,15 @@ final class WelcomePresentationTests: XCTestCase {
                            accuracy: 0.001, file: file, line: line)
             return
         }
-        XCTAssertEqual(animation.duration, WelcomeSheetAnimator.fadeDuration,
+        XCTAssertEqual(animation.duration, timing.fadeDuration,
                        accuracy: 0.001, file: file, line: line)
 
         // A nil Core Animation timing function means linear pacing. Explicit linear curves
         // have both Bezier control points on the diagonal, so input and output advance equally.
-        if let timing = animation.timingFunction {
+        if let curve = animation.timingFunction {
             for index in 1...2 {
                 var point: [Float] = [0, 0]
-                timing.getControlPoint(at: index, values: &point)
+                curve.getControlPoint(at: index, values: &point)
                 XCTAssertEqual(point[0], point[1], accuracy: 0.0001,
                                "The \(key) animation must not ease in or out.", file: file, line: line)
             }
@@ -146,12 +194,12 @@ final class WelcomePresentationTests: XCTestCase {
 
     /// The blur and dimming must finish alongside the flow's opacity in both directions.
     @MainActor
-    private func assertBackdropFade(in container: UIView) throws {
+    private func assertBackdropFade(in container: UIView, timing: WelcomeSheetAnimator.Timing = .standard) throws {
         let blur = try XCTUnwrap(container.subviews.first as? UIVisualEffectView)
         let backdrop = try XCTUnwrap(backdropLayer(of: blur))
-        try assertTransitionAnimation(on: backdrop, forKey: "filters.gaussianBlur.inputRadius")
+        try assertTransitionAnimation(on: backdrop, forKey: "filters.gaussianBlur.inputRadius", timing: timing)
         let dimming = try XCTUnwrap(container.subviews.dropFirst().first)
-        try assertTransitionAnimation(on: dimming.layer, forKey: "opacity")
+        try assertTransitionAnimation(on: dimming.layer, forKey: "opacity", timing: timing)
     }
 
     /// The scale the app behind the flow is drawn at, from its view's sublayer transform.

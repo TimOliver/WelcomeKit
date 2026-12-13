@@ -43,7 +43,7 @@ internal final class WelcomeSheetTransitioningDelegate: NSObject, UIViewControll
 
     /// The flow shrinks and fades away as it's dismissed.
     func animationController(forDismissed dismissed: UIViewController) -> (any UIViewControllerAnimatedTransitioning)? {
-        WelcomeSheetAnimator(isPresenting: false)
+        WelcomeSheetAnimator(isPresenting: false, timing: .dismissal(of: dismissed))
     }
 }
 

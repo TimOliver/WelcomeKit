@@ -301,7 +301,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
     func testListTilesFollowTheTintUnlessTheItemHasItsOwn() throws {
         let (list, window) = hosted(WelcomeMedia.list([
             WelcomeMediaItem(title: "Files", subtitle: "Your documents", systemImage: "folder"),
-            WelcomeMediaItem(title: "Links", systemImage: "link", tintColor: .systemGreen)
+            WelcomeMediaItem(title: "Photos", systemImage: "photo.fill", tintColor: .systemIndigo)
         ]).makeView())
         defer { window.isHidden = true }
         window.tintColor = .systemOrange
@@ -309,10 +309,10 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         // Each row's content is one VoiceOver stop, and an untinted tile follows the inherited tint.
         let rows = list.subviews.compactMap { $0 as? WelcomeCellView }
         XCTAssertEqual(rows[0].content.accessibilityLabel, "Files. Your documents")
-        XCTAssertEqual(rows[1].content.accessibilityLabel, "Links")
+        XCTAssertEqual(rows[1].content.accessibilityLabel, "Photos")
         let tiles = rows.map { descendants($0.content).compactMap { $0 as? UIImageView }.first }
         XCTAssertEqual(tiles[0]?.backgroundColor, .systemOrange)
-        XCTAssertEqual(tiles[1]?.backgroundColor, .systemGreen)
+        XCTAssertEqual(tiles[1]?.backgroundColor, .systemIndigo)
     }
 
     // MARK: - Custom Cells

@@ -274,6 +274,9 @@ public final class WelcomeViewController: UIViewController {
         return view
     }()
 
+    /// Completion is only possible on the final page, where Skip is unavailable.
+    internal var didComplete: Bool { state.isFinished && state.isLastPage }
+
     /// Supplies the centered sheet the flow presents itself in by default.
     private let sheetTransitioning = WelcomeSheetTransitioningDelegate()
 

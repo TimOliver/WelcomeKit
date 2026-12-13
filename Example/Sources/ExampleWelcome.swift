@@ -76,26 +76,20 @@ enum ExampleWelcome {
                 ])
             ),
 
-            // Show illustrative content sources in a list, whose rows grow in one after another,
-            // and lead into the optional starter projects. The first two rows are the built-in
-            // item content; the last is the example's own link preview, in a card of its own color.
+            // Show content sources with the built-in list.
             WelcomePage(
                 id: "content",
                 title: "Bring everything together",
-                body: "Your ideas can start anywhere. Keep useful files, favorite photos, and interesting links close at hand.",
+                body: "Your ideas can start anywhere. Keep your files, photos, and videos close at hand.",
                 caption: "These sources illustrate an onboarding page. This example doesn’t import your content.",
-                media: WelcomeMedia(styledBy: { appearance in
-                    let files = WelcomeMediaItem(title: "Files", subtitle: "iCloud Drive and your file providers",
-                                                 systemImage: "folder.fill", tintColor: .systemBlue)
-                    let photos = WelcomeMediaItem(title: "Photos", subtitle: "Images that capture your ideas",
-                                                  systemImage: "photo.fill", tintColor: .systemIndigo)
-                    return WelcomeListView(cells: [
-                        WelcomeCell(content: WelcomeListItemView(item: files, appearance: appearance)),
-                        WelcomeCell(content: WelcomeListItemView(item: photos, appearance: appearance)),
-                        WelcomeCell(content: LinkRowView(),
-                                    backgroundColor: UIColor.systemGreen.withAlphaComponent(0.16), cornerRadius: 22)
-                    ], appearance: appearance)
-                })
+                media: .list([
+                    WelcomeMediaItem(title: "Files", subtitle: "iCloud Drive and your file providers",
+                                     systemImage: "folder.fill", tintColor: .systemBlue),
+                    WelcomeMediaItem(title: "Photos", subtitle: "Images that capture your ideas",
+                                     systemImage: "photo.fill", tintColor: .systemIndigo),
+                    WelcomeMediaItem(title: "Videos", subtitle: "Clips from your camera roll",
+                                     systemImage: "video.fill", tintColor: .systemGreen)
+                ])
             ),
 
             // Keep the sample choice pending until the user taps Get Started.

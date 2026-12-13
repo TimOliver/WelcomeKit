@@ -268,7 +268,7 @@ internal final class WelcomeControlsView: UIView {
         // Waiting before creating the animator keeps the invisible controls untappable during
         // the delay. An animator's delay would apply their final model opacity immediately.
         let delay = max(0, entranceDuration - 0.4)
-        let fadeDuration = min(0.6, entranceDuration)
+        let fadeDuration = min(0.9, entranceDuration)
         entranceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled, let self else { return }

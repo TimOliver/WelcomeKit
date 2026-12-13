@@ -216,6 +216,30 @@ final class WelcomeEntranceTests: XCTestCase {
     }
 
     @MainActor
+    func testContinueFadesInWithThePageIndicatorAndSkip() async throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("VoiceOver skips the controls' entrance.")
+        }
+        let controller = WelcomeViewController(pages: [informationPage("first"), informationPage("second")])
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let progress: UIPageControl = try find("welcome.progress", in: controller.view)
+        let skip = try navigationButton("welcome.skip", in: controller)
+
+        for _ in 0..<100 where primary.layer.animation(forKey: "opacity") == nil {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        // Reduce Motion caps the whole entrance at a short fade.
+        let duration = UIAccessibility.isReduceMotionEnabled ? 0.4 : 0.9
+        for control in [primary, progress, skip] {
+            let fade = try XCTUnwrap(control.layer.animation(forKey: "opacity"), control.accessibilityIdentifier ?? "")
+            XCTAssertEqual(fade.duration, duration, accuracy: 0.001)
+        }
+    }
+
+    @MainActor
     func testLeavingTheFirstPageDuringItsEntranceShowsTheFooterImmediately() throws {
         guard !UIAccessibility.isVoiceOverRunning else {
             throw XCTSkip("The entrance animation is skipped while VoiceOver is running.")

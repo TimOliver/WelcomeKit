@@ -93,7 +93,7 @@ The sheet fits the tallest page and the controls, within the window's safe area.
 - Windows shorter than 800 points use a sheet up to 736 points wide and fit its height to the content. Media sits beside the text unless accessibility text needs the full width.
 - Set `preferredContentSize` before presenting to choose your own size and bypass the automatic sheet proportions.
 
-Animated presentations zoom and fade the sheet as a unit. Full-screen presentations zoom only the content while the background fades at full size. The app behind the flow zooms in, blurs, and dims until dismissal. Reduce Motion skips the zooms.
+Animated presentations zoom and fade the sheet as a unit. Full-screen presentations zoom only the content while the background fades at full size. The app behind the flow zooms in, blurs, and dims until dismissal. When the host dismisses the flow after Get Started, a slower zoom and fade reveal the app. Skip keeps the usual quick dismissal. Reduce Motion uses a short fade for both.
 
 ### Navigation and completion
 
@@ -118,8 +118,10 @@ let features = WelcomeMedia.grid([
 let sources = WelcomeMedia.list([
     WelcomeMediaItem(title: "Files", subtitle: "iCloud Drive and your file providers",
                      systemImage: "folder.fill", tintColor: .systemBlue),
-    WelcomeMediaItem(title: "Links", subtitle: "Inspiration from around the web",
-                     systemImage: "link", tintColor: .systemGreen)
+    WelcomeMediaItem(title: "Photos", subtitle: "Images that capture your ideas",
+                     systemImage: "photo.fill", tintColor: .systemIndigo),
+    WelcomeMediaItem(title: "Videos", subtitle: "Clips from your camera roll",
+                     systemImage: "video.fill", tintColor: .systemGreen)
 ])
 ```
 
@@ -131,7 +133,7 @@ The grid and list are also available as `WelcomeGridView` and `WelcomeListView` 
 let sources = WelcomeMedia(styledBy: { appearance in
     WelcomeListView(cells: [
         WelcomeCell(content: WelcomeListItemView(item: files, appearance: appearance)),
-        WelcomeCell(content: SourceRow(link), backgroundColor: .systemIndigo, cornerRadius: 20)
+        WelcomeCell(content: SourceRow(photos), backgroundColor: .systemIndigo, cornerRadius: 20)
     ], appearance: appearance)
 })
 ```

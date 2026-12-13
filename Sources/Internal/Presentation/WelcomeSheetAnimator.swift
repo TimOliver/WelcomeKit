@@ -23,52 +23,59 @@
 
 import UIKit
 
-/// Opens and closes the flow the way the Home Screen opens and closes an app. Arriving, the flow
-/// zooms up from noticeably smaller on a quick spring while it fades in; leaving, it shrinks back
-/// on the same spring while it fades out. The presentation controller zooms the app behind the
-/// flow in and out on that spring too, so both move as one gesture. A sheet scales as a whole;
-/// full-screen presentations scale only their content over a stationary background.
-/// Reduce Motion keeps only the fade.
+/// The flow and the app behind it zoom together. A sheet scales as a whole, while full-screen
+/// presentations scale only their content over a stationary background. Reduce Motion keeps
+/// only the short fade.
 @MainActor
 internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTransitioning {
 
     // MARK: - Timing
 
-    /// Start at the critically damped spring's natural frequency in units of travel per second.
-    /// The zoom moves fastest at the first frame and eases out without overshooting.
-    private static let initialVelocity: CGFloat = 8
-    private static let springStiffness = initialVelocity * initialVelocity
-    private static let springDamping = 2 * initialVelocity
+    /// Keeps the flow and backdrop in sync for the whole transition.
+    struct Timing {
+        static let standard = Timing(initialVelocity: 8, fadeDuration: 0.18)
+        static let completion = Timing(initialVelocity: 5, fadeDuration: 0.35)
 
-    /// How long the zoom takes to settle, and so how long the flow takes to arrive and to leave.
-    static let duration: TimeInterval = springAnimation(keyPath: "transform").settlingDuration
+        /// Give the app a slower reveal only after Get Started.
+        @MainActor
+        static func dismissal(of controller: UIViewController) -> Timing {
+            guard let flow = controller as? WelcomeViewController, flow.didComplete,
+                  !UIAccessibility.isReduceMotionEnabled else { return .standard }
+            return .completion
+        }
 
-    /// The flow, backdrop blur, and dimming fade together, leaving only the zoom to settle.
-    static let fadeDuration: TimeInterval = 0.18
+        private let initialVelocity: CGFloat
+        let fadeDuration: TimeInterval
+        var duration: TimeInterval { springAnimation(keyPath: "transform").duration }
 
-    /// The scale the flow zooms up from and shrinks back to.
-    static let flowScale: CGFloat = 0.8
+        /// Start at the critically damped spring's natural frequency so the zoom moves
+        /// fastest at the first frame and eases out without overshooting.
+        func springAnimation(keyPath: String) -> CASpringAnimation {
+            let animation = CASpringAnimation(keyPath: keyPath)
+            animation.mass = 1
+            animation.stiffness = initialVelocity * initialVelocity
+            animation.damping = 2 * initialVelocity
+            animation.initialVelocity = initialVelocity
+            animation.duration = animation.settlingDuration
+            return animation
+        }
+    }
+
+    /// The flow travels twice as far in scale as the app behind it, creating parallax.
+    static let flowScale: CGFloat = 0.6
 
     /// The scale the app behind the flow is zoomed in to while the flow is on screen.
     static let backdropScale: CGFloat = 1.2
-
-    /// The flow and its backdrop use the same spring for the full settling duration.
-    static func springAnimation(keyPath: String) -> CASpringAnimation {
-        let animation = CASpringAnimation(keyPath: keyPath)
-        animation.mass = 1
-        animation.stiffness = springStiffness
-        animation.damping = springDamping
-        animation.initialVelocity = initialVelocity
-        animation.duration = animation.settlingDuration
-        return animation
-    }
 
     // MARK: - Creation
 
     /// Whether this animates the flow in, rather than out.
     private let isPresenting: Bool
 
-    init(isPresenting: Bool) {
+    private let timing: Timing
+
+    init(isPresenting: Bool, timing: Timing = .standard) {
+        self.timing = timing
         self.isPresenting = isPresenting
     }
 
@@ -76,7 +83,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
     /// Reduce Motion finishes with the fade because there is no zoom to settle.
     func transitionDuration(using transitionContext: (any UIViewControllerContextTransitioning)?) -> TimeInterval {
-        UIAccessibility.isReduceMotionEnabled ? Self.fadeDuration : Self.duration
+        UIAccessibility.isReduceMotionEnabled ? timing.fadeDuration : timing.duration
     }
 
     func animateTransition(using context: any UIViewControllerContextTransitioning) {
@@ -149,7 +156,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         }
 
         // The fade runs at a constant rate either way, and finishes before the zoom settles.
-        let fade = UIViewPropertyAnimator(duration: Self.fadeDuration, curve: .linear) { [isPresenting] in
+        let fade = UIViewPropertyAnimator(duration: timing.fadeDuration, curve: .linear) { [isPresenting] in
             setVisible(isPresenting)
         }
 
@@ -165,7 +172,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         let small = originalTransform.concatenating(shrunk)
         let start = isPresenting ? small : originalTransform
         let end = isPresenting ? originalTransform : small
-        let zoom = Self.springAnimation(keyPath: "transform")
+        let zoom = timing.springAnimation(keyPath: "transform")
         zoom.fromValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(start))
         zoom.toValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(end))
 
