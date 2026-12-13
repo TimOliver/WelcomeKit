@@ -37,6 +37,10 @@ public struct WelcomeEntrance: Equatable, Sendable {
 
     // MARK: - Public Properties
 
+    /// Seconds to wait once the controller has appeared and its scene is active. The first
+    /// page and its media wait together. VoiceOver skips this pause along with the entrance.
+    public var delay: TimeInterval
+
     /// How long each element takes to fade in and sharpen. Its rise is a spring that settles
     /// shortly after, so the element is still drifting subtly into place as it becomes legible.
     public var duration: TimeInterval
@@ -55,15 +59,18 @@ public struct WelcomeEntrance: Equatable, Sendable {
 
     /// Creates an entrance animation.
     /// - Parameters:
+    ///   - delay: The initial pause before the first element appears. Defaults to zero.
     ///   - duration: How long each element takes to fade in and sharpen; its rise settles shortly after.
     ///     Defaults to 1 second.
     ///   - stagger: The delay between consecutive elements starting. Defaults to 0.12 seconds.
     ///   - travel: How far below its resting position each element starts. Defaults to 128 points.
     ///   - blurRadius: The blur radius each element starts with, or zero for none. Defaults to 24 points.
-    public init(duration: TimeInterval = 1,
+    public init(delay: TimeInterval = 0,
+                duration: TimeInterval = 1,
                 stagger: TimeInterval = 0.12,
                 travel: CGFloat = 128,
                 blurRadius: CGFloat = 24) {
+        self.delay = delay
         self.duration = duration
         self.stagger = stagger
         self.travel = travel

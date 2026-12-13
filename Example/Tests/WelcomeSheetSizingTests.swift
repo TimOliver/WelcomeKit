@@ -28,9 +28,8 @@ final class WelcomeSheetSizingTests: XCTestCase {
         let host = try ModalHost()
         defer { host.close() }
         host.window.frame.size = CGSize(width: 820, height: 1180)
+        host.window.traitOverrides.horizontalSizeClass = .regular
         await host.present(controller)
-        host.presenter.traitOverrides.horizontalSizeClass = .regular
-        host.presenter.updateTraitsIfNeeded()
 
         // The sheet is as wide as the content and its roomy margins, and exactly as tall as the tallest
         // page needs between the controls, so nothing scrolls where the screen allows that height.

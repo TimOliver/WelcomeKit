@@ -105,23 +105,19 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     /// The presenting controller's view stays in place, so the app remains visible behind the sheet.
     override var shouldRemovePresentersView: Bool { false }
 
-    /// The sheet's frame: its preferred size, no larger than the safe area allows, centered on the
-    /// screen. Where the safe area is uneven, as beside a vertical bar's strip, the sheet moves
-    /// off center only as far as it must to stay within the safe area.
+    /// The same container determines the sheet's frame, margins, and content measurement.
+    /// Before UIKit installs the container, use the presenting window.
+    var sheetSpace: WelcomeSheetLayout.Space? {
+        guard let container = containerView ?? presentingViewController.viewIfLoaded?.window,
+              container.traitCollection.horizontalSizeClass != .compact else { return nil }
+        return WelcomeSheetLayout.Space(bounds: container.bounds,
+                                        safeBounds: container.bounds.inset(by: container.safeAreaInsets))
+    }
+
+    /// Center a floating sheet within the safe area, or cover the entire compact window.
     override var frameOfPresentedViewInContainerView: CGRect {
         guard let containerView else { return .zero }
-        let bounds = containerView.bounds
-
-        // Where the width is compact, as on a phone, the flow covers the screen, keeping the
-        // blurred app behind it for its arrival and departure.
-        if containerView.traitCollection.horizontalSizeClass == .compact {
-            return bounds
-        }
-
-        // Otherwise, fit the flow's preferred size within the safe area, as close to center as possible.
-        let space = WelcomeSheetLayout.Space(bounds: bounds,
-                                            safeBounds: bounds.inset(by: containerView.safeAreaInsets))
-        return space.frame(for: presentedViewController.preferredContentSize)
+        return sheetSpace?.frame(for: presentedViewController.preferredContentSize) ?? containerView.bounds
     }
 
     /// Blurs, dims, and zooms the app in alongside the sheet's arrival.
@@ -164,14 +160,9 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         }
     }
 
-    /// Whether the flow has finished arriving and hasn't started to leave. Only then does a new
-    /// measured size animate.
-    private var isSettled = false
-
     /// Removes the backdrop if the presentation was cancelled.
     override func presentationTransitionDidEnd(_ completed: Bool) {
         super.presentationTransitionDidEnd(completed)
-        isSettled = completed
         if !completed {
             setBackdropZoomed(false, animated: false)
             removeBackdrop()
@@ -181,7 +172,6 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     /// Clears the blur and dimming alongside the sheet's departure.
     override func dismissalTransitionWillBegin() {
         super.dismissalTransitionWillBegin()
-        isSettled = false
         animateBackdrop(shown: false)
     }
 
@@ -193,7 +183,6 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         } else {
             setBackdropZoomed(true, animated: false)
             setBackdropShown(true)
-            isSettled = true
         }
     }
 
@@ -219,9 +208,7 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     /// the sheet stands apart from the dimmed app behind it. Covering the screen, the flow keeps
     /// the base level. The level changes only when the flow moves between the two.
     private func updateInterfaceLevel() {
-        guard let containerView else { return }
-        let isFloating = containerView.traitCollection.horizontalSizeClass != .compact
-        let level: UIUserInterfaceLevel = isFloating ? .elevated : .base
+        let level: UIUserInterfaceLevel = sheetSpace == nil ? .base : .elevated
         guard overrideTraitCollection?.userInterfaceLevel != level else { return }
         overrideTraitCollection = UITraitCollection(userInterfaceLevel: level)
     }
@@ -229,26 +216,7 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     /// Resizes the sheet when the flow measures a new size, such as after a text size change.
     override func preferredContentSizeDidChange(forChildContentContainer container: UIContentContainer) {
         super.preferredContentSizeDidChange(forChildContentContainer: container)
-        guard let containerView, presentedView?.window != nil else { return }
-
-        // The flow measures its pages during its first layout, as it arrives. Its views have no
-        // size yet, so animating then would grow each of them from nothing, even in a presentation
-        // without animation, such as at launch. Until the flow has arrived, it just takes the new size.
-        //
-        // A size that follows the window, rather than the flow's own content, also isn't animated
-        // here. The window settles through several sizes and safe areas as an app launches, which
-        // would otherwise show as the sheet growing into place, and when the window rotates or
-        // resizes later, the sheet's next layout already runs inside the system's own animation.
-        let followsWindow = (presentedViewController as? WelcomeViewController)?.isResizingSheetForWindow ?? false
-        guard isSettled, !followsWindow else {
-            containerView.setNeedsLayout()
-            return
-        }
-
-        // Animate the container's next layout pass, so the sheet glides to its new size.
-        UIView.animate(withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-            containerView.setNeedsLayout()
-            containerView.layoutIfNeeded()
-        }
+        // Let UIKit coalesce measurements and animate changes with the enclosing transition.
+        containerView?.setNeedsLayout()
     }
 }

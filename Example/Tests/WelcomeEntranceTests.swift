@@ -6,6 +6,66 @@ import XCTest
 final class WelcomeEntranceTests: XCTestCase {
 
     @MainActor
+    func testEntranceDelayHoldsThePageMediaAndFooterOnlyOnFirstAppearance() async throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("VoiceOver skips the entrance delay.")
+        }
+        XCTAssertEqual(WelcomeEntrance.standard.delay, 0)
+        let media = LifecycleMediaView()
+        let controller = WelcomeViewController(
+            pages: [informationPage("first", media: WelcomeMedia { media }), informationPage("second")],
+            entrance: WelcomeEntrance(delay: 0.1, duration: 0, stagger: 0)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        let title: UILabel = try find("welcome.title.first.0", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+
+        let start = CACurrentMediaTime()
+        var activatedAt: CFTimeInterval?
+        media.onActive = { activatedAt = CACurrentMediaTime() }
+        appear(controller)
+        XCTAssertFalse(media.isActive)
+        XCTAssertFalse(pages.isUserInteractionEnabled)
+        XCTAssertEqual(title.alpha, 0)
+        XCTAssertEqual(primary.alpha, 0)
+
+        for _ in 0..<40 where !media.isActive {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(activatedAt) - start, 0.1)
+        XCTAssertTrue(pages.isUserInteractionEnabled)
+        XCTAssertEqual(title.alpha, 1)
+        XCTAssertEqual(primary.alpha, 1)
+
+        disappear(controller)
+        appear(controller)
+        XCTAssertTrue(media.isActive)
+    }
+
+    @MainActor
+    func testDisappearingDuringTheEntranceDelayCancelsActivation() async throws {
+        guard !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("VoiceOver skips the entrance delay.")
+        }
+        let media = LifecycleMediaView()
+        let controller = WelcomeViewController(
+            pages: [informationPage("first", media: WelcomeMedia { media })],
+            entrance: WelcomeEntrance(delay: 0.05)
+        )
+        let host = ViewHost(controller)
+        defer { host.close() }
+        layout(controller)
+        media.onActive = { XCTFail("The page should stay inactive after disappearing.") }
+        appear(controller)
+        disappear(controller)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertFalse(media.isActive)
+    }
+
+    @MainActor
     func testMultilineTitleIsOneHeadingWithALabelPerLine() throws {
         // A single page whose two-line attributed title colors its second line.
         let title = NSMutableAttributedString(string: "Welcome to\nWelcomeKit")

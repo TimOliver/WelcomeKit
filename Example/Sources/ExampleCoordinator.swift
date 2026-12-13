@@ -19,15 +19,12 @@ final class ExampleCoordinator {
 
     /// Shows the latest result and starts the flow again.
     private lazy var home = DemoHomeViewController { [weak self] in
-        self?.presentWelcome(animated: true)
+        guard let self else { return }
+        self.navigationController.present(self.makeWelcome(), animated: true)
     }
 
-    /// Hosts the home screen beneath a standard large navigation title.
-    private lazy var navigationController: UINavigationController = {
-        let navigationController = UINavigationController(rootViewController: home)
-        navigationController.navigationBar.prefersLargeTitles = true
-        return navigationController
-    }()
+    /// Presents the initial flow and hosts the result under a large navigation title.
+    private let navigationController = UINavigationController()
 
     // MARK: - Initialization
 
@@ -38,27 +35,29 @@ final class ExampleCoordinator {
 
     // MARK: - Screen Presentation
 
-    /// Installs the home screen, then presents the welcome flow over it straight away. Call once
-    /// the window is visible, since only a visible view controller can present another.
+    /// Keep the launch background in place until UIKit installs the welcome sheet.
     func start() {
+        // Allow time for SpringBoard's launch crossfade before the first page animates in.
+        let welcome = makeWelcome(entrance: WelcomeEntrance(delay: 0.5))
+        navigationController.navigationBar.prefersLargeTitles = true
+        navigationController.view.backgroundColor = .systemBackground
         window.rootViewController = navigationController
-        presentWelcome(animated: false)
+        window.makeKeyAndVisible()
+
+        // UIKit can render the presenter before a nonanimated presentation completes.
+        // Install the result screen behind the sheet only once it covers the window.
+        navigationController.present(welcome, animated: false) { [self] in
+            navigationController.setViewControllers([home], animated: false)
+        }
     }
 
-    /// Creates fresh pages and unchecked choices on launch or when the user starts over.
-    /// WelcomeKit chooses the presentation: a centered sheet on wide screens, full screen on narrow ones.
-    /// - Parameter animated: Whether to animate the presentation. The first flow appears at launch
-    ///   without animating, so the app opens straight into it.
-    private func presentWelcome(animated: Bool) {
-        // Build a new controller each time, so no choices carry over from an earlier flow.
-        let welcomeViewController = WelcomeViewController(
-            pages: ExampleWelcome.pages(),
-            appearance: ExampleWelcome.appearance()
-        )
-
-        // Receive the outcome, then present the flow over the home screen.
-        welcomeViewController.delegate = self
-        navigationController.present(welcomeViewController, animated: animated)
+    /// Each presentation starts with a fresh set of pages and choices.
+    private func makeWelcome(entrance: WelcomeEntrance = .standard) -> WelcomeViewController {
+        let welcome = WelcomeViewController(pages: ExampleWelcome.pages(),
+                                            appearance: ExampleWelcome.appearance(),
+                                            entrance: entrance)
+        welcome.delegate = self
+        return welcome
     }
 }
 

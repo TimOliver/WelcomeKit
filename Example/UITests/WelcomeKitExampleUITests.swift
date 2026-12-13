@@ -234,27 +234,15 @@ final class WelcomeKitExampleUITests: XCTestCase {
     /// Scrolls within the page so the option is reachable at large text sizes and in landscape.
     private func revealSamplesOption() -> XCUIElement {
         let option = app.buttons["welcome.option.samples.addSamples"]
+        let page = app.scrollViews["welcome.content.samples"]
         for _ in 0..<8 where !option.isHittable {
-            dragPageContentUp()
+            // Target the page's display on a folding phone. Drag through the middle of
+            // the viewport to avoid the controls, which can sit along either edge.
+            let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+            let end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            start.press(forDuration: 0.05, thenDragTo: end)
         }
         XCTAssertTrue(option.isHittable)
         return option
-    }
-
-    /// Drags page content up from just above the page dots toward the top of the pages. On short
-    /// screens Back sits in the bottom bar too, so the top of the pages marks the end instead.
-    /// Pages run edge to edge beneath the footer, so a swipe that begins on the
-    /// primary button would press the button rather than scroll the page.
-    private func dragPageContentUp() {
-        // Read the frames of the pages and the page dots.
-        let pagesFrame = app.scrollViews["welcome.pages"].frame
-        let progressFrame = app.descendants(matching: .any)["welcome.progress"].firstMatch.frame
-
-        // Drag from just above the dots to near the top of the pages, in screen coordinates.
-        let origin = app.coordinate(withNormalizedOffset: .zero)
-        let x = progressFrame.midX
-        let start = origin.withOffset(CGVector(dx: x, dy: progressFrame.minY - 12))
-        let end = origin.withOffset(CGVector(dx: x, dy: pagesFrame.minY + pagesFrame.height * 0.2))
-        start.press(forDuration: 0.05, thenDragTo: end)
     }
 }

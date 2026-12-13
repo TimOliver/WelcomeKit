@@ -76,9 +76,26 @@ Page and option IDs are typed (`WelcomePage.ID` and `WelcomeOption.ID`) and acce
 
 Page IDs must be unique, and option IDs must be unique across the whole flow. An invalid configuration is a programmer error: the controller stops execution with a message naming the problem rather than throwing. Options may appear on any page, may start on or off, and never require a choice to continue. Returned answers include every configured option, including `false` values. `answers[id]` returns an option's value, or `nil` if the flow didn't include it. `answers.selectedOptions` is the set of options that were on.
 
-The controller presents itself as a sheet centered over your app where the width is regular, such as on iPad or an unfolded iPhone, so the app stays visible behind it, and full screen where the width is compact, such as on iPhone. It moves between the two if the size class changes while it's on screen. WelcomeKit supplies this sheet itself (`modalPresentationStyle` is `.custom`), because the system's form sheet is attached to the bottom edge on some devices; in both cases it opens and closes the way an app does from the Home Screen: it zooms up and fades into place on a quick spring while the blurred, dimmed app behind it zooms in, the app stays zoomed in for as long as the flow is on screen, and as the flow leaves it shrinks and fades away while the app zooms back out into focus (Reduce Motion keeps only the fades). It rounds its corners concentric with its buttons, and keeps clear of the screen's safe area. The controller always uses this presentation, and ignores other `modalPresentationStyle` values. Don't replace the controller's `transitioningDelegate`. As a sheet, the controller sizes itself to its content: as wide as `maximumContentWidth` plus the page margins, and tall enough that its tallest page needs no scrolling, normally at least 540 × 620 points. In regular-width portrait windows narrower than 700 points, automatic sheets are at most 540 points wide and use up to 80% of the available height, leaving more of the app visible around them. Taller pages scroll. Accessibility text sizes and explicit `preferredContentSize` values keep their usual sizing. The sheet is limited to the screen. Where the screen is shorter than 800 points, as on an iPad mini in landscape, no sheet can be tall enough, so the sheet is 736 points wide and only as tall as its pages need laid out side by side, with Back, Skip, and the primary button where they always are. Set `preferredContentSize` before presenting to choose a size yourself, which keeps the pages stacked.
+### Presenting at launch
 
-One shared background sits behind every page and control. Full-screen transitions keep it at screen size and crossfade it while the content zooms and fades, without an oversized fill or a group-opacity wrapper around the screen. Floating sheets have rounded corners and zoom and fade as one unit, including their shared background. Dismissal temporarily enables group opacity so overlapping views fade together, then restores the original compositing behavior.
+During scene connection, call `present(controller, animated: false)` as soon as the root controller is in the visible window. The welcome background and backdrop appear immediately. The first page waits until the controller has appeared and its scene is active. By default, the entrance starts immediately after that.
+
+The [example coordinator](Example/Sources/ExampleCoordinator.swift) passes `entrance: WelcomeEntrance(delay: 0.5)` only at launch to leave time for SpringBoard's crossfade. UIKit doesn't report the exact end of that transition. The delay is in seconds and applies once to the first page and its media. VoiceOver skips the delay.
+
+### Presentation and sizing
+
+WelcomeKit centers a floating sheet at regular widths and fills the screen at compact widths. It adapts as the window resizes or folds. The system form sheet attaches to the bottom edge on some devices, so WelcomeKit uses a custom presentation. The controller ignores other `modalPresentationStyle` values. Keep its `transitioningDelegate` intact.
+
+The sheet fits the tallest page and the controls, within the window's safe area. Its corners follow the inset and radius of the navigation buttons. Pages scroll when they need more height.
+
+- The usual width is `maximumContentWidth` plus page margins, with a minimum size of 540 × 620 points where space permits.
+- Portrait windows narrower than 700 points cap the width at 540 points and the height at 80% of available space. Accessibility text sizes lift these caps.
+- Windows shorter than 800 points use a sheet up to 736 points wide and fit its height to the content. Media sits beside the text unless accessibility text needs the full width.
+- Set `preferredContentSize` before presenting to choose your own size and bypass the automatic sheet proportions.
+
+Animated presentations zoom and fade the sheet as a unit. Full-screen presentations zoom only the content while the background fades at full size. The app behind the flow zooms in, blurs, and dims until dismissal. Reduce Motion skips the zooms.
+
+### Navigation and completion
 
 Back, Continue, and horizontal swipes preserve selections. Only Get Started completes; scrolling past the final page does nothing. Skip immediately reports `.skipped` without returning pending choices. Each flow reports at most one outcome. The host owns dismissal, persistence, first-run policy, downloads, and imports.
 

@@ -82,14 +82,10 @@ internal struct WelcomeControlsLayout {
         let verticalBarStrip: CGRect?
         let occlusions: [CGRect]
 
-        /// The safe area widened at its top corners to clear the window's controls, such as the
-        /// traffic lights of a windowed iPad app. The top row's buttons stay within it.
-        let windowControlsInsets: UIEdgeInsets
+        /// The span available to Back and Skip after margins and window controls.
+        let navigationBounds: CGRect
 
         var safeBounds: CGRect { bounds.inset(by: safeAreaInsets) }
-
-        /// The span of the top row that's clear of the window's controls.
-        var windowControlsBounds: CGRect { bounds.inset(by: windowControlsInsets) }
 
         /// A visible system bar needs enough width for a navigation button beside the page.
         var verticalGutter: CGRect? {
@@ -134,11 +130,10 @@ internal struct WelcomeControlsLayout {
             }
             #endif
 
-            // A windowed app's controls sit in a top corner. Adapting the safe area horizontally
-            // keeps the top row at its usual height while moving its edges in beside them. A
-            // floating sheet sits clear of the window's corners, so only a full-screen flow needs this.
-            var windowControlsInsets = view.safeAreaInsets
-            if #available(iOS 26.0, *), !isSheet {
+            // A phone's rounded corners can widen the horizontal safe area too. Only
+            // reserve extra space for window controls on platforms that have them.
+            var windowControlsInsets: UIEdgeInsets?
+            if #available(iOS 26.0, *), !isSheet, traits.userInterfaceIdiom != .phone {
                 windowControlsInsets = view.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal))
             }
 
@@ -146,14 +141,13 @@ internal struct WelcomeControlsLayout {
                       isCompact: traits.verticalSizeClass == .compact,
                       isSheet: isSheet, sheetSpacing: sheetSpacing, isRightToLeft: isRightToLeft,
                       verticalBarStrip: strip, occlusions: occlusions,
-                      windowControlsInsets: windowControlsInsets)
+                      layoutMargins: view.layoutMargins, windowControlsInsets: windowControlsInsets)
         }
 
         /// Also accepts supplied geometry, so unusual screen shapes can be verified independently.
-        /// Without `windowControlsInsets`, the top row only keeps within the safe area.
         init(bounds: CGRect, safeAreaInsets: UIEdgeInsets, isCompact: Bool, isSheet: Bool,
              sheetSpacing: SheetSpacing = .standard, isRightToLeft: Bool, verticalBarStrip: CGRect? = nil, occlusions: [CGRect] = [],
-             windowControlsInsets: UIEdgeInsets? = nil) {
+             layoutMargins: UIEdgeInsets = .zero, windowControlsInsets: UIEdgeInsets? = nil) {
             self.bounds = bounds
             self.safeAreaInsets = safeAreaInsets
             self.isCompact = isCompact
@@ -162,7 +156,22 @@ internal struct WelcomeControlsLayout {
             self.isRightToLeft = isRightToLeft
             self.verticalBarStrip = verticalBarStrip
             self.occlusions = occlusions
-            self.windowControlsInsets = windowControlsInsets ?? safeAreaInsets
+
+            // Follow UIKit's navigation margins on full-screen presentations. Sheets keep
+            // their buttons concentric with the corners, independent of the host's margins.
+            let safe = bounds.inset(by: safeAreaInsets)
+            if isSheet {
+                navigationBounds = safe.insetBy(dx: sheetSpacing.cornerInset, dy: 0)
+            } else {
+                var left = max(safe.minX + 16, bounds.minX + layoutMargins.left)
+                var right = min(safe.maxX - 16, bounds.maxX - layoutMargins.right)
+                if let windowControlsInsets {
+                    let clear = bounds.inset(by: windowControlsInsets)
+                    if clear.minX > safe.minX { left = max(left, clear.minX + 24) }
+                    if clear.maxX < safe.maxX { right = min(right, clear.maxX - 24) }
+                }
+                navigationBounds = CGRect(x: left, y: safe.minY, width: right - left, height: safe.height)
+            }
         }
     }
 
@@ -380,33 +389,16 @@ internal struct WelcomeControlsLayout {
         let backSize = measurements.back
         let skipSize = measurements.skip
         let rowHeight = max(44, backSize.height, skipSize.height)
-        let sideInset: CGFloat = environment.isSheet ? environment.sheetSpacing.cornerInset : 16
         let rowTop = safeBounds.minY + (environment.isSheet ? environment.sheetSpacing.cornerInset : 0)
-        let leadingX = safeBounds.minX + sideInset
-        let trailingX = safeBounds.maxX - sideInset
+        let row = environment.navigationBounds
 
-        // Moves a button in beside the window's controls when they share its corner. The
-        // controls keep their physical corner, so this applies after mirroring for right-to-left.
-        // Only a side the controls occupy gains the gap, so the other keeps its usual margin.
-        let clearBounds = environment.windowControlsBounds
-        let screenSafeBounds = environment.safeBounds
-        let windowControlsGap: CGFloat = 24
-        let clearMinX = clearBounds.minX > screenSafeBounds.minX ? clearBounds.minX + windowControlsGap : -CGFloat.infinity
-        let clearMaxX = clearBounds.maxX < screenSafeBounds.maxX ? clearBounds.maxX - windowControlsGap : CGFloat.infinity
-        func clearingWindowControls(_ frame: CGRect) -> CGRect {
-            var frame = frame
-            frame.origin.x = max(frame.minX, clearMinX)
-            frame.origin.x = min(frame.minX, clearMaxX - frame.width)
-            return frame
-        }
-
-        // Back leads and Skip trails, each centered vertically in the row and mirrored for right-to-left.
-        let back = clearingWindowControls(CGRect(x: leadingX, y: rowTop + (rowHeight - backSize.height) / 2,
-                                                 width: backSize.width, height: backSize.height)
-            .mirrored(in: safeBounds, when: environment.isRightToLeft))
-        let skip = clearingWindowControls(CGRect(x: trailingX - skipSize.width, y: rowTop + (rowHeight - skipSize.height) / 2,
-                                                 width: skipSize.width, height: skipSize.height)
-            .mirrored(in: safeBounds, when: environment.isRightToLeft))
+        // Mirror inside the available span so window controls keep their physical corner.
+        let back = CGRect(x: row.minX, y: rowTop + (rowHeight - backSize.height) / 2,
+                          width: backSize.width, height: backSize.height)
+            .mirrored(in: row, when: environment.isRightToLeft)
+        let skip = CGRect(x: row.maxX - skipSize.width, y: rowTop + (rowHeight - skipSize.height) / 2,
+                          width: skipSize.width, height: skipSize.height)
+            .mirrored(in: row, when: environment.isRightToLeft)
 
         // A sheet keeps its bottom inset. A side gutter uses the usual margin to clear the home
         // indicator even when it fades back in; elsewhere the safe area supplies the clearance.

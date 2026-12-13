@@ -192,6 +192,31 @@ final class WelcomePresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testFirstLayoutDoesNotAnimateTheBackgroundFromZero() async throws {
+        let host = try ModalHost()
+        defer { host.close() }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            host.presenter.onNextAppearance = { continuation.resume() }
+            host.window.makeKeyAndVisible()
+        }
+        let controller = WelcomeViewController(pages: [informationPage("first")])
+        host.presenter.addChild(controller)
+        host.presenter.view.addSubview(controller.view)
+        controller.didMove(toParent: host.presenter)
+
+        // UIKit can lay out a newly attached view inside an existing launch animation.
+        UIView.animate(withDuration: 0.5) {
+            controller.view.frame = CGRect(x: 0, y: 0, width: 540, height: 620)
+            controller.view.layoutIfNeeded()
+        }
+
+        let background = controller.presentationBackgroundView
+        XCTAssertEqual(background.frame, controller.view.bounds)
+        XCTAssertNil(background.layer.animation(forKey: "bounds.size"))
+        XCTAssertNil(background.layer.animation(forKey: "position"))
+    }
+
+    @MainActor
     func testSheetPresentedWithoutAnimationAppearsAtItsSizeWithoutResizing() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides need iOS 17.") }
 

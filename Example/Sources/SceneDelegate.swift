@@ -33,12 +33,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let window = UIWindow(windowScene: windowScene)
         window.tintColor = ExampleTheme.accent
 
-        // Retain the coordinator, and show the window before it presents the welcome flow.
+        // Retain the window and coordinator for the lifetime of the scene.
         let coordinator = ExampleCoordinator(window: window)
         self.window = window
         self.coordinator = coordinator
 
-        window.makeKeyAndVisible()
         coordinator.start()
     }
 }

@@ -244,6 +244,22 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         XCTAssertEqual(widest.controls.primary.minX - widest.controls.skip.maxX, 12, accuracy: 0.001)
     }
 
+    func testPhoneNavigationButtonsFollowTheRootLayoutMargins() {
+        // The Air's navigation bar uses 20-point margins. Smaller phones use 16.
+        let view = UIView(frame: CGRect(x: 0, y: 0, width: 420, height: 912))
+        let traits = UITraitCollection(userInterfaceIdiom: .phone)
+        let controls = WelcomeControlsView(numberOfPages: 3, appearance: WelcomeAppearance(),
+                                           strings: WelcomeStrings(), animatesEntrance: false)
+        for margin: CGFloat in [20, 16] {
+            view.layoutMargins = UIEdgeInsets(top: 0, left: margin, bottom: 0, right: margin)
+            let environment = WelcomeControlsLayout.Environment(view: view, traits: traits, isSheet: false)
+            let frames = controls.measure(in: environment).controls
+            XCTAssertEqual(frames.back.minX, margin)
+            XCTAssertEqual(view.bounds.maxX - frames.skip.maxX, margin)
+            XCTAssertEqual(frames.primary.minX, 24)
+        }
+    }
+
     func testTopRowClearsTheWindowControlsInTheirPhysicalCorner() {
         // A narrow iPad window, as in split screen, with its traffic lights in the top-left corner.
         let bounds = CGRect(x: 0, y: 0, width: 375, height: 800)
