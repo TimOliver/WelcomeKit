@@ -80,7 +80,7 @@ Page IDs must be unique, and option IDs must be unique across the whole flow. An
 
 During scene connection, call `present(controller, animated: false)` as soon as the root controller is in the visible window. The welcome background and backdrop appear immediately. The first page waits until the controller has appeared and its scene is active. By default, the entrance starts immediately after that.
 
-The [example coordinator](Example/Sources/ExampleCoordinator.swift) passes `entrance: WelcomeEntrance(delay: 0.5)` only at launch to leave time for SpringBoard's crossfade. UIKit doesn't report the exact end of that transition. The delay is in seconds and applies once to the first page and its media. VoiceOver skips the delay.
+The [example coordinator](Example/Sources/ExampleCoordinator.swift) passes `entrance: WelcomeEntrance(delay: 0.11)` only at launch to leave time for SpringBoard's crossfade. UIKit doesn't report the exact end of that transition. The delay is in seconds and applies once to the first page and its media. VoiceOver skips the delay.
 
 ### Presentation and sizing
 

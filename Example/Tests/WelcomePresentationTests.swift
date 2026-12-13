@@ -67,22 +67,27 @@ final class WelcomePresentationTests: XCTestCase {
         let presenting = transitioning.animationController?(forPresented: controller, presenting: presenter, source: presenter)
         let dismissing = transitioning.animationController?(forDismissed: controller)
 
-        // Both exist, and each lasts as long as the zoom's quick spring takes to settle.
-        XCTAssertNotNil(presenting)
-        XCTAssertNotNil(dismissing)
-        XCTAssertEqual(presenting?.transitionDuration(using: nil), WelcomeSheetAnimator.duration)
-        XCTAssertEqual(dismissing?.transitionDuration(using: nil), WelcomeSheetAnimator.duration)
-        XCTAssertGreaterThan(WelcomeSheetAnimator.duration, WelcomeSheetAnimator.fadeDuration)
-        XCTAssertLessThan(WelcomeSheetAnimator.duration, 0.75, "The flow opens and closes briskly.")
+        // Only the zoom continues past the first third of the transition.
+        let duration = UIAccessibility.isReduceMotionEnabled
+            ? WelcomeSheetAnimator.fadeDuration : WelcomeSheetAnimator.duration
+        XCTAssertEqual(presenting?.transitionDuration(using: nil), duration)
+        XCTAssertEqual(dismissing?.transitionDuration(using: nil), duration)
+        XCTAssertLessThan(WelcomeSheetAnimator.fadeDuration, WelcomeSheetAnimator.duration / 3)
+        XCTAssertGreaterThan(WelcomeSheetAnimator.duration, 0.75, "Leave room for the zoom to settle.")
+        XCTAssertLessThanOrEqual(WelcomeSheetAnimator.duration, 1)
     }
 
     // MARK: - Backdrop & Animations
 
-    /// The blur radius a visual effect view is drawing, read from UIKit's backdrop layer.
+    /// UIKit applies the blur to the effect view's backdrop layer.
+    @MainActor
+    private func backdropLayer(of effectView: UIVisualEffectView) -> CALayer? {
+        effectView.subviews.first { NSStringFromClass(type(of: $0)).lowercased().contains("backdrop") }?.layer
+    }
+
     @MainActor
     private func blurRadius(of effectView: UIVisualEffectView) -> CGFloat {
-        let backdrop = effectView.subviews.first { NSStringFromClass(type(of: $0)).lowercased().contains("backdrop") }
-        return backdrop?.layer.value(forKeyPath: "filters.gaussianBlur.inputRadius") as? CGFloat ?? -1
+        backdropLayer(of: effectView)?.value(forKeyPath: "filters.gaussianBlur.inputRadius") as? CGFloat ?? -1
     }
 
     /// Presents the flow as the sheet by giving the whole window a regular width.
@@ -105,18 +110,23 @@ final class WelcomePresentationTests: XCTestCase {
         try await Task.sleep(nanoseconds: 50_000_000)
     }
 
-    /// Checks the actual Core Animation timing of a dismissal: the fade runs at a constant rate
+    /// Checks the actual Core Animation timing of a transition: the fade runs at a constant rate
     /// for its own short duration, while the zoom follows the spring it shares with the app behind.
     @MainActor
-    private func assertDismissalAnimation(on layer: CALayer, forKey key: String,
+    private func assertTransitionAnimation(on layer: CALayer, forKey key: String,
                                           file: StaticString = #filePath, line: UInt = #line) throws {
         let animation = try XCTUnwrap(layer.animation(forKey: key),
-                                      "Missing dismissal animation for \(key)", file: file, line: line)
+                                      "Missing transition animation for \(key)", file: file, line: line)
 
-        // The zoom is a spring, which paces itself.
-        guard key == "opacity" else {
-            XCTAssertTrue(animation is CASpringAnimation, "The \(key) dismissal must follow the spring.",
-                          file: file, line: line)
+        // Both zooms start in motion and settle together without overshooting.
+        if key == "transform" || key == WelcomeSheetPresentationController.backdropZoomAnimationKey {
+            let spring = try XCTUnwrap(animation as? CASpringAnimation, file: file, line: line)
+            XCTAssertEqual(spring.duration, WelcomeSheetAnimator.duration, accuracy: 0.001, file: file, line: line)
+            XCTAssertGreaterThan(spring.initialVelocity, 0, file: file, line: line)
+            XCTAssertEqual(spring.initialVelocity, (spring.stiffness / spring.mass).squareRoot(),
+                           accuracy: 0.001, file: file, line: line)
+            XCTAssertEqual(spring.damping, 2 * (spring.mass * spring.stiffness).squareRoot(),
+                           accuracy: 0.001, file: file, line: line)
             return
         }
         XCTAssertEqual(animation.duration, WelcomeSheetAnimator.fadeDuration,
@@ -129,9 +139,19 @@ final class WelcomePresentationTests: XCTestCase {
                 var point: [Float] = [0, 0]
                 timing.getControlPoint(at: index, values: &point)
                 XCTAssertEqual(point[0], point[1], accuracy: 0.0001,
-                               "The \(key) dismissal must not ease in or out.", file: file, line: line)
+                               "The \(key) animation must not ease in or out.", file: file, line: line)
             }
         }
+    }
+
+    /// The blur and dimming must finish alongside the flow's opacity in both directions.
+    @MainActor
+    private func assertBackdropFade(in container: UIView) throws {
+        let blur = try XCTUnwrap(container.subviews.first as? UIVisualEffectView)
+        let backdrop = try XCTUnwrap(backdropLayer(of: blur))
+        try assertTransitionAnimation(on: backdrop, forKey: "filters.gaussianBlur.inputRadius")
+        let dimming = try XCTUnwrap(container.subviews.dropFirst().first)
+        try assertTransitionAnimation(on: dimming.layer, forKey: "opacity")
     }
 
     /// The scale the app behind the flow is drawn at, from its view's sublayer transform.
@@ -154,8 +174,8 @@ final class WelcomePresentationTests: XCTestCase {
         try await waitForModalAnimation(controller)
 
         // The app zooms in on a spring, without a transform on its own view, which UIKit lays out.
-        XCTAssertTrue(presenterLayer.animation(forKey: WelcomeSheetPresentationController.backdropZoomAnimationKey)
-                      is CASpringAnimation)
+        try assertTransitionAnimation(on: presenterLayer,
+                                      forKey: WelcomeSheetPresentationController.backdropZoomAnimationKey)
         let arriving = try XCTUnwrap(presenterLayer.presentation()).sublayerTransform.m11
         XCTAssertGreaterThan(arriving, 1)
         XCTAssertLessThan(arriving, WelcomeSheetAnimator.backdropScale)
@@ -168,6 +188,8 @@ final class WelcomePresentationTests: XCTestCase {
         // Dismissing zooms it back out, and leaves it exactly as it was.
         let dismissal = Task { await host.dismiss(animated: true) }
         try await waitForModalAnimation(controller)
+        try assertTransitionAnimation(on: presenterLayer,
+                                      forKey: WelcomeSheetPresentationController.backdropZoomAnimationKey)
         let departing = try XCTUnwrap(presenterLayer.presentation()).sublayerTransform.m11
         XCTAssertGreaterThan(departing, 1)
         XCTAssertLessThan(departing, WelcomeSheetAnimator.backdropScale)
@@ -331,9 +353,9 @@ final class WelcomePresentationTests: XCTestCase {
         context.controller = controller
         WelcomeSheetAnimator(isPresenting: true).animateTransition(using: context)
 
-        // The animator adds the controller's own view, then completes once the fade finishes.
+        // The animator adds the controller's own view, then completes once the zoom settles.
         XCTAssertTrue(controller.view.superview === context.containerView)
-        for _ in 0..<100 where context.completions.isEmpty {
+        for _ in 0..<200 where context.completions.isEmpty {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertEqual(context.completions, [true])
@@ -353,6 +375,10 @@ final class WelcomePresentationTests: XCTestCase {
         let presentation = Task { await host.present(controller, animated: true) }
         try await waitForModalAnimation(controller)
 
+        let container = try XCTUnwrap(controller.presentationController?.containerView)
+        try assertBackdropFade(in: container)
+        try assertTransitionAnimation(on: sheetLayer, forKey: "opacity")
+
         // A floating sheet still scales as one surface, including its rounded background.
         XCTAssertFalse(sheetLayer.shouldRasterize, "Arrival keeps the view hierarchy live.")
         XCTAssertFalse(controller.presentationContentView.layer.shouldRasterize)
@@ -360,6 +386,7 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertGreaterThan(arrivingSheet.opacity, 0)
         XCTAssertLessThan(arrivingSheet.opacity, 1)
         if !UIAccessibility.isReduceMotionEnabled {
+            try assertTransitionAnimation(on: sheetLayer, forKey: "transform")
             XCTAssertLessThan(arrivingSheet.transform.m11, 1)
             XCTAssertGreaterThan(arrivingSheet.transform.m11, WelcomeSheetAnimator.flowScale)
         }
@@ -381,7 +408,6 @@ final class WelcomePresentationTests: XCTestCase {
 
         // Let the arrival finish, then find the blur behind the sheet.
         await presentation.value
-        let container = try XCTUnwrap(controller.presentationController?.containerView)
         let blur = try XCTUnwrap(container.subviews.compactMap { $0 as? UIVisualEffectView }.first)
 
         // Once the zoom and fade finish, the sheet rests opaque and at full size,
@@ -398,13 +424,15 @@ final class WelcomePresentationTests: XCTestCase {
         let dismissal = Task { await host.dismiss(animated: true) }
         try await waitForModalAnimation(controller)
 
+        try assertBackdropFade(in: container)
+
         // The departing sheet fades as one live group at a linear pace, shrinking on the spring.
         XCTAssertTrue(sheetLayer.allowsGroupOpacity)
         XCTAssertFalse(sheetLayer.shouldRasterize, "Group opacity must not enable rasterization.")
         XCTAssertFalse(controller.presentationContentView.layer.shouldRasterize)
-        try assertDismissalAnimation(on: controller.view.layer, forKey: "opacity")
+        try assertTransitionAnimation(on: controller.view.layer, forKey: "opacity")
         if !UIAccessibility.isReduceMotionEnabled {
-            try assertDismissalAnimation(on: controller.view.layer, forKey: "transform")
+            try assertTransitionAnimation(on: controller.view.layer, forKey: "transform")
         }
 
         // Once dismissed, the backdrop is gone and the sheet layer's original grouping is restored.
@@ -530,10 +558,10 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertEqual(background.backgroundColor, backgroundColor)
 
         // Both fades run at a linear pace, and the content's zoom follows the spring.
-        try assertDismissalAnimation(on: background.layer, forKey: "opacity")
-        try assertDismissalAnimation(on: controller.presentationContentView.layer, forKey: "opacity")
+        try assertTransitionAnimation(on: background.layer, forKey: "opacity")
+        try assertTransitionAnimation(on: controller.presentationContentView.layer, forKey: "opacity")
         if !UIAccessibility.isReduceMotionEnabled {
-            try assertDismissalAnimation(on: controller.presentationContentView.layer, forKey: "transform")
+            try assertTransitionAnimation(on: controller.presentationContentView.layer, forKey: "transform")
         }
 
         // The content fades out while zooming down, or without zooming when Reduce Motion is on.

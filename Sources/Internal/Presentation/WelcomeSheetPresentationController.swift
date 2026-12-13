@@ -142,10 +142,7 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         animateBackdrop(shown: true)
     }
 
-    /// Brings the backdrop in or out with the transition: the app zooms on the flow's own spring,
-    /// while the blur and dimming change at a constant rate over the same time, rather than with
-    /// the transition coordinator's easing. BlurUIKit paces the blur's radius itself.
-    /// The coordinator doesn't report the animator's duration from here, so this uses it directly.
+    /// The app zooms on the flow's spring while blur and dimming follow its shorter linear fade.
     private func animateBackdrop(shown: Bool) {
         let animated = presentedViewController.transitionCoordinator?.isAnimated == true
         setBackdropZoomed(shown, animated: animated)
@@ -154,8 +151,7 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
             return
         }
 
-        // The blur and dimming take as long as the zoom takes to settle.
-        UIView.animate(withDuration: WelcomeSheetAnimator.duration, delay: 0, options: .curveLinear) { [self] in
+        UIView.animate(withDuration: WelcomeSheetAnimator.fadeDuration, delay: 0, options: .curveLinear) { [self] in
             setBackdropShown(shown)
         }
     }
