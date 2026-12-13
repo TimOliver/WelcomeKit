@@ -20,7 +20,7 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-
+import BlurUIKit
 import UIKit
 
 /// The flow zooms and fades as one rounded surface, both full screen and in a sheet.
@@ -65,6 +65,9 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
     /// The scale the app behind the flow is zoomed in to while the flow is on screen.
     static let backdropScale: CGFloat = 1.2
+
+    /// The departing flow softens as the app behind it comes into focus.
+    private static let dismissalBlurRadius: CGFloat = 36
 
     // MARK: - Creation
 
@@ -112,6 +115,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         let originalGroupOpacity = layer.allowsGroupOpacity
         let flow = controller as? WelcomeViewController
         flow?.isZooming = !reducesMotion
+        let departingContent = isPresenting || reducesMotion ? nil : flow?.presentationContentView
 
         // Start an arriving flow hidden, or prepare a departing one for a clean fade.
         if isPresenting {
@@ -131,6 +135,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             }
 
             // Return the animated view to its original state before handing control back to UIKit.
+            departingContent?.blurRadius = 0
             flow?.isZooming = false
             view.alpha = originalAlpha
             if !isPresenting {
@@ -160,6 +165,9 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         zoom.fromValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(start))
         zoom.toValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(end))
 
+        // Build blur linearly so it's visible before the fade hides the content.
+        departingContent?.setBlurRadiusAnimated(radius: Self.dismissalBlurRadius,
+                                               duration: timing.fadeDuration, timing: .linear)
         fade.startAnimation()
         CATransaction.begin()
         CATransaction.setCompletionBlock(completion)

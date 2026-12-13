@@ -95,7 +95,7 @@ The sheet fits the tallest page and the controls, within the window's safe area.
 
 The background and content zoom and fade together in both layouts. During the full-screen zoom, iOS 26 and later match each corner of the window. Earlier versions approximate the corners using the bottom safe area inset. Once the zoom settles, the background fills the entire window.
 
-The app behind the flow zooms in, blurs, and dims until dismissal. When the host dismisses the flow after Get Started, a slower zoom and fade reveal the app. Skip keeps the usual quick dismissal. Reduce Motion uses a short fade for both.
+The app behind the flow zooms in, blurs, and dims until dismissal. As the app comes back into focus, the welcome content blurs and fades away. Get Started reveals the app more slowly, while Skip keeps the usual quick dismissal. With Reduce Motion, the welcome content simply fades out.
 
 ### Navigation and completion
 

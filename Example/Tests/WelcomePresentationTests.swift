@@ -111,14 +111,24 @@ final class WelcomePresentationTests: XCTestCase {
                 let timing = complete && !UIAccessibility.isReduceMotionEnabled ? completion : standard
                 try assertBackdropFade(in: container, timing: timing)
                 try assertTransitionAnimation(on: flow, forKey: "opacity", timing: timing)
-                XCTAssertNil(controller.presentationContentView.layer.animation(forKey: "opacity"))
-                XCTAssertNil(controller.presentationContentView.layer.animation(forKey: "transform"))
-                if !UIAccessibility.isReduceMotionEnabled {
+                let content = controller.presentationContentView.layer
+                XCTAssertNil(content.animation(forKey: "opacity"))
+                XCTAssertNil(content.animation(forKey: "transform"))
+                let blur = content.animation(forKey: "filters.gaussianBlur.inputRadius")
+                if UIAccessibility.isReduceMotionEnabled {
+                    XCTAssertNil(blur)
+                } else {
+                    let radius = try XCTUnwrap(blur as? CABasicAnimation)
+                    XCTAssertEqual(radius.fromValue as? CGFloat, 0)
+                    XCTAssertEqual(radius.toValue as? CGFloat, 36)
+                    try assertTransitionAnimation(on: content, forKey: "filters.gaussianBlur.inputRadius", timing: timing)
                     try assertTransitionAnimation(on: flow, forKey: "transform", timing: timing)
                     let key = WelcomeSheetPresentationController.backdropZoomAnimationKey
                     try assertTransitionAnimation(on: host.presenter.view.layer, forKey: key, timing: timing)
                 }
                 await dismissal.value
+                XCTAssertTrue(content.filters?.isEmpty ?? true)
+                XCTAssertNil(content.animation(forKey: "filters.gaussianBlur.inputRadius"))
                 XCTAssertTrue(CATransform3DIsIdentity(host.presenter.view.layer.sublayerTransform))
             }
         }
@@ -433,6 +443,7 @@ final class WelcomePresentationTests: XCTestCase {
         try assertTransitionAnimation(on: sheetLayer, forKey: "opacity")
 
         // A floating sheet still scales as one surface, including its rounded background.
+        XCTAssertTrue(controller.presentationContentView.layer.filters?.isEmpty ?? true)
         XCTAssertFalse(sheetLayer.shouldRasterize, "Arrival keeps the view hierarchy live.")
         XCTAssertFalse(controller.presentationContentView.layer.shouldRasterize)
         let arrivingSheet = try XCTUnwrap(controller.view.layer.presentation())
@@ -557,6 +568,7 @@ final class WelcomePresentationTests: XCTestCase {
         let presentation = Task { await host.present(controller, animated: true) }
         try await waitForModalAnimation(controller)
         try checkTransition()
+        XCTAssertTrue(content.layer.filters?.isEmpty ?? true)
         await presentation.value
         XCTAssertFalse(root.clipsToBounds, "The background must fill the entire window after the zoom.")
         XCTAssertEqual(content.frame, root.bounds)
