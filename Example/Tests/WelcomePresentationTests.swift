@@ -46,6 +46,8 @@ final class WelcomePresentationTests: XCTestCase {
             // lighter shade; covering the screen, the flow keeps the base level and its true black.
             let traits = controller.traitCollection
             let background = controller.presentationContentView.backgroundColor?.resolvedColor(with: traits)
+            XCTAssertEqual(controller.view.clipsToBounds, sizeClass == .regular,
+                           "At launch only floating sheets should clip the background.")
             if sizeClass == .regular {
                 XCTAssertEqual(traits.userInterfaceLevel, .elevated)
                 XCTAssertEqual(background, UIColor.systemBackground.resolvedColor(
@@ -203,7 +205,8 @@ final class WelcomePresentationTests: XCTestCase {
     /// The scale the app behind the flow is drawn at, from its view's sublayer transform.
     @MainActor
     private func backdropScale(of host: ModalHost) -> CGFloat {
-        host.presenter.view.layer.sublayerTransform.m11
+        let layer = host.presenter.view.layer
+        return (layer.presentation() ?? layer).sublayerTransform.m11
     }
 
     @MainActor
@@ -227,9 +230,10 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertLessThan(arriving, WelcomeSheetAnimator.backdropScale)
         XCTAssertEqual(host.presenter.view.transform, .identity)
 
-        // It stays zoomed in for as long as the flow is on screen.
+        // The spring settles within a fraction of a point. UIKit still lays out the unscaled app.
         await presentation.value
-        XCTAssertEqual(backdropScale(of: host), WelcomeSheetAnimator.backdropScale, accuracy: 0.0001)
+        XCTAssertTrue(CATransform3DIsIdentity(host.presenter.view.layer.sublayerTransform))
+        XCTAssertEqual(backdropScale(of: host), WelcomeSheetAnimator.backdropScale, accuracy: 0.001)
 
         // Dismissing zooms it back out, and leaves it exactly as it was.
         let dismissal = Task { await host.dismiss(animated: true) }
@@ -241,6 +245,7 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertLessThan(departing, WelcomeSheetAnimator.backdropScale)
         await dismissal.value
         XCTAssertTrue(CATransform3DIsIdentity(presenterLayer.sublayerTransform))
+        XCTAssertNil(presenterLayer.animation(forKey: WelcomeSheetPresentationController.backdropZoomAnimationKey))
     }
 
     @MainActor
@@ -252,11 +257,13 @@ final class WelcomePresentationTests: XCTestCase {
         let host = try ModalHost()
         defer { host.close() }
         await host.present(controller, animated: false)
+        XCTAssertTrue(CATransform3DIsIdentity(host.presenter.view.layer.sublayerTransform))
         XCTAssertEqual(backdropScale(of: host), WelcomeSheetAnimator.backdropScale, accuracy: 0.0001)
 
         // Dismissing without animation puts the app back as well.
         await host.dismiss()
         XCTAssertTrue(CATransform3DIsIdentity(host.presenter.view.layer.sublayerTransform))
+        XCTAssertNil(host.presenter.view.layer.animation(forKey: WelcomeSheetPresentationController.backdropZoomAnimationKey))
     }
 
     @MainActor
@@ -450,6 +457,7 @@ final class WelcomePresentationTests: XCTestCase {
         // Let the arrival finish, then find the blur behind the sheet.
         await presentation.value
         let blur = try XCTUnwrap(container.subviews.compactMap { $0 as? UIVisualEffectView }.first)
+        XCTAssertTrue(controller.view.clipsToBounds)
 
         // Once the zoom and fade finish, the sheet rests opaque and at full size,
         // directly in the container again.
@@ -519,7 +527,7 @@ final class WelcomePresentationTests: XCTestCase {
             let container = try XCTUnwrap(root.superview)
             XCTAssertEqual(root.frame, container.bounds)
             XCTAssertEqual(root.transform, .identity)
-            XCTAssertTrue(root.clipsToBounds)
+            XCTAssertEqual(root.clipsToBounds, !UIAccessibility.isReduceMotionEnabled)
             XCTAssertFalse(root.layer.shouldRasterize)
             XCTAssertTrue(content.superview === root)
             XCTAssertEqual(content.frame, root.bounds)
@@ -550,7 +558,8 @@ final class WelcomePresentationTests: XCTestCase {
         try await waitForModalAnimation(controller)
         try checkTransition()
         await presentation.value
-        checkCorners()
+        XCTAssertFalse(root.clipsToBounds, "The background must fill the entire window after the zoom.")
+        XCTAssertEqual(content.frame, root.bounds)
 
         // The app stays visible behind the flow, blurred and dimmed until dismissal.
         let container = try XCTUnwrap(controller.presentationController?.containerView)

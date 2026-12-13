@@ -64,42 +64,38 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
     /// The key of the animation that zooms the app behind the flow.
     static let backdropZoomAnimationKey = "WelcomeKit.backdropZoom"
 
-    /// The presenting view's sublayer transform from before the flow zoomed it, restored as the
-    /// flow leaves, or `nil` while the app isn't zoomed.
-    private var originalBackdropTransform: CATransform3D?
-
-    /// Zooms the app behind the flow in, or back out to where it was, on the spring the flow's own
-    /// zoom uses when animated. Reduce Motion leaves the app at its normal size.
-    ///
-    /// The zoom scales the presenting view's sublayers rather than the view itself. A transform on
-    /// the view would make UIKit resize it wrongly when the window rotates or resizes behind the
-    /// flow; scaling its contents leaves its frame, layout, and safe area untouched.
+    /// Keep the zoom on the presentation layer. Changing the model's sublayer transform
+    /// also changes UIKit's layout coordinates, including the scroll offset seen by large titles.
     private func setBackdropZoomed(_ zoomed: Bool, timing: WelcomeSheetAnimator.Timing?) {
         let layer = presentingViewController.view.layer
+        let key = Self.backdropZoomAnimationKey
+        guard !UIAccessibility.isReduceMotionEnabled, zoomed || timing != nil else {
+            layer.removeAnimation(forKey: key)
+            return
+        }
 
-        // Find where the zoom is heading: in from the resting transform, or back out to it.
-        let target: CATransform3D
+        let scale = WelcomeSheetAnimator.backdropScale
+        let normal = layer.sublayerTransform
+        let enlarged = CATransform3DScale(normal, scale, scale, 1)
+        let target = zoomed ? enlarged : normal
+        let animation: CABasicAnimation
+        if let timing {
+            animation = timing.springAnimation(keyPath: "sublayerTransform")
+            animation.fromValue = NSValue(caTransform3D: layer.presentation()?.sublayerTransform ?? normal)
+        } else {
+            // At launch the welcome screen and its backdrop are already in place.
+            animation = CABasicAnimation(keyPath: "sublayerTransform")
+            animation.duration = 0
+            animation.fromValue = NSValue(caTransform3D: target)
+        }
+        animation.toValue = NSValue(caTransform3D: target)
+
+        // Hold the enlarged backdrop until dismissal replaces it with the returning spring.
         if zoomed {
-            guard originalBackdropTransform == nil, !UIAccessibility.isReduceMotionEnabled else { return }
-            originalBackdropTransform = layer.sublayerTransform
-            let scale = WelcomeSheetAnimator.backdropScale
-            target = CATransform3DScale(layer.sublayerTransform, scale, scale, 1)
-        } else {
-            guard let original = originalBackdropTransform else { return }
-            originalBackdropTransform = nil
-            target = original
+            animation.fillMode = .forwards
+            animation.isRemovedOnCompletion = false
         }
-
-        // Start from wherever the app appears right now, so a zoom caught partway carries on smoothly.
-        if let timing, !UIAccessibility.isReduceMotionEnabled {
-            let spring = timing.springAnimation(keyPath: "sublayerTransform")
-            spring.fromValue = NSValue(caTransform3D: layer.presentation()?.sublayerTransform ?? layer.sublayerTransform)
-            spring.toValue = NSValue(caTransform3D: target)
-            layer.add(spring, forKey: Self.backdropZoomAnimationKey)
-        } else {
-            layer.removeAnimation(forKey: Self.backdropZoomAnimationKey)
-        }
-        layer.sublayerTransform = target
+        layer.add(animation, forKey: key)
     }
 
     /// The presenting controller's view stays in place, so the app remains visible behind the sheet.

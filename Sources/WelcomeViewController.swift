@@ -258,6 +258,16 @@ public final class WelcomeViewController: UIViewController {
     /// The background, pages, and controls share one surface inside the controller's rounded edges.
     internal let presentationContentView = UIView()
 
+    /// The window supplies the final full-screen mask. Clipping it a second time can
+    /// expose a thin strip of the backdrop along the display's curved edge.
+    internal var isZooming = false {
+        didSet { updateClipping() }
+    }
+
+    private func updateClipping() {
+        view.clipsToBounds = isZooming || sheetLayout.space != nil
+    }
+
     /// Completion is only possible on the final page, where Skip is unavailable.
     internal var didComplete: Bool { state.isFinished && state.isLastPage }
 
@@ -278,7 +288,6 @@ public final class WelcomeViewController: UIViewController {
         // Apply the host's appearance before configuring child views.
         view.backgroundColor = .clear
         view.isOpaque = false
-        view.clipsToBounds = true
         view.layer.cornerCurve = .continuous
         presentationContentView.backgroundColor = appearance.backgroundColor
         if let tintColor = appearance.tintColor {
@@ -426,6 +435,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Match each window corner at full size. Floating sheets stay concentric with their buttons.
     private func updateCorners(buttonHeight: CGFloat, in environment: WelcomeControlsLayout.Environment) {
+        updateClipping()
         let radius = WelcomeControlsLayout.sheetCornerRadius(buttonHeight: buttonHeight,
                                                              inset: environment.sheetSpacing.cornerInset)
         if #available(iOS 26.0, *) {

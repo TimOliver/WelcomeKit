@@ -39,15 +39,19 @@ final class ExampleCoordinator {
     func start() {
         // Allow time for SpringBoard's launch crossfade before the first page animates in.
         let welcome = makeWelcome(entrance: WelcomeEntrance(delay: 0.11))
+
+        // Give UIKit the full navigation stack before it lays out the large title.
         navigationController.navigationBar.prefersLargeTitles = true
-        navigationController.view.backgroundColor = .systemBackground
+        navigationController.setViewControllers([home], animated: false)
+
+        // Keep the launch background visible until the welcome flow covers the window.
+        window.backgroundColor = .systemBackground
+        navigationController.view.alpha = 0
         window.rootViewController = navigationController
         window.makeKeyAndVisible()
 
-        // UIKit can render the presenter before a nonanimated presentation completes.
-        // Install the result screen behind the sheet only once it covers the window.
-        navigationController.present(welcome, animated: false) { [self] in
-            navigationController.setViewControllers([home], animated: false)
+        navigationController.present(welcome, animated: false) { [navigationController] in
+            navigationController.view.alpha = 1
         }
     }
 

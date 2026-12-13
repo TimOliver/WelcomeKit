@@ -155,9 +155,10 @@ final class DemoHomeViewController: UIViewController {
             view.directionalLayoutMargins = margins
         }
 
-        // The bar doesn't adopt the view's margins by itself, so give it the same leading inset.
-        // Only the leading edge is used, since UIKit lays out the bar's buttons on the trailing side.
-        if let navigationBar = navigationController?.navigationBar,
+        // A compact bar has no large title. Keep its leading margin stable while the
+        // table widens in landscape so UIKit can restore the large title on rotation.
+        if traitCollection.verticalSizeClass != .compact,
+           let navigationBar = navigationController?.navigationBar,
            navigationBar.directionalLayoutMargins.leading != inset {
             navigationBar.directionalLayoutMargins.leading = inset
         }

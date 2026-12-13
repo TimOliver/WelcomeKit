@@ -110,6 +110,8 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         let originalTransform = view.transform
         let layer = view.layer
         let originalGroupOpacity = layer.allowsGroupOpacity
+        let flow = controller as? WelcomeViewController
+        flow?.isZooming = !reducesMotion
 
         // Start an arriving flow hidden, or prepare a departing one for a clean fade.
         if isPresenting {
@@ -129,6 +131,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             }
 
             // Return the animated view to its original state before handing control back to UIKit.
+            flow?.isZooming = false
             view.alpha = originalAlpha
             if !isPresenting {
                 layer.allowsGroupOpacity = originalGroupOpacity

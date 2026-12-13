@@ -91,6 +91,22 @@ final class WelcomeKitExampleUITests: XCTestCase {
         waitForHome(status: "Completed", starterProjects: "Not added")
     }
 
+    func testLargeTitleReturnsAfterDismissingInLandscape() {
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.buttons["welcome.skip"].tap()
+        XCTAssertTrue(app.cells["example.result.status"].waitForExistence(timeout: 5))
+
+        // Present and dismiss again while the navigation bar is using its compact title.
+        revealPresentButton().tap()
+        waitForPage("welcome")
+        app.buttons["welcome.skip"].tap()
+        XCTAssertTrue(app.cells["example.result.status"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.orientation = .portrait
+        capture("home-portrait")
+        waitForHome(status: "Skipped")
+    }
+
     // MARK: - Accessibility & Rotation
 
     func testLargeTextRemainsUsableAfterRotation() {
@@ -192,6 +208,18 @@ final class WelcomeKitExampleUITests: XCTestCase {
     private func waitForHome(status: String, starterProjects: String? = nil) {
         // The home screen shows its title and the expected status.
         XCTAssertTrue(app.navigationBars["WelcomeKit"].waitForExistence(timeout: 5))
+        // An unscrolled portrait table should show its large title above the description.
+        // The bar itself still exists when the title collapses or slides offscreen.
+        if XCUIDevice.shared.orientation == .portrait {
+            let title = app.staticTexts["WelcomeKit"].firstMatch
+            let description = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'WelcomeKit presents'")).firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 3))
+            XCTAssertTrue(description.exists)
+            let frame = title.frame
+            XCTAssertTrue(app.frame.contains(frame))
+            XCTAssertEqual(frame.minX, description.frame.minX, accuracy: 2)
+            XCTAssertLessThanOrEqual(frame.maxY, description.frame.minY)
+        }
         let statusRow = app.cells["example.result.status"]
         XCTAssertTrue(statusRow.waitForExistence(timeout: 5))
         XCTAssertEqual(statusRow.value as? String, status)
