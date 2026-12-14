@@ -88,11 +88,10 @@ final class DemoHomeViewController: UIViewController {
             ]
         }
 
-        // Show the new rows, and retitle the button now that a flow has run.
-        // Before the view loads, viewDidLoad applies both instead.
+        // Lay out the result and its footer in time for the dismissal.
         guard isViewLoaded else { return }
         tableView.reloadData()
-        updateButtonTitle()
+        view.setNeedsLayout()
     }
 
     /// The example coordinator supplies the action that presents another flow.
@@ -127,6 +126,7 @@ final class DemoHomeViewController: UIViewController {
 
         // Configure a large filled button whose title can wrap at larger text sizes.
         var configuration = UIButton.Configuration.filled()
+        configuration.title = "Present Again"
         configuration.buttonSize = .large
         configuration.cornerStyle = .capsule
         configuration.titleLineBreakMode = .byWordWrapping
@@ -136,8 +136,6 @@ final class DemoHomeViewController: UIViewController {
         presentButton.accessibilityIdentifier = "example.present"
         presentButton.addTarget(self, action: #selector(presentWelcome), for: .touchUpInside)
         footerView.addSubview(presentButton)
-        tableView.tableFooterView = footerView
-        updateButtonTitle()
     }
 
     /// Sets the side margins to a centered column of up to 520 points, clear of the safe area.
@@ -179,7 +177,9 @@ final class DemoHomeViewController: UIViewController {
         descriptionLabel.frame = CGRect(x: x, y: 8, width: width, height: descriptionHeight)
         resize(headerView, height: descriptionLabel.frame.maxY + 16) { tableView.tableHeaderView = $0 }
 
-        // Place the button below the results, keeping at least a 50-point touch target.
+        // Only install the replay button once there's a result. On wide screens
+        // it would otherwise peek out from behind the initial welcome sheet.
+        guard case .value = rows.first else { return }
         let buttonHeight = max(50, ceil(presentButton.sizeThatFits(fittingSize).height))
         presentButton.frame = CGRect(x: x, y: 8, width: width, height: buttonHeight)
         resize(footerView, height: presentButton.frame.maxY + 24) { tableView.tableFooterView = $0 }
@@ -206,13 +206,6 @@ final class DemoHomeViewController: UIViewController {
         guard supplementaryView.frame.height != height else { return }
         supplementaryView.frame.size.height = height
         install(supplementaryView)
-    }
-
-    /// Invites the user to present the flow for the first time, or to present it again once it has run.
-    private func updateButtonTitle() {
-        let hasResult: Bool
-        if case .placeholder = rows.first { hasResult = false } else { hasResult = true }
-        presentButton.configuration?.title = hasResult ? "Present Again" : "Present WelcomeKit"
     }
 
     // MARK: - Actions

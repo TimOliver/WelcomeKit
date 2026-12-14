@@ -46,14 +46,19 @@ final class ExampleCoordinator {
         navigationController.navigationBar.prefersLargeTitles = true
         navigationController.setViewControllers([home], animated: false)
 
-        // Keep the launch background visible until the welcome flow covers the window.
-        window.backgroundColor = .systemBackground
+        // UIKit can draw the window before it installs the sheet. Match the welcome
+        // canvas from the first frame, including in Dark Mode.
+        window.backgroundColor = ExampleTheme.background
         navigationController.view.alpha = 0
         window.rootViewController = navigationController
         window.makeKeyAndVisible()
 
         navigationController.present(welcome, animated: false) { [navigationController] in
-            navigationController.view.alpha = 1
+            // Finish sizing the background before revealing the app around a floating sheet.
+            UIView.performWithoutAnimation {
+                welcome.view.layoutIfNeeded()
+                navigationController.view.alpha = 1
+            }
         }
     }
 

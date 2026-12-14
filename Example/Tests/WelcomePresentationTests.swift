@@ -1,6 +1,7 @@
 import UIKit
 import XCTest
 @testable import WelcomeKit
+@testable import WelcomeKitExample
 
 /// The custom presentation: adapting between a sheet and full screen, its backdrop, and its animations.
 final class WelcomePresentationTests: XCTestCase {
@@ -391,6 +392,38 @@ final class WelcomePresentationTests: XCTestCase {
         await host.dismiss()
         XCTAssertTrue(CATransform3DIsIdentity(host.presenter.view.layer.sublayerTransform))
         XCTAssertNil(host.presenter.view.layer.animation(forKey: WelcomeSheetPresentationController.backdropZoomAnimationKey))
+    }
+
+    /// A floating sheet can expose the edges of the home screen before the first page appears.
+    @MainActor
+    func testExampleLaunchKeepsTheReplayButtonOutOfTheBackdrop() async throws {
+        let host = try ModalHost()
+        defer { host.close() }
+        if #available(iOS 17.0, *) {
+            host.window.traitOverrides.horizontalSizeClass = .regular
+        }
+
+        let coordinator = ExampleCoordinator(window: host.window)
+        coordinator.start()
+        let navigation = try XCTUnwrap(host.window.rootViewController as? UINavigationController)
+        let home = try XCTUnwrap(navigation.topViewController as? DemoHomeViewController)
+        let table = try XCTUnwrap(home.view as? UITableView)
+        XCTAssertEqual(host.window.backgroundColor, ExampleTheme.background)
+        let welcome = try XCTUnwrap(navigation.presentedViewController as? WelcomeViewController)
+        for _ in 0..<100 where welcome.view.window == nil || navigation.view.alpha == 0 {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(navigation.view.alpha, 1)
+        XCTAssertTrue(welcome.presentationBackgroundView.window === host.window)
+        XCTAssertEqual(welcome.presentationBackgroundView.frame, welcome.view.bounds)
+        XCTAssertNil(table.tableFooterView)
+
+        // The button belongs to the result screen as soon as there is a result to reveal.
+        home.show(.skipped)
+        table.layoutIfNeeded()
+        let button: UIButton = try find("example.present", in: table)
+        XCTAssertEqual(button.configuration?.title, "Present Again")
+        navigation.dismiss(animated: false)
     }
 
     @MainActor
