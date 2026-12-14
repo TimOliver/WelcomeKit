@@ -73,7 +73,7 @@ final class WelcomePresentationTests: XCTestCase {
         let standard = WelcomeSheetAnimator.Timing.standard
         let duration = UIAccessibility.isReduceMotionEnabled ? standard.fadeDuration : standard.duration
         XCTAssertEqual(presenting?.transitionDuration(using: nil), duration)
-        XCTAssertEqual(dismissing?.transitionDuration(using: nil), duration)
+        XCTAssertEqual(dismissing?.transitionDuration(using: nil), standard.fadeDuration)
         XCTAssertLessThan(standard.fadeDuration, standard.duration / 3)
         XCTAssertGreaterThan(standard.duration, 0.75, "Leave room for the zoom to settle.")
         XCTAssertLessThanOrEqual(standard.duration, 1)
@@ -132,9 +132,99 @@ final class WelcomePresentationTests: XCTestCase {
                 await dismissal.value
                 XCTAssertTrue(flow.filters?.isEmpty ?? true)
                 XCTAssertNil(flow.animation(forKey: "filters.gaussianBlur.inputRadius"))
+                XCTAssertNil(flow.animation(forKey: "transform"))
                 XCTAssertTrue(CATransform3DIsIdentity(host.presenter.view.layer.sublayerTransform))
+                if !UIAccessibility.isReduceMotionEnabled {
+                    XCTAssertGreaterThan(backdropScale(of: host), 1, "The app's zoom should outlast dismissal.")
+                }
             }
         }
+    }
+
+    // MARK: - Interaction During Presentation
+
+    /// Wait until the sheet is opaque and confirm the spring is still moving.
+    @MainActor
+    private func waitForPresentationTail(_ controller: WelcomeViewController) async throws {
+        try await waitForModalAnimation(controller)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertNotNil(controller.view.layer.animation(forKey: "transform"))
+    }
+
+    /// Sample the window while UIKit is presenting and the footer is still fading.
+    @MainActor
+    func testPresentationTailAcceptsTouches() async throws {
+        guard !UIAccessibility.isReduceMotionEnabled, !UIAccessibility.isVoiceOverRunning else {
+            throw XCTSkip("This test needs the presentation spring and entrance fade.")
+        }
+        let controller = WelcomeViewController(pages: [informationPage("first"), informationPage("second")],
+                                               entrance: WelcomeEntrance(delay: 0.1, duration: 0.65, stagger: 0))
+        let host = try ModalHost()
+        defer { host.close() }
+        let presentation = Task { await host.present(controller, animated: true) }
+        try await waitForPresentationTail(controller)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
+        XCTAssertNotNil(primary.layer.animation(forKey: "opacity"))
+        for target in [primary, scroll] {
+            let point = CGPoint(x: target.bounds.midX, y: target.bounds.midY)
+            let hit = host.window.hitTest(target.convert(point, to: host.window), with: nil)
+            XCTAssertTrue(hit?.isDescendant(of: target) == true, target.accessibilityIdentifier ?? "")
+        }
+        pages.scrollViewWillBeginDragging(pages)
+        pages.contentOffset.x = pages.bounds.width * 0.4
+        await presentation.value
+        XCTAssertEqual(pages.position, 0.4, accuracy: 0.01)
+        pages.scroll(toPage: 1)
+        pages.scrollViewDidEndDecelerating(pages)
+        XCTAssertEqual(controller.currentPageID, "second")
+    }
+
+    /// An early Continue tap should slide to the next page across the end of the zoom.
+    @MainActor
+    func testContinueDuringPresentationAnimatesToTheNextPage() async throws {
+        try XCTSkipIf(UIAccessibility.isReduceMotionEnabled, "Reduce Motion skips the zoom and page slide.")
+        let controller = WelcomeViewController(pages: [informationPage("first"), informationPage("second")],
+                                               entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        let presentation = Task { await host.present(controller, animated: true) }
+        try await waitForPresentationTail(controller)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        try tap("welcome.primary", in: controller)
+        XCTAssertEqual(controller.currentPageID, "first")
+        await presentation.value
+        for _ in 0..<50 where controller.currentPageID != "second" {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(controller.currentPageID, "second")
+        XCTAssertTrue(pages.isScrollEnabled)
+    }
+
+    /// Skip must reach a host that immediately dismisses, even when the zoom is still settling.
+    @MainActor
+    func testSkipDuringPresentationAllowsDismissal() async throws {
+        try XCTSkipIf(UIAccessibility.isReduceMotionEnabled, "Reduce Motion skips the zoom.")
+        let controller = WelcomeViewController(pages: [informationPage("first"), informationPage("second")],
+                                               entrance: nil)
+        let delegate = DismissingHost()
+        controller.delegate = delegate
+        let host = try ModalHost()
+        defer { host.close() }
+        let presentation = Task { await host.present(controller, animated: true) }
+        try await waitForPresentationTail(controller)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        let center = CGPoint(x: skip.bounds.midX, y: skip.bounds.midY)
+        let hit = host.window.hitTest(skip.convert(center, to: host.window), with: nil)
+        XCTAssertTrue(hit?.isDescendant(of: skip) == true)
+        skip.sendActions(for: .touchUpInside)
+        await presentation.value
+        for _ in 0..<75 where controller.view.window != nil {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(delegate.outcomes, [.skipped])
+        XCTAssertNil(controller.view.window)
     }
 
     // MARK: - Backdrop & Animations
@@ -231,6 +321,11 @@ final class WelcomePresentationTests: XCTestCase {
         let host = try ModalHost()
         defer { host.close() }
         let presenterLayer = host.presenter.view.layer
+        let scroll = UIScrollView(frame: host.window.bounds)
+        scroll.contentSize = CGSize(width: scroll.bounds.width, height: scroll.bounds.height * 2)
+        let button = UIButton(frame: CGRect(x: 60, y: 160, width: 120, height: 60))
+        scroll.addSubview(button)
+        host.presenter.view.addSubview(scroll)
         XCTAssertEqual(backdropScale(of: host), 1)
         let presentation = Task { await host.present(controller, animated: true) }
         try await waitForModalAnimation(controller)
@@ -258,7 +353,22 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertLessThan(departing, WelcomeSheetAnimator.backdropScale)
         await dismissal.value
         XCTAssertTrue(CATransform3DIsIdentity(presenterLayer.sublayerTransform))
-        XCTAssertNil(presenterLayer.animation(forKey: WelcomeSheetPresentationController.backdropZoomAnimationKey))
+
+        // The sheet has faded out. Both the button and the empty scroll area can take touches
+        // while the app's own spring is still returning it to normal size.
+        let key = WelcomeSheetPresentationController.backdropZoomAnimationKey
+        XCTAssertNotNil(presenterLayer.animation(forKey: key))
+        for target in [button, scroll] {
+            let center = CGPoint(x: target.bounds.midX, y: target.bounds.midY)
+            let hit = host.window.hitTest(target.convert(center, to: host.window), with: nil)
+            XCTAssertTrue(hit?.isDescendant(of: target) == true)
+        }
+
+        // The remaining zoom must still clean itself up.
+        for _ in 0..<75 where presenterLayer.animation(forKey: key) != nil {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(presenterLayer.animation(forKey: key))
     }
 
     @MainActor
@@ -622,6 +732,18 @@ final class WelcomePresentationTests: XCTestCase {
 }
 
 // MARK: - Fixtures
+
+/// Mirrors the sample's immediate dismissal when the flow finishes.
+@MainActor
+private final class DismissingHost: WelcomeViewControllerDelegate {
+    private(set) var outcomes: [WelcomeOutcome] = []
+
+    /// Record the action and ask UIKit to close the flow.
+    func welcomeViewController(_ controller: WelcomeViewController, didFinishWith outcome: WelcomeOutcome) {
+        outcomes.append(outcome)
+        controller.dismiss(animated: true)
+    }
+}
 
 /// A transition context without any views, and optionally a controller, recording how it completes.
 @MainActor

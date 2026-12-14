@@ -306,15 +306,19 @@ public final class WelcomeViewController: UIViewController {
     private func showCurrentPage() {
         appearanceTask = nil
         pendingEntrance = nil
+
+        // Once the page starts appearing, it can take touches even while the sheet is zooming.
+        pagingView.isUserInteractionEnabled = !state.isFinished
         guard isVisible else {
-            let duration = pagingView.pages[0].startEntrance()
-            controlsView.reveal(endingWith: duration)
+            controlsView.reveal(endingWith: pagingView.pages[0].startEntrance())
             return
         }
 
+        // The user may already be dragging or following a button tap when viewDidAppear runs.
+        // Let that movement settle on its own destination before activating the media.
+        guard pageTransition == .idle else { return }
         view.layoutIfNeeded()
         pagingView.scroll(toPage: state.index)
-        pagingView.isUserInteractionEnabled = !state.isFinished
         settleOnVisiblePage(announce: false)
     }
 
@@ -533,7 +537,8 @@ public final class WelcomeViewController: UIViewController {
 
         // Off-screen and Reduce Motion transitions settle synchronously. A redirected
         // spring leaves completion to its replacement.
-        pagingView.move(toPage: index, animated: isVisible && !UIAccessibility.isReduceMotionEnabled) { [weak self] in
+        let animated = (isVisible || isBeingPresented) && !UIAccessibility.isReduceMotionEnabled
+        pagingView.move(toPage: index, animated: animated) { [weak self] in
             guard let self, self.pageTransition.programmaticDestination == index else { return }
             self.settleOnVisiblePage(announce: true)
         }

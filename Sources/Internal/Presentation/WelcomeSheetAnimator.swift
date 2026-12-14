@@ -84,9 +84,9 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
     // MARK: - Transition
 
-    /// Reduce Motion finishes with the fade because there is no zoom to settle.
+    /// Dismissal releases the app as soon as the sheet fades away. Only the app's zoom continues.
     func transitionDuration(using transitionContext: (any UIViewControllerContextTransitioning)?) -> TimeInterval {
-        UIAccessibility.isReduceMotionEnabled ? timing.fadeDuration : timing.duration
+        isPresenting && !UIAccessibility.isReduceMotionEnabled ? timing.duration : timing.fadeDuration
     }
 
     /// Animates the rounded surface and restores the original layer state on completion or cancellation.
@@ -101,7 +101,6 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
         // Gather the shared values both directions of the animation use.
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
-        let shrunk = CGAffineTransform(scaleX: Self.flowScale, y: Self.flowScale)
         let container = context.containerView
 
         // An arriving flow is added to the container at its final frame and laid out before animating.
@@ -112,12 +111,19 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         }
 
         let originalAlpha = view.alpha
-        let originalTransform = view.transform
         let layer = view.layer
         let originalGroupOpacity = layer.allowsGroupOpacity
         let flow = controller as? WelcomeViewController
         flow?.isZooming = !reducesMotion
         let departingView = isPresenting || reducesMotion ? nil : view
+
+        // Older UIKit needs explicit corner animations only for full-screen zooms.
+        let corners: [UIView]
+        if #unavailable(iOS 26.0), !reducesMotion, view.frame == container.bounds, view.safeAreaInsets.bottom > 0 {
+            corners = flow?.roundedSurfaces ?? []
+        } else {
+            corners = []
+        }
 
         // Start an arriving flow hidden, or prepare a departing one for a clean fade.
         if isPresenting {
@@ -137,7 +143,11 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             }
 
             // Return the animated view to its original state before handing control back to UIKit.
-            departingView?.blurRadius = 0
+            if let departingView {
+                departingView.blurRadius = 0
+                layer.removeAnimation(forKey: "transform")
+                for surface in corners { surface.layer.removeAnimation(forKey: "cornerRadius") }
+            }
             flow?.isZooming = false
             view.alpha = originalAlpha
             if !isPresenting {
@@ -151,15 +161,25 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             view.alpha = isPresenting ? originalAlpha : 0
         }
 
-        // With Reduce Motion the fade is the whole transition, so its end completes it.
-        guard !reducesMotion else {
+        // Let UIKit remove the modal container as soon as it stops drawing over the app.
+        // Reduce Motion uses only the fade in either direction.
+        if !isPresenting || reducesMotion {
             fade.addCompletion { _ in completion() }
-            fade.startAnimation()
-            return
         }
+        // The transparent parent lets the blur spread beyond the rounded background.
+        departingView?.setBlurRadiusAnimated(radius: Self.dismissalBlurRadius,
+                                            duration: timing.fadeDuration, timing: .linear)
+        fade.startAnimation()
+        guard !reducesMotion else { return }
+        animateZoom(on: view, cornerSurfaces: corners, completion: completion)
+    }
 
+    /// Run the full spring on arrival. On dismissal the fade owns completion and stops the sheet's zoom.
+    private func animateZoom(on view: UIView, cornerSurfaces: [UIView], completion: @escaping () -> Void) {
         // UIKit can cut a spring with initial velocity short. Drive both transforms directly
         // with Core Animation so the flow keeps moving in step with the backdrop.
+        let originalTransform = view.transform
+        let shrunk = CGAffineTransform(scaleX: Self.flowScale, y: Self.flowScale)
         let small = originalTransform.concatenating(shrunk)
         let start = isPresenting ? small : originalTransform
         let end = isPresenting ? originalTransform : small
@@ -167,24 +187,20 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         zoom.fromValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(start))
         zoom.toValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(end))
 
-        // The transparent parent lets the blur spread beyond the rounded background.
-        departingView?.setBlurRadiusAnimated(radius: Self.dismissalBlurRadius,
-                                            duration: timing.fadeDuration, timing: .linear)
-        fade.startAnimation()
         CATransaction.begin()
-        CATransaction.setCompletionBlock(completion)
+        if isPresenting { CATransaction.setCompletionBlock(completion) }
         // Keep the model at full size so UIKit resolves concentric corners against the window
         // even as the presentation layer shrinks. The view is fully transparent by the end.
-        layer.add(zoom, forKey: "transform")
+        view.layer.add(zoom, forKey: "transform")
 
         // Older UIKit has no window corner geometry. Estimate rounding from the bottom inset
         // only during a full-screen zoom so the resting view always covers the display.
-        if #unavailable(iOS 26.0), let flow, view.frame == container.bounds, view.safeAreaInsets.bottom > 0 {
+        if !cornerSurfaces.isEmpty {
             let radius = view.safeAreaInsets.bottom
             let corners = timing.springAnimation(keyPath: "cornerRadius")
             corners.fromValue = isPresenting ? radius : 0
             corners.toValue = isPresenting ? 0 : radius
-            for surface in flow.roundedSurfaces {
+            for surface in cornerSurfaces {
                 surface.layer.add(corners, forKey: "cornerRadius")
             }
         }

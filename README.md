@@ -95,7 +95,9 @@ The sheet fits the tallest page and the controls, within the window's safe area.
 
 The background and content zoom and fade together in both layouts. During the full-screen zoom, iOS 26 and later match each corner of the window. Earlier versions approximate the corners using the bottom safe area inset. Once the zoom settles, the background fills the entire window.
 
-The app behind the flow zooms in, blurs, and dims until dismissal. As the app comes back into focus, the welcome content and its rounded background blur and fade together. Get Started reveals the app more slowly, while Skip keeps the usual quick dismissal. With Reduce Motion, the welcome content simply fades out.
+The welcome page accepts swipes as soon as its entrance starts. You can tap visible controls while the presentation zoom is still settling.
+
+The app behind the flow zooms in, blurs, and dims until dismissal. As the app comes back into focus, the welcome content and its rounded background blur and fade together. UIKit completes dismissal when the welcome screen fades out, so the app can handle taps and scrolling while its zoom finishes. Get Started reveals the app more slowly, while Skip keeps the usual quick dismissal. With Reduce Motion, the welcome content simply fades out.
 
 ### Navigation and completion
 
