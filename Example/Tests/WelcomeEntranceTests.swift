@@ -266,8 +266,9 @@ final class WelcomeEntranceTests: XCTestCase {
         XCTAssertEqual(line.alpha, 1)
     }
 
+    /// Skip gets a head start while Continue and the page indicator keep their shared fade.
     @MainActor
-    func testContinueFadesInWithThePageIndicatorAndSkip() async throws {
+    func testSkipStartsFadingBeforeContinueAndThePageIndicator() async throws {
         guard !UIAccessibility.isVoiceOverRunning else {
             throw XCTSkip("VoiceOver skips the controls' entrance.")
         }
@@ -279,6 +280,14 @@ final class WelcomeEntranceTests: XCTestCase {
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let skip = try navigationButton("welcome.skip", in: controller)
 
+        if !UIAccessibility.isReduceMotionEnabled {
+            for _ in 0..<100 where skip.layer.animation(forKey: "opacity") == nil {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            XCTAssertFalse(skip.isHidden)
+            XCTAssertEqual(primary.alpha, 0)
+            XCTAssertEqual(progress.alpha, 0)
+        }
         for _ in 0..<100 where primary.layer.animation(forKey: "opacity") == nil {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
@@ -288,6 +297,11 @@ final class WelcomeEntranceTests: XCTestCase {
             let fade = try XCTUnwrap(control.layer.animation(forKey: "opacity"), control.accessibilityIdentifier ?? "")
             XCTAssertEqual(fade.duration, duration, accuracy: 0.001)
         }
+        // In a linear fade, the opacity difference tells us how much earlier Skip started.
+        let skipAlpha = try XCTUnwrap(skip.layer.presentation()).opacity
+        let primaryAlpha = try XCTUnwrap(primary.layer.presentation()).opacity
+        let lead = Double(skipAlpha - primaryAlpha) * duration
+        XCTAssertEqual(lead, UIAccessibility.isReduceMotionEnabled ? 0 : 0.17, accuracy: 0.04)
     }
 
     @MainActor

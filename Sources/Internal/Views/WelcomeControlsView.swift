@@ -77,6 +77,7 @@ internal final class WelcomeControlsView: UIView {
     private var entranceVisibility: CGFloat = 1
     private var isAwaitingEntrance = false
     private var entranceTask: Task<Void, Never>?
+    private var skipAnimator: UIViewPropertyAnimator?
     private var entranceAnimator: UIViewPropertyAnimator?
 
     // MARK: - Creation
@@ -229,7 +230,9 @@ internal final class WelcomeControlsView: UIView {
     private func updateNavigationVisibility() {
         let lastIndex = CGFloat(pageControl.numberOfPages - 1)
         setVisibility(min(max(pagePosition, 0), 1) * entranceVisibility, of: backButton)
-        setVisibility(min(max(lastIndex - pagePosition, 0), 1) * entranceVisibility, of: skipButton)
+        // Once Skip starts fading in, a swipe must still be able to fade it out on the last page.
+        let skipVisibility = skipAnimator == nil ? entranceVisibility : 1
+        setVisibility(min(max(lastIndex - pagePosition, 0), 1) * skipVisibility, of: skipButton)
         updatePageIndicatorPosition()
     }
 
@@ -301,9 +304,16 @@ internal final class WelcomeControlsView: UIView {
         // Waiting before creating the animator keeps the invisible controls untappable during
         // the delay. An animator's delay would apply their final model opacity immediately.
         let delay = max(0, entranceDuration - 0.4)
+        // Limit Skip's head start to the available delay so short entrances still finish on time.
+        let skipLead = pageControl.numberOfPages > 1 ? min(delay, 0.17) : 0
         let fadeDuration = min(0.9, entranceDuration)
         entranceTask = Task { [weak self] in
-            await WelcomeEntrance.pause(for: delay)
+            await WelcomeEntrance.pause(for: delay - skipLead)
+            if skipLead > 0 {
+                guard !Task.isCancelled else { return }
+                self?.startSkipFade(duration: fadeDuration)
+                await WelcomeEntrance.pause(for: skipLead)
+            }
             guard !Task.isCancelled, let self else { return }
             self.entranceTask = nil
             self.startEntranceFade(duration: fadeDuration)
@@ -315,20 +325,30 @@ internal final class WelcomeControlsView: UIView {
         guard isAwaitingEntrance else { return }
         entranceTask?.cancel()
         entranceTask = nil
-        if let animator = entranceAnimator, animator.state == .active {
+        for case let animator? in [skipAnimator, entranceAnimator] where animator.state == .active {
             animator.stopAnimation(true)
         }
+        skipAnimator = nil
         entranceAnimator = nil
         isAwaitingEntrance = false
         setEntranceVisibility(1)
     }
 
-    /// Keeps the fade synchronous so stopping it cannot leave a task awaiting its cancelled completion.
+    /// Reveal Skip at its current page position while the rest of the controls stay hidden.
+    private func startSkipFade(duration: TimeInterval) {
+        skipAnimator = UIViewPropertyAnimator(duration: duration, curve: .linear) { [weak self] in
+            self?.updateNavigationVisibility()
+        }
+        skipAnimator?.startAnimation()
+    }
+
+    /// The footer fades last, so its completion releases both animators.
     private func startEntranceFade(duration: TimeInterval) {
         let animator = UIViewPropertyAnimator(duration: duration, curve: .linear) { [weak self] in
             self?.setEntranceVisibility(1)
         }
         animator.addCompletion { [weak self] _ in
+            self?.skipAnimator = nil
             self?.entranceAnimator = nil
             self?.isAwaitingEntrance = false
         }
@@ -336,7 +356,7 @@ internal final class WelcomeControlsView: UIView {
         animator.startAnimation()
     }
 
-    /// Fades progress and the primary action together, with Back, Skip, and the background following.
+    /// Fades progress and the primary action together with Back and the background.
     private func setEntranceVisibility(_ alpha: CGFloat) {
         pageControl.alpha = alpha
         primaryButton.alpha = alpha
