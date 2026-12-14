@@ -40,7 +40,7 @@ final class ExampleCoordinator {
     /// Keep the launch background in place until UIKit installs the welcome sheet.
     func start() {
         // Allow time for SpringBoard's launch crossfade before the first page animates in.
-        let welcome = makeWelcome(entrance: WelcomeEntrance(delay: 0.11))
+        let welcome = makeWelcome(entrance: WelcomeEntrance(delay: 0.15))
 
         // Give UIKit the full navigation stack before it lays out the large title.
         navigationController.navigationBar.prefersLargeTitles = true

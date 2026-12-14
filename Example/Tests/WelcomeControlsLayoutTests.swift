@@ -317,6 +317,20 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         }
     }
 
+    /// A Duo split-screen pane can have rounded corners with no status bar above it.
+    func testSplitScreenNavigationClearsTheTopEdgeWithoutAStatusBar() {
+        let bounds = CGRect(x: 0, y: 0, width: 469, height: 669)
+        for top: CGFloat in [0, 20, 44] {
+            let insets = UIEdgeInsets(top: top, left: 0, bottom: 34, right: 0)
+            let layout = measure(bounds: bounds, safeAreaInsets: insets, compact: false)
+
+            // The safe area counts toward the margin, and the page follows the row.
+            XCTAssertEqual(layout.controls.back.minY, max(20, top))
+            XCTAssertEqual(layout.controls.skip.minY, layout.controls.back.minY)
+            XCTAssertEqual(layout.contentInsets.top, layout.controls.back.maxY + 8)
+        }
+    }
+
     func testTopRowClearsTheWindowControlsInTheirPhysicalCorner() {
         // A narrow iPad window, as in split screen, with its traffic lights in the top-left corner.
         let bounds = CGRect(x: 0, y: 0, width: 375, height: 800)

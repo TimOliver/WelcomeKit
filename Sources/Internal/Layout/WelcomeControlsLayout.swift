@@ -260,8 +260,13 @@ internal struct WelcomeControlsLayout {
         let backSize = measurements.back
         let skipSize = measurements.skip.title
         let rowHeight = max(44, backSize.height, skipSize.height)
-        let rowTop = environment.safeBounds.minY + (environment.isSheet ? environment.sheetSpacing.cornerInset : 0)
         let row = environment.navigationBounds
+
+        // A split-screen pane can have rounded corners and no top safe area.
+        // Count any status bar toward the minimum gap. Sheets keep their own inset.
+        let rowTop = environment.isSheet
+            ? row.minY + environment.sheetSpacing.cornerInset
+            : max(row.minY, environment.bounds.minY + 20)
 
         // Mirror inside the available span so window controls keep their physical corner.
         let back = CGRect(x: row.minX, y: rowTop + (rowHeight - backSize.height) / 2,
