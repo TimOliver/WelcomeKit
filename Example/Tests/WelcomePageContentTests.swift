@@ -363,6 +363,41 @@ final class WelcomePageContentTests: XCTestCase {
         XCTAssertLessThan(option.convert(option.bounds, to: content).maxY, 300)
     }
 
+    /// All four example pages should fit the Duo's split-screen pane at the default text size.
+    @MainActor
+    func testExamplePagesFitInSplitScreenWithoutScrolling() throws {
+        let pages = ExampleWelcome.pages()
+        let controller = WelcomeViewController(pages: pages, appearance: ExampleWelcome.appearance(), entrance: nil)
+        let host = ViewHost(controller, size: CGSize(width: 469, height: 669))
+        defer { host.close() }
+        setContentSizeCategory(.large, on: controller, in: host)
+
+        // The test host has no system insets. Supply the pane's home indicator and
+        // let the real controls and pager calculate each page's available space.
+        let controls = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? WelcomeControlsView }.first)
+        let pager: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        let insets = UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 0)
+        let environment = WelcomeControlsLayout.Environment(bounds: controller.view.bounds, safeAreaInsets: insets,
+                                                             isCompact: false, isSheet: false, isRightToLeft: false)
+        let result = controls.applyLayout(in: environment)
+        pager.layoutPages(in: controller.view.bounds, sheet: WelcomeSheetLayout(space: nil), controls: result)
+        for (page, content) in zip(pages, pager.pages) {
+            content.layoutIfNeeded()
+            let scroll: UIScrollView = try find("welcome.content.\(page.id.rawValue)", in: content)
+            XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5, page.id.rawValue)
+            XCTAssertEqual(scroll.contentOffset, .zero)
+        }
+
+        // The fan can share the top row with Back, leaving the switch clear of the dots.
+        let last = try XCTUnwrap(pager.pages.last)
+        let fan = try XCTUnwrap(descendants(last).compactMap { $0 as? SampleCardsView }.first)
+        let back = result.controls.back
+        XCTAssertLessThan(fan.convert(fan.bounds, to: last).minY, back.maxY)
+        XCTAssertFalse(fan.contentIntersects(fan.convert(back, from: last)))
+        let option: UIControl = try find("welcome.option.samples.addSamples", in: last)
+        XCTAssertLessThanOrEqual(option.convert(option.bounds, to: last).maxY, result.controls.progress.minY)
+    }
+
     @MainActor
     func testExampleFinalPageUsesTheCardFanShapeToFitBesideBackOnASmallPhone() throws {
         // Match an SE's portrait viewport and status bar, measuring the real example and the
@@ -467,8 +502,11 @@ final class WelcomePageContentTests: XCTestCase {
         XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5, geometry)
         XCTAssertEqual(scroll.contentOffset, .zero)
 
-        // A shorter screen still needs scrolling to make the option fully reachable.
-        content.frame.size.height -= 24
+        // Shrink just past the measured fit so this still checks scrolling if the artwork changes.
+        let originalHeight = content.bounds.height
+        let spaceBelow = result.controls.progress.minY - optionFrame.maxY
+        let spaceAbove = mediaFrame.minY - 20
+        content.frame.size.height -= spaceBelow + spaceAbove + 1
         let shorter = applyControls()
         XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
         scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
@@ -476,7 +514,7 @@ final class WelcomePageContentTests: XCTestCase {
 
         // Returning to a fitting viewport removes the old scroll range and resets its offset,
         // so rotating or unfolding cannot leave the card fan scrolled off the top.
-        content.frame.size.height += 24
+        content.frame.size.height = originalHeight
         _ = applyControls()
         XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
         XCTAssertEqual(scroll.contentOffset, .zero)

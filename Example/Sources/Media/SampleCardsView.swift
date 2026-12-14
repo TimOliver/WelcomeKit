@@ -116,8 +116,8 @@ final class SampleCardsView: UIView, WelcomeMediaView {
     /// Reserves a region proportional to the page width, capped on wide layouts.
     /// Beside the text, the fan fits the column's height as well as its width.
     func preferredSize(fitting size: CGSize, placement: WelcomeMediaPlacement) -> CGSize {
-        // Above the text the height is unlimited, so only the width and the cap apply.
-        let height = min(size.width * 0.72, 240, size.height)
+        // Leave room for the switch below a two-line heading in split screen.
+        let height = min(size.width * 0.72, placement == .aboveText ? 232 : 240, size.height)
         guard placement == .besideText else {
             return CGSize(width: size.width, height: height)
         }
