@@ -34,11 +34,8 @@ public final class WelcomeListItemView: UIView {
     /// The tinted tile behind the item's image.
     private let tileView = UIImageView()
 
-    /// The item's name, shown prominently.
-    private let titleLabel = UILabel()
-
-    /// The explanation beneath the item's name.
-    private let subtitleLabel = UILabel()
+    /// The item's wrapping headline and optional subtitle.
+    private let labels: WelcomeLabelPair
 
     /// The tile's color, or `nil` to follow the view's tint color.
     private let tileColor: UIColor?
@@ -54,9 +51,6 @@ public final class WelcomeListItemView: UIView {
     /// The space between the tile and the text.
     private static let tileSpacing: CGFloat = 14
 
-    /// The space between the title and the subtitle.
-    private static let subtitleSpacing: CGFloat = 3
-
     // MARK: - Creation
 
     /// Creates the content for one item, using labels that scale with Dynamic Type.
@@ -66,6 +60,7 @@ public final class WelcomeListItemView: UIView {
     ///   - appearance: The flow's appearance, which supplies the text colors.
     public init(item: WelcomeMediaItem, appearance: WelcomeAppearance) {
         tileColor = item.tintColor
+        labels = WelcomeLabelPair(item: item, appearance: appearance, subtitleStyle: .subheadline)
         super.init(frame: .zero)
 
         // Draw the image in white, centered on its tile at a consistent symbol size.
@@ -77,29 +72,17 @@ public final class WelcomeListItemView: UIView {
         tileView.layer.cornerRadius = 12
         updateTileColor()
 
-        // The labels wrap and follow the user's preferred text size.
-        configure(titleLabel, text: item.title, style: .headline, color: appearance.titleColor)
-        configure(subtitleLabel, text: item.subtitle, style: .subheadline, color: appearance.bodyColor)
-        [tileView, titleLabel, subtitleLabel].forEach(addSubview)
+        [tileView, labels.title, labels.detail].forEach(addSubview)
 
         // Combine the item and its explanation into a single VoiceOver stop.
         isAccessibilityElement = true
         accessibilityLabel = [item.title, item.subtitle].compactMap { $0 }.joined(separator: ". ")
     }
 
+    /// List rows need the media item and the flow's appearance.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("Use init(item:appearance:)")
-    }
-
-    /// Applies a multiline Dynamic Type style to a label, hiding it when there's no text.
-    private func configure(_ label: UILabel, text: String?, style: UIFont.TextStyle, color: UIColor) {
-        label.text = text
-        label.isHidden = text == nil
-        label.font = .preferredFont(forTextStyle: style)
-        label.adjustsFontForContentSizeCategory = true
-        label.textColor = color
-        label.numberOfLines = 0
     }
 
     // MARK: - Tint
@@ -119,7 +102,7 @@ public final class WelcomeListItemView: UIView {
 
     /// Fits the wrapped labels beside the fixed-size tile.
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
-        let textHeight = measureText(width: textWidth(for: size.width)).total
+        let textHeight = labels.height(forWidth: textWidth(for: size.width))
         let contentHeight = max(tileView.isHidden ? 0 : Self.tileSize, textHeight)
         return CGSize(width: size.width, height: contentHeight + Self.padding * 2)
     }
@@ -135,29 +118,19 @@ public final class WelcomeListItemView: UIView {
         tileView.frame = CGRect(x: Self.padding, y: (bounds.height - Self.tileSize) / 2,
                                 width: Self.tileSize, height: Self.tileSize)
             .mirrored(in: bounds, when: isRightToLeft)
-        let textX = tileView.isHidden ? Self.padding : Self.padding + Self.tileSize + Self.tileSpacing
 
-        // Center the text vertically, with the subtitle just below the title.
-        let width = textWidth(for: bounds.width)
-        let text = measureText(width: width)
-        let titleFrame = CGRect(x: textX, y: (bounds.height - text.total) / 2, width: width, height: text.title)
-        titleLabel.frame = titleFrame.mirrored(in: bounds, when: isRightToLeft)
-        subtitleLabel.frame = CGRect(x: textX, y: titleFrame.maxY + Self.subtitleSpacing, width: width, height: text.subtitle)
-            .mirrored(in: bounds, when: isRightToLeft)
+        // Mirror the whole text column so the title and subtitle always share an edge.
+        let column = CGRect(x: textLeading, y: 0, width: textWidth(for: bounds.width), height: bounds.height)
+        labels.layout(in: column.mirrored(in: bounds, when: isRightToLeft))
+    }
+
+    /// Without a tile, only the row's outer padding precedes the text.
+    private var textLeading: CGFloat {
+        Self.padding + (tileView.isHidden ? 0 : Self.tileSize + Self.tileSpacing)
     }
 
     /// The width left for the text beside the tile.
     private func textWidth(for width: CGFloat) -> CGFloat {
-        let leading = tileView.isHidden ? Self.padding : Self.padding + Self.tileSize + Self.tileSpacing
-        return max(0, width - leading - Self.padding)
-    }
-
-    /// Measures the labels at a width, leaving out the subtitle and its spacing when it's hidden.
-    private func measureText(width: CGFloat) -> (title: CGFloat, subtitle: CGFloat, total: CGFloat) {
-        let size = CGSize(width: width, height: .greatestFiniteMagnitude)
-        let title = ceil(titleLabel.sizeThatFits(size).height)
-        guard !subtitleLabel.isHidden else { return (title, 0, title) }
-        let subtitle = ceil(subtitleLabel.sizeThatFits(size).height)
-        return (title, subtitle, title + Self.subtitleSpacing + subtitle)
+        max(0, width - textLeading - Self.padding)
     }
 }

@@ -78,6 +78,7 @@ final class SampleCardView: UIView {
         [symbolView, titleLabel, subtitleLabel].forEach(addSubview)
     }
 
+    /// Each card needs the sample's text, colors and symbol at creation.
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }

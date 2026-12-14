@@ -2,7 +2,7 @@
 
 A reusable UIKit onboarding library for iOS 15 and later. Supply an ordered array of pages, each with a heading, optional text and media, and any switch options. WelcomeKit presents them and collects temporary choices; your app applies the result.
 
-The library includes a four-page example, Swift Package Manager and CocoaPods integration, and tests for flow state and UIKit behavior. It requires a Swift 5.7 or newer compiler and uses Swift 5 language mode. It depends on [BlurUIKit](https://github.com/TimOliver/BlurUIKit) for the entrance animation, which both package managers resolve for you.
+The library includes a four-page example, Swift Package Manager and CocoaPods integration, and tests for flow state and UIKit behavior. The package declares Swift tools 5.7 and uses Swift 5 language mode. Build with an SDK that includes the iOS 26 UIKit APIs used for glass controls and concentric corners. Older devices use the fallback styles. Both package managers resolve [BlurUIKit](https://github.com/TimOliver/BlurUIKit) for the entrance, backdrop and dismissal effects.
 
 ## Installation
 
@@ -142,6 +142,8 @@ let sources = WelcomeMedia(styledBy: { appearance in
 
 `WelcomeMedia.grid(_:columns:)` and `.list(_:)` accept cells too. A cell's background color defaults to the appearance's `secondaryBackgroundColor`, and its corner radius to the grid or list's own.
 
+Each custom cell holds a live view. Sharing one between pages moves that view out of the first page. If you reuse a media configuration, create the cells inside `WelcomeMedia(styledBy:)` as shown above. The built-in `WelcomeMediaItem` overloads already create fresh views for each page.
+
 For other custom media, make a `UIView` subclass conform to `WelcomeMediaView` and pass a factory:
 
 ```swift
@@ -206,20 +208,20 @@ These bundled translations cover the four navigation titles. The host still supp
 
 Open `Example/WelcomeKitExample.xcodeproj`, choose **WelcomeKitExample**, and run on an iPhone or iPad simulator. The project consumes the local Swift package. Its four pages introduce a sample app, present features and content sources, and offer optional starter projects using native media views. The host window supplies the accent color, which WelcomeKit inherits through its default appearance.
 
-After onboarding, a native navigation controller shows a large **WelcomeKit** title and the latest outcome: **Add starter projects: Yes**, **Add starter projects: No**, or **Skipped**. **Start Over** creates a fresh flow with the starter-project option off. Every app launch begins with onboarding; the example keeps no persistent state. Artwork and starter projects are demonstration placeholders.
+After onboarding, the **WelcomeKit** result screen shows **Completed** or **Skipped**. A completed flow also shows whether starter projects were **Added** or **Not added**. **Present Again** creates a fresh flow with the switch off. Every launch begins with onboarding. The example keeps no persistent state and uses placeholder artwork and projects.
 
 The Xcode project is checked in. If you change its definition, regenerate it with `xcodegen generate --spec Example/project.yml`.
 
 ## Internal structure
 
-The public API lives directly under `Sources`. `WelcomeViewController` coordinates the persistent page views, user actions, and media lifecycle. Its internal helpers keep the layout rules and transition state separate:
+The public API lives directly under `Sources`. Start in `WelcomeViewController` to trace a user action from a tap or swipe to the final outcome. The controller also decides when a page becomes active. Follow these paths under `Sources/Internal` for changes to specific behavior.
 
-- `Internal/Layout/WelcomeControlsLayout` calculates control frames and usable page space from safe areas, traits, and occlusions. It also supplies the control spacing used when measuring a sheet.
-- `Internal/Layout/WelcomeSheetLayout` owns floating-sheet proportions, available window space, and centering.
-- `Internal/WelcomePageTransition` represents idle, swiping, and button-driven navigation as mutually exclusive states.
-- `Internal/Views` contains page composition, option rows, text, the cards and rows the public grid and list draw behind their cells, and the fixed controls. `WelcomeControlsView` lays out navigation, progress, and the primary action in one coordinate space above a decorative blur background, passing touches through empty space. `WelcomePagingView` holds the pages side by side, owns their geometry and right-to-left order, and reports swipes as page-level events.
-- `Internal/Animation/WelcomePageEntranceAnimator` owns the first page's prepared and running entrance, including cleanup when navigation or resizing interrupts it.
-- `Internal/Presentation` separates the modal transitioning delegate, zoom-and-fade animator, and sheet presentation controller.
+- **Flow and navigation** — `WelcomeFlowState` validates identifiers, retains selections and accepts one outcome. `WelcomePageTransition` distinguishes a swipe from a redirectable button transition. `Views/WelcomePagingView` positions pages in reading order and schedules media reveals alongside the paging spring.
+- **Sheet sizing** — `Layout/WelcomeSheetLayout` chooses the arrangement and margins for both fitting and display. Its inputs double as the measurement key. Changing fonts or button titles also invalidates the controller's saved measurement.
+- **Controls** — `Layout/WelcomeControlsLayout+Inputs` reads UIKit geometry and control sizes. `Layout/WelcomeControlsLayout` turns those measurements into frames, clearances and navigation obstacles. `Views/WelcomeControlsView` applies the frames and passes touches through empty space.
+- **Page layout** — `Views/WelcomePageContentView` handles scrolling, vertical balance, collision avoidance and activation. `Views/WelcomePageComposition` measures the media and text together and positions them inside that scrollable area. Sheet fitting uses the same calculation without moving the views.
+- **Text and options** — `Views/WelcomeTitleView` keeps one label per title line for the entrance. `Views/WelcomeLabelPair` shares wrapping and spacing between cards, rows and switches. The parent view supplies the VoiceOver label.
+- **Animations** — `Animation/WelcomePageEntranceAnimator` prepares and restores the first page. The three files under `Presentation` handle the modal transition, its backdrop and the choice of animation timing. Keep the presenting controller's model geometry stable during the zoom so navigation bars can restore their large titles after rotation.
 
 The layout helpers accept geometry directly, so tests can cover camera corners, vertical gutters, right-to-left controls, and older screen shapes without requiring a specific simulator orientation. Layout remains frame-based throughout.
 
@@ -242,8 +244,6 @@ pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization --use
 ```
 
 Use an available simulator name on your machine. The package scheme runs flow-state and localization tests. The CocoaPods `Localization` test spec uses the same localization tests to check its built resource bundle. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Example/Tests` rather than the package's hostless test target.
-
-Validated with Xcode 27.1: 20 flow-state tests and 7 localization tests pass through SPM. The 78 hosted UIKit and geometry tests supply their own window sizes, traits, and screen shapes, so none depend on the simulator's display. An earlier revision was validated on iPhone Air (iOS 27.2), unfolded iPhone Duo (iOS 27.1), and iPhone SE (3rd generation, iOS 18.6). All 4 end-to-end UI tests pass on the SE, including large text, rotation, and starting over. CocoaPods validation passes with the `Localization` test spec for both frameworks and static libraries.
 
 UIKit coverage includes safe-area resizing, both camera corners, vertical gutters, long button titles at accessibility text sizes, right-to-left navigation and options, inherited and explicit tints, dynamic-color updates, media lifecycle and sizing, interrupted swipes, and presentation and dismissal animations. Geometry tests exercise unusual screen shapes independently of the current device orientation.
 

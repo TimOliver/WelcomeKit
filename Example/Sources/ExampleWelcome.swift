@@ -21,25 +21,15 @@ enum ExampleWelcome {
 
     // MARK: - Appearance
 
-    /// Creates the example's dark appearance, using base fonts that WelcomeKit scales for Dynamic Type.
+    /// Overrides only the palette. WelcomeKit supplies the fonts, readable width and inherited tint.
     static func appearance() -> WelcomeAppearance {
         var appearance = WelcomeAppearance()
 
         // Inherit the host's tint and apply the welcome pages' palette.
         appearance.backgroundColor = ExampleTheme.background
         appearance.secondaryBackgroundColor = ExampleTheme.card
-        appearance.titleColor = .label
         appearance.bodyColor = ExampleTheme.secondary
         appearance.captionColor = ExampleTheme.quiet
-        appearance.buttonTextColor = .white
-
-        // Supply unscaled fonts so the library can adapt to the current text size.
-        appearance.titleFont = .systemFont(ofSize: 34, weight: .bold)
-        appearance.bodyFont = .systemFont(ofSize: 17)
-        appearance.captionFont = .systemFont(ofSize: 13)
-
-        // Keep lines of text to a comfortable reading length on wide screens.
-        appearance.maximumContentWidth = 520
         return appearance
     }
 

@@ -8,6 +8,23 @@ final class WelcomePageContentTests: XCTestCase {
 
     // MARK: - Media Sizing & Dynamic Type
 
+    /// Growing the gap above the title should reuse the media measurement from this pass.
+    @MainActor
+    func testOneMediaMeasurementPerPageLayout() {
+        let media = LifecycleMediaView()
+        let content = WelcomePageContentView(page: informationPage("media", media: WelcomeMedia { media }),
+                                             appearance: WelcomeAppearance()) { _, _ in }
+        content.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        content.layoutIfNeeded()
+        XCTAssertEqual(media.measuredWidths.count, 1)
+
+        // Changing columns requires a new measurement, even if the viewport is unchanged.
+        content.arrangement = .sideBySide
+        content.layoutIfNeeded()
+        XCTAssertEqual(media.measuredWidths.count, 2)
+        XCTAssertLessThan(media.measuredWidths.last ?? .infinity, media.measuredWidths.first ?? 0)
+    }
+
     @MainActor
     func testMediaSizingUsesAvailableWidthAndUpdatesWhenTheViewportChanges() throws {
         // Media half as tall as it is wide, on a page hosted alone in a 320-point-wide view.
@@ -273,7 +290,7 @@ final class WelcomePageContentTests: XCTestCase {
     func testOptionRowKeepsItsTouchTargetBeforeItHasAWidth() {
         // Measured before layout gives it any width, a row still reserves its minimum height.
         let row = WelcomeOptionRow(option: WelcomeOption(id: "sync", title: "Sync", detail: "Across devices"),
-                                   appearance: WelcomeAppearance(), isSelected: false) { _ in }
+                                   appearance: WelcomeAppearance()) { _ in }
         XCTAssertEqual(row.sizeThatFits(.zero), CGSize(width: 0, height: 64))
     }
 
@@ -583,7 +600,7 @@ final class WelcomePageContentTests: XCTestCase {
         let option: UIControl = try find("welcome.option.gutter.last", in: content)
         let contentHeight = option.convert(option.bounds, to: content).maxY
             - media.convert(media.bounds, to: content).minY
-            - (WelcomePageContentView.maximumMediaTextGap - WelcomePageContentView.minimumMediaTextGap)
+            - (WelcomePageComposition.maximumMediaTextGap - WelcomePageComposition.minimumMediaTextGap)
 
         // Regular scrolling padding leaves too little room. With navigation beside it, the
         // content keeps 20 points above it and can still end exactly at the footer's edge.

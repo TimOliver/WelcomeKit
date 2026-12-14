@@ -93,6 +93,7 @@ public final class WelcomeGridView: UIView, WelcomeMediaView {
         cards.forEach(addSubview)
     }
 
+    /// The grid needs the cells, column count and appearance supplied by the page.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("Use init(cells:columns:appearance:)")
@@ -146,9 +147,10 @@ public final class WelcomeGridView: UIView, WelcomeMediaView {
     /// Returns the natural height of each row, using the tallest card in it.
     private func rowHeights(for width: CGFloat) -> [CGFloat] {
         let cardSize = CGSize(width: cardWidth(for: width), height: .greatestFiniteMagnitude)
-        let rows = (cards.count + columns - 1) / columns
+        // Count the first row separately to avoid overflowing for a very large column count.
+        let rows = cards.isEmpty ? 0 : 1 + (cards.count - 1) / columns
         return (0..<rows).map { row in
-            cardsInRow(row).map { $0.sizeThatFits(cardSize).height }.max() ?? 0
+            cardsInRow(row).lazy.map { $0.sizeThatFits(cardSize).height }.max() ?? 0
         }
     }
 

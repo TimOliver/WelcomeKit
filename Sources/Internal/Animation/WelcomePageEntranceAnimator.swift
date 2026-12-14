@@ -106,8 +106,10 @@ internal final class WelcomePageEntranceAnimator {
         contentView.layoutIfNeeded()
 
         let reducesMotion = isReduceMotionEnabled()
-        let duration = reducesMotion ? min(entrance.duration, 0.4) : max(0, entrance.duration)
-        let stagger = reducesMotion ? 0 : max(0, entrance.stagger)
+        // UIKit expects finite, nonnegative intervals even when Reduce Motion is enabled.
+        let baseDuration = entrance.duration.isFinite ? max(0, entrance.duration) : 0
+        let duration = reducesMotion ? min(baseDuration, 0.4) : baseDuration
+        let stagger = reducesMotion || !entrance.stagger.isFinite ? 0 : max(0, entrance.stagger)
         let span = duration + stagger * Double(elements.count - 1)
 
         for (index, element) in elements.enumerated() {

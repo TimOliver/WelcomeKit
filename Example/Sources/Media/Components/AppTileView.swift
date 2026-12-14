@@ -36,6 +36,7 @@ final class AppTileView: UIView {
         addSubview(symbol)
     }
 
+    /// The tile builds its layers in code.
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }

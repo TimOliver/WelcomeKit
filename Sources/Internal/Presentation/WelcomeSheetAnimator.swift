@@ -76,6 +76,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
     private let timing: Timing
 
+    /// Pairs a transition direction with the timing shared by the flow and its backdrop.
     init(isPresenting: Bool, timing: Timing = .standard) {
         self.timing = timing
         self.isPresenting = isPresenting
@@ -88,6 +89,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         UIAccessibility.isReduceMotionEnabled ? timing.fadeDuration : timing.duration
     }
 
+    /// Animates the rounded surface and restores the original layer state on completion or cancellation.
     func animateTransition(using context: any UIViewControllerContextTransitioning) {
         // Find the flow's controller and view, whichever direction it's moving.
         let key: UITransitionContextViewControllerKey = isPresenting ? .to : .from

@@ -80,3 +80,37 @@ public struct WelcomeEntrance: Equatable, Sendable {
     /// The default entrance: a staggered fade and rise, with each element sharpening from a blur.
     public static let standard = WelcomeEntrance()
 }
+
+// MARK: - Entrance Timing
+
+extension WelcomeEntrance {
+
+    /// Waits for a foreground scene before counting down the host's launch delay.
+    /// If the app backgrounds during the pause, restart it after the next activation.
+    /// The caller owns cancellation and must check it before revealing any views.
+    @MainActor
+    static func waitForAppearance(in scene: UIScene?, delay: TimeInterval) async {
+        while !Task.isCancelled {
+            if let scene, scene.activationState != .foregroundActive {
+                let activations = NotificationCenter.default.notifications(
+                    named: UIScene.didActivateNotification, object: scene
+                )
+                for await _ in activations { break }
+                continue
+            }
+
+            // VoiceOver may have started while the scene was inactive.
+            if !UIAccessibility.isVoiceOverRunning {
+                await pause(for: delay)
+            }
+            if scene == nil || scene?.activationState == .foregroundActive { return }
+        }
+    }
+
+    /// Sleeps for a host-supplied interval on iOS 15 and later. Invalid intervals
+    /// skip the pause so conversion to unsigned nanoseconds can never trap.
+    static func pause(for seconds: TimeInterval) async {
+        guard seconds > 0, let nanoseconds = UInt64(exactly: (seconds * 1_000_000_000).rounded()) else { return }
+        try? await Task.sleep(nanoseconds: nanoseconds)
+    }
+}

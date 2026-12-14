@@ -39,6 +39,7 @@ internal final class WelcomeImageView: UIImageView, WelcomeMediaView {
         self.accessibilityLabel = accessibilityLabel
     }
 
+    /// Image media is created from the image and spoken description supplied by the page.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("Use init(image:accessibilityLabel:).")

@@ -54,6 +54,7 @@ internal final class WelcomeSheetPresentationController: UIPresentationControlle
         dimmingView.alpha = shown ? 1 : 0
     }
 
+    /// Removes both overlays after a completed dismissal or a cancelled presentation.
     private func removeBackdrop() {
         blurView.removeFromSuperview()
         dimmingView.removeFromSuperview()

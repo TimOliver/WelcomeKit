@@ -33,7 +33,8 @@ public struct WelcomeCell {
 
     // MARK: - Public Properties
 
-    /// The view inside the card or row.
+    /// The view inside the card or row. Each cell needs its own view. Reusing the same
+    /// instance moves it out of its previous row when UIKit attaches it to the new one.
     public var content: UIView
 
     /// The card or row's fill, or `nil` for the appearance's `secondaryBackgroundColor`.

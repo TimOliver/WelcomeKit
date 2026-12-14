@@ -116,17 +116,23 @@ public extension WelcomeMediaView {
         return CGSize(width: size.width, height: height)
     }
 
+    /// Treats the entire view as occupied unless the media describes a more precise shape.
     func contentIntersects(_ rect: CGRect) -> Bool {
         bounds.intersects(rect)
     }
 
+    /// Accepts the default column width without requesting more room from the text.
     var minimumWidthBesideText: CGFloat { 0 }
 
+    /// Static media has no playback to start when its page settles.
     func didBecomeActive() {}
 
+    /// Static media needs no cleanup when the page is left.
     func didResignActive() {}
 
+    /// Leaves media visible unless it opts into a custom entrance.
     func prepareForEntrance() {}
 
+    /// Media without a prepared entrance is already in its resting state.
     func playEntrance(reducingMotion: Bool) {}
 }

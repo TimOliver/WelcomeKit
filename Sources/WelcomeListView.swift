@@ -85,6 +85,7 @@ public final class WelcomeListView: UIView, WelcomeMediaView {
         rows.forEach(addSubview)
     }
 
+    /// The list creates its rows from the supplied cells and appearance.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("Use init(cells:appearance:)")

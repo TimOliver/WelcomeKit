@@ -69,126 +69,6 @@ internal struct WelcomeControlsLayout {
 
     // MARK: - Inputs
 
-    /// A snapshot of the physical space and traits used by every part of one layout pass.
-    struct Environment {
-        let bounds: CGRect
-        let safeAreaInsets: UIEdgeInsets
-        let isCompact: Bool
-        let isSheet: Bool
-
-        /// The spacing a sheet keeps around its controls. Ignored outside a sheet.
-        let sheetSpacing: SheetSpacing
-        let isRightToLeft: Bool
-        let verticalBarStrip: CGRect?
-        let occlusions: [CGRect]
-
-        /// The span available to Back and Skip after margins and window controls.
-        let navigationBounds: CGRect
-
-        var safeBounds: CGRect { bounds.inset(by: safeAreaInsets) }
-
-        /// A visible system bar needs enough width for a navigation button beside the page.
-        var verticalGutter: CGRect? {
-            guard !isCompact, let strip = verticalBarStrip, strip.width >= 44 else { return nil }
-            return strip
-        }
-
-        /// Captures UIKit's geometry once, including camera and corner reservations when available.
-        @MainActor
-        init(view: UIView, traits: UITraitCollection, isSheet: Bool, sheetSpacing: SheetSpacing = .standard) {
-            // Read the view's current geometry once for the whole pass.
-            let bounds = view.bounds
-            let safeBounds = bounds.inset(by: view.safeAreaInsets)
-            let isRightToLeft = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
-
-            // Find the strip of safe area the system's vertical bar occupies, and the cutouts within it.
-            var strip: CGRect?
-            var occlusions: [CGRect] = []
-            #if compiler(>=6.4)
-            if #available(iOS 27.1, *) {
-                // The trait uses reading order, while the safe area uses physical edges.
-                let isOnLeft: Bool?
-                switch traits.verticalBarEdge {
-                case .leading: isOnLeft = !isRightToLeft
-                case .trailing: isOnLeft = isRightToLeft
-                default: isOnLeft = nil
-                }
-
-                // The strip runs from the screen edge to the safe area, the full safe height.
-                if let isOnLeft {
-                    let candidate = isOnLeft
-                        ? CGRect(x: bounds.minX, y: safeBounds.minY,
-                                 width: safeBounds.minX - bounds.minX, height: safeBounds.height)
-                        : CGRect(x: safeBounds.maxX, y: safeBounds.minY,
-                                 width: bounds.maxX - safeBounds.maxX, height: safeBounds.height)
-                    if candidate.width > 0 {
-                        strip = candidate
-                        occlusions = view.reservedRegions(kind: .occlusion).map(\.frame)
-                            .filter { $0.intersects(candidate) }
-                    }
-                }
-            }
-            #endif
-
-            // A phone's rounded corners can widen the horizontal safe area too. Only
-            // reserve extra space for window controls on platforms that have them.
-            var windowControlsInsets: UIEdgeInsets?
-            if #available(iOS 26.0, *), !isSheet, traits.userInterfaceIdiom != .phone {
-                windowControlsInsets = view.edgeInsets(for: .safeArea(cornerAdaptation: .horizontal))
-            }
-
-            self.init(bounds: bounds, safeAreaInsets: view.safeAreaInsets,
-                      isCompact: traits.verticalSizeClass == .compact,
-                      isSheet: isSheet, sheetSpacing: sheetSpacing, isRightToLeft: isRightToLeft,
-                      verticalBarStrip: strip, occlusions: occlusions,
-                      layoutMargins: view.layoutMargins, windowControlsInsets: windowControlsInsets)
-        }
-
-        /// Also accepts supplied geometry, so unusual screen shapes can be verified independently.
-        init(bounds: CGRect, safeAreaInsets: UIEdgeInsets, isCompact: Bool, isSheet: Bool,
-             sheetSpacing: SheetSpacing = .standard, isRightToLeft: Bool, verticalBarStrip: CGRect? = nil, occlusions: [CGRect] = [],
-             layoutMargins: UIEdgeInsets = .zero, windowControlsInsets: UIEdgeInsets? = nil) {
-            self.bounds = bounds
-            self.safeAreaInsets = safeAreaInsets
-            self.isCompact = isCompact
-            self.isSheet = isSheet
-            self.sheetSpacing = sheetSpacing
-            self.isRightToLeft = isRightToLeft
-            self.verticalBarStrip = verticalBarStrip
-            self.occlusions = occlusions
-
-            // Follow UIKit's navigation margins on full-screen presentations. Sheets keep
-            // their buttons concentric with the corners, independent of the host's margins.
-            let safe = bounds.inset(by: safeAreaInsets)
-            if isSheet {
-                navigationBounds = safe.insetBy(dx: sheetSpacing.cornerInset, dy: 0)
-            } else {
-                var left = max(safe.minX + 16, bounds.minX + layoutMargins.left)
-                var right = min(safe.maxX - 16, bounds.maxX - layoutMargins.right)
-                if let windowControlsInsets {
-                    let clear = bounds.inset(by: windowControlsInsets)
-                    if clear.minX > safe.minX { left = max(left, clear.minX + 24) }
-                    if clear.maxX < safe.maxX { right = min(right, clear.maxX - 24) }
-                }
-                navigationBounds = CGRect(x: left, y: safe.minY, width: right - left, height: safe.height)
-            }
-        }
-    }
-
-    /// Navigation sizes are fixed for a pass; the primary title and page indicator depend on width.
-    struct Measurements {
-        let back: CGSize
-        let skip: CGSize
-        let progressSize: (CGFloat) -> CGSize
-        let primaryHeight: (CGFloat) -> CGFloat
-        let progressDotInset: CGFloat
-
-        /// The primary button's width with its title on a single line, so the compact row can
-        /// widen it rather than wrap its title at large text sizes. Zero leaves the compact row's
-        /// primary button at its usual share of the row.
-        let primaryWidth: CGFloat
-    }
-
     let environment: Environment
     let maximumContentWidth: CGFloat
     let measurements: Measurements
@@ -209,11 +89,10 @@ internal struct WelcomeControlsLayout {
 
     /// Control frames are all in the overlay's coordinate space, shared with the controller.
     struct ControlFrames {
-        var back: CGRect
-        var skip: CGRect
-        var progress: CGRect
-        var primary: CGRect
-        var contentTop: CGFloat
+        let back: CGRect
+        let skip: CGRect
+        let progress: CGRect
+        let primary: CGRect
 
         /// The indicator's resting frame without Back, when it slides into Back's place.
         var progressWithoutBack: CGRect? = nil
@@ -265,45 +144,38 @@ internal struct WelcomeControlsLayout {
         if environment.isCompact {
             return compactLayout()
         }
-        if let gutter = environment.verticalGutter {
-            return gutterLayout(in: gutter)
+        return rowsLayout()
+    }
+
+    /// Standard and gutter layouts share a footer. A visible side bar changes the
+    /// available width and the navigation buttons, so resolve its column first.
+    private func rowsLayout() -> Result {
+        let safeBounds = environment.safeBounds
+        let gutter = environment.verticalGutter.map { gutterPlacement(in: $0) }
+        let pageBounds = gutter.map { contentBounds(in: safeBounds, besideGutterColumnAt: $0.centerX) } ?? safeBounds
+        let footer = footerFrames(in: pageBounds, hasVerticalGutter: gutter != nil)
+
+        // Compute only the navigation frames that will be displayed. In a gutter
+        // Back aligns with the primary button and the page can use the top row.
+        let navigation: (back: CGRect, skip: CGRect)
+        let contentTop: CGFloat
+        if let gutter {
+            navigation = navigationButtonFrames(at: gutter, besidePrimary: footer.primary)
+            contentTop = safeBounds.minY + 8
+        } else {
+            navigation = navigationRowFrames()
+            contentTop = max(navigation.back.maxY, navigation.skip.maxY) + 8
         }
-        return standardLayout()
-    }
+        let frames = ControlFrames(back: navigation.back, skip: navigation.skip,
+                                   progress: footer.progress, primary: footer.primary)
 
-    /// Back and Skip in a row above the page, with the indicator and primary button below it.
-    private func standardLayout() -> Result {
-        let safeBounds = environment.safeBounds
-        let frames = standardFrames(in: safeBounds, hasVerticalGutter: false)
-        return rowsLayout(frames: frames, pageBounds: safeBounds, hasVerticalGutter: false)
-    }
-
-    /// Back and Skip in a column beside the page, in the system bar's gutter, with the indicator
-    /// and primary button below the page as usual.
-    private func gutterLayout(in gutter: CGRect) -> Result {
-        let safeBounds = environment.safeBounds
-
-        // Find the gutter's button column and pull the page's edge in to meet it.
-        let placement = gutterPlacement(in: gutter)
-        let pageBounds = contentBounds(in: safeBounds, besideGutterColumnAt: placement.centerX)
-
-        // The gutter takes Back and Skip out of the top row, so the page can start near the top.
-        var frames = standardFrames(in: pageBounds, hasVerticalGutter: true)
-        (frames.back, frames.skip) = navigationButtonFrames(at: placement, besidePrimary: frames.primary)
-        frames.contentTop = safeBounds.minY + 8
-
-        return rowsLayout(frames: frames, pageBounds: pageBounds, hasVerticalGutter: true)
-    }
-
-    /// Finishes the standard and gutter layouts, which share a footer below the page.
-    private func rowsLayout(frames: ControlFrames, pageBounds: CGRect, hasVerticalGutter: Bool) -> Result {
         // The footer's background starts a little above its highest control, and the page ends a
         // little above that.
         let footerTop = min(frames.progress.minY, frames.primary.minY) - 4
         return Result(controls: frames, background: footerBackground(from: footerTop),
-                      contentInsets: contentInsets(top: frames.contentTop, bottom: footerTop - 4, pageBounds: pageBounds),
+                      contentInsets: contentInsets(top: contentTop, bottom: footerTop - 4, pageBounds: pageBounds),
                       navigationRowTop: environment.safeBounds.minY, isAtTop: false,
-                      hasVerticalGutter: hasVerticalGutter)
+                      hasVerticalGutter: gutter != nil)
     }
 
     /// Every control in one row, at the top or bottom of the screen. The system bar is hidden, so
@@ -348,7 +220,7 @@ internal struct WelcomeControlsLayout {
             let occlusionTop = occlusions.filter { $0.maxY > rowTop }.map(\.minY).min() ?? rowTop
             let footerTop = min(rowTop, occlusionTop)
             background = footerBackground(from: footerTop)
-            contentTop = frames.contentTop
+            contentTop = safeBounds.minY + 8 + compactSheetContentShift
             contentBottom = footerTop - 4 + compactSheetContentShift
         }
 
@@ -379,17 +251,13 @@ internal struct WelcomeControlsLayout {
                      right: max(0, environment.bounds.maxX - pageBounds.maxX))
     }
 
-    /// Places Back and Skip above the page, with the indicator and a full-width primary button below.
-    private func standardFrames(in safeBounds: CGRect, hasVerticalGutter: Bool) -> ControlFrames {
-        // The footer's controls share the content's width, centered, with a margin on each side.
-        let controlWidth = min(max(200, maximumContentWidth), max(0, safeBounds.width - Self.footerEdgeMargin * 2))
-        let controlX = safeBounds.midX - controlWidth / 2
-
+    /// Places Back and Skip above the page, inside the window's navigation margins.
+    private func navigationRowFrames() -> (back: CGRect, skip: CGRect) {
         // The top row is tall enough for both buttons, and moves inside a sheet's rounded corners.
         let backSize = measurements.back
         let skipSize = measurements.skip
         let rowHeight = max(44, backSize.height, skipSize.height)
-        let rowTop = safeBounds.minY + (environment.isSheet ? environment.sheetSpacing.cornerInset : 0)
+        let rowTop = environment.safeBounds.minY + (environment.isSheet ? environment.sheetSpacing.cornerInset : 0)
         let row = environment.navigationBounds
 
         // Mirror inside the available span so window controls keep their physical corner.
@@ -399,6 +267,15 @@ internal struct WelcomeControlsLayout {
         let skip = CGRect(x: row.maxX - skipSize.width, y: rowTop + (rowHeight - skipSize.height) / 2,
                           width: skipSize.width, height: skipSize.height)
             .mirrored(in: row, when: environment.isRightToLeft)
+
+        return (back, skip)
+    }
+
+    /// Stacks the indicator above the primary button, centered within the page's width.
+    private func footerFrames(in safeBounds: CGRect, hasVerticalGutter: Bool) -> (progress: CGRect, primary: CGRect) {
+        // The footer's controls share the content's width, centered, with a margin on each side.
+        let controlWidth = min(max(200, maximumContentWidth), max(0, safeBounds.width - Self.footerEdgeMargin * 2))
+        let controlX = safeBounds.midX - controlWidth / 2
 
         // A sheet keeps its bottom inset. A side gutter uses the usual margin to clear the home
         // indicator even when it fades back in; elsewhere the safe area supplies the clearance.
@@ -423,9 +300,7 @@ internal struct WelcomeControlsLayout {
         let progress = CGRect(x: controlX, y: primary.minY - indicatorGap - progressHeight,
                               width: controlWidth, height: progressHeight)
 
-        // The page starts 8 points below the top row.
-        return ControlFrames(back: back, skip: skip, progress: progress, primary: primary,
-                             contentTop: rowTop + rowHeight + 8)
+        return (progress, primary)
     }
 
     /// Places every control in one row, following either edge when a camera determines its position.
@@ -465,7 +340,7 @@ internal struct WelcomeControlsLayout {
         let rowMidY = max(8 + rowHeight / 2,
                          min(preferredMidY, environment.bounds.maxY - 8 - rowHeight / 2))
 
-        // Lay the row out left to right: Back, the dots, then Skip beside the trailing primary button.
+        /// Centers one control vertically before the entire row is mirrored for reading direction.
         func frame(_ size: CGSize, leadingEdge x: CGFloat) -> CGRect {
             CGRect(x: x, y: rowMidY - size.height / 2, width: size.width, height: size.height)
         }
@@ -479,16 +354,12 @@ internal struct WelcomeControlsLayout {
         var progressWithoutBack = progress
         progressWithoutBack.origin.x = back.midX - 4 - dotInset
 
-        // The page starts just below the screen's top edge, shifted a little further from a sheet's rounded top.
-        let contentTop = safeBounds.minY + 8 + compactSheetContentShift
-
         // Mirror every frame across the row for a right-to-left interface.
         let isRightToLeft = environment.isRightToLeft
         return ControlFrames(back: back.mirrored(in: safeBounds, when: isRightToLeft),
                              skip: skip.mirrored(in: safeBounds, when: isRightToLeft),
                              progress: progress.mirrored(in: safeBounds, when: isRightToLeft),
                              primary: primary.mirrored(in: safeBounds, when: isRightToLeft),
-                             contentTop: contentTop,
                              progressWithoutBack: progressWithoutBack.mirrored(in: safeBounds, when: isRightToLeft))
     }
 
@@ -537,39 +408,5 @@ internal struct WelcomeControlsLayout {
         let centerX = regions.min(by: { $0.width < $1.width })?.midX ?? gutter.midX
 
         return (top + 8, centerX)
-    }
-}
-
-// MARK: - Measuring Live Controls
-
-// Declared in an extension so the struct keeps its memberwise initializer, which tests use to
-// supply fixed sizes.
-extension WelcomeControlsLayout.Measurements {
-
-    /// Measures the overlay's live controls. Navigation buttons keep a 44-point touch target.
-    @MainActor
-    init(back: UIButton, skip: UIButton, primary: UIButton, pageControl: UIPageControl) {
-        // Measure Back and Skip at their natural size, padded out to the minimum touch target.
-        func navigationSize(_ button: UIButton) -> CGSize {
-            let size = button.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44))
-            return CGSize(width: max(44, ceil(size.width)), height: max(44, ceil(size.height)))
-        }
-        self.back = navigationSize(back)
-        self.skip = navigationSize(skip)
-
-        // Defer the width-dependent measurements until the layout knows each control's width.
-        progressSize = { width in
-            pageControl.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        }
-        primaryHeight = { width in
-            ceil(primary.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-        }
-
-        // Measure the primary title unconstrained, so it stays on one line.
-        let unconstrained = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        primaryWidth = ceil(primary.sizeThatFits(unconstrained).width)
-
-        // The system indicator centers an 8-point dot within its one-page width.
-        progressDotInset = (pageControl.size(forNumberOfPages: 1).width - 8) / 2
     }
 }

@@ -28,9 +28,6 @@ internal final class WelcomeOptionRow: UIControl {
 
     // MARK: - Configuration
 
-    /// The option's identifier and display text.
-    private let option: WelcomeOption
-
     /// The shared colors and base fonts used by this row.
     private let appearance: WelcomeAppearance
 
@@ -42,11 +39,8 @@ internal final class WelcomeOptionRow: UIControl {
     /// The switch showing whether the option is on or off.
     private let selectionSwitch = UISwitch()
 
-    /// The option's primary label.
-    private let titleLabel = UILabel()
-
-    /// The optional supporting description below the title.
-    private let detailLabel = UILabel()
+    /// The switch's title and optional supporting description.
+    private let labels: WelcomeLabelPair
 
     // MARK: - Control State
 
@@ -66,18 +60,17 @@ internal final class WelcomeOptionRow: UIControl {
 
     // MARK: - Initialization
 
-    /// Creates a selectable row with the supplied answer state, calling `onChange` only after the
+    /// Creates a selectable row with the option's initial selection, calling `onChange` only after the
     /// user changes the row's selection.
     init(
         option: WelcomeOption,
         appearance: WelcomeAppearance,
-        isSelected: Bool,
         onChange: @escaping (Bool) -> Void
     ) {
         // Store the row's configuration before the control is created.
-        self.option = option
         self.appearance = appearance
         self.onChange = onChange
+        labels = WelcomeLabelPair(title: option.title, detail: option.detail, appearance: appearance, spacing: 5)
 
         super.init(frame: .zero)
 
@@ -85,7 +78,7 @@ internal final class WelcomeOptionRow: UIControl {
         self.backgroundColor = appearance.secondaryBackgroundColor
 
         // Apply the initial selection, and round the row into a capsule.
-        self.isSelected = isSelected
+        isSelected = option.initiallySelected
         if #available(iOS 26.0, *) {
             self.cornerConfiguration = .capsule()
         } else {
@@ -98,19 +91,8 @@ internal final class WelcomeOptionRow: UIControl {
         isAccessibilityElement = true
         accessibilityLabel = [option.title, option.detail].compactMap { $0 }.joined(separator: ". ")
 
-        // Show the option's title in the heading color.
-        titleLabel.text = option.title
-        titleLabel.textColor = appearance.titleColor
-
-        // Show the optional detail in the body color, hiding it when there is none.
-        detailLabel.text = option.detail
-        detailLabel.textColor = appearance.bodyColor
-        detailLabel.isHidden = option.detail == nil
-
-        // Let touches and accessibility focus belong to the control rather than its labels.
-        for label in [titleLabel, detailLabel] {
-            label.numberOfLines = 0
-            label.adjustsFontForContentSizeCategory = true
+        // Give touches and accessibility focus to the row as a whole.
+        for label in [labels.title, labels.detail] {
             label.isUserInteractionEnabled = false
             label.accessibilityElementsHidden = true
             addSubview(label)
@@ -132,7 +114,7 @@ internal final class WelcomeOptionRow: UIControl {
     /// Option rows require their configuration and change callback at initialization.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
-        fatalError("Use init(option:appearance:isSelected:onChange:)")
+        fatalError("Use init(option:appearance:onChange:)")
     }
 
     // MARK: - Layout and Trait Changes
@@ -140,8 +122,8 @@ internal final class WelcomeOptionRow: UIControl {
     /// Fits both descriptions at the proposed width while preserving a generous touch target.
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let width = max(0, size.width)
-        let heights = labelHeights(forWidth: labelWidth(forRowWidth: width))
-        return CGSize(width: width, height: max(64, heights.total + 32))
+        let height = labels.height(forWidth: labelWidth(forRowWidth: width))
+        return CGSize(width: width, height: max(64, height + 32))
     }
 
     /// Places the switch at the trailing edge and centers the text beside it.
@@ -151,17 +133,8 @@ internal final class WelcomeOptionRow: UIControl {
         // Center the text vertically, leaving room for the switch on its trailing side.
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let width = labelWidth(forRowWidth: bounds.width)
-        let heights = labelHeights(forWidth: width)
-        let textY = (bounds.height - heights.total) / 2
-
-        // Stack the detail below the title, with a small gap when the detail is visible.
-        let titleFrame = CGRect(x: 16, y: textY, width: width, height: heights.title)
-        let detailFrame = CGRect(
-            x: 16,
-            y: titleFrame.maxY + (detailLabel.isHidden ? 0 : 5),
-            width: width,
-            height: heights.detail
-        )
+        let column = CGRect(x: 16, y: 0, width: width, height: bounds.height)
+        labels.layout(in: column.mirrored(in: bounds, when: isRightToLeft))
 
         // Center the switch, at its fixed size, vertically at the row's trailing edge.
         let switchSize = selectionSwitch.intrinsicContentSize
@@ -172,28 +145,12 @@ internal final class WelcomeOptionRow: UIControl {
             height: switchSize.height
         )
 
-        // Apply each frame, mirrored for right-to-left.
-        titleLabel.frame = titleFrame.mirrored(in: bounds, when: isRightToLeft)
-        detailLabel.frame = detailFrame.mirrored(in: bounds, when: isRightToLeft)
         selectionSwitch.frame = switchFrame.mirrored(in: bounds, when: isRightToLeft)
     }
 
     /// Leaves room for two 16-point margins, the switch, and a 14-point gap.
     private func labelWidth(forRowWidth width: CGFloat) -> CGFloat {
         max(0, width - 16 - selectionSwitch.intrinsicContentSize.width - 14 - 16)
-    }
-
-    /// Measures wrapped text consistently for both the row's height and its label frames,
-    /// including the gap between the title and a visible detail in the total.
-    private func labelHeights(forWidth width: CGFloat) -> (title: CGFloat, detail: CGFloat, total: CGFloat) {
-        guard width > 0 else {
-            return (0, 0, 0)
-        }
-
-        let fittingSize = CGSize(width: width, height: .greatestFiniteMagnitude)
-        let titleHeight = ceil(titleLabel.sizeThatFits(fittingSize).height)
-        let detailHeight = detailLabel.isHidden ? 0 : ceil(detailLabel.sizeThatFits(fittingSize).height)
-        return (titleHeight, detailHeight, titleHeight + detailHeight + (detailLabel.isHidden ? 0 : 5))
     }
 
     /// Colors the switch with the inherited or explicit tint, as UISwitch otherwise uses system green.
@@ -237,12 +194,12 @@ internal final class WelcomeOptionRow: UIControl {
 
     /// Scales each label from the original base font for the current content size category.
     private func updateFonts() {
-        titleLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(
+        labels.title.font = UIFontMetrics(forTextStyle: .body).scaledFont(
             for: appearance.bodyFont,
             compatibleWith: traitCollection
         )
 
-        detailLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(
+        labels.detail.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(
             for: appearance.captionFont,
             compatibleWith: traitCollection
         )

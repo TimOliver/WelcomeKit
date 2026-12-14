@@ -34,11 +34,8 @@ public final class WelcomeGridItemView: UIView {
     /// The image illustrating the item, drawn at the card's top leading corner.
     private let imageView = UIImageView()
 
-    /// The item's name, shown prominently.
-    private let titleLabel = UILabel()
-
-    /// The explanation beneath the item's name.
-    private let subtitleLabel = UILabel()
+    /// The item's wrapping headline and optional subtitle.
+    private let labels: WelcomeLabelPair
 
     // MARK: - Layout Constants
 
@@ -51,9 +48,6 @@ public final class WelcomeGridItemView: UIView {
     /// The space between the image and the title.
     private static let imageSpacing: CGFloat = 12
 
-    /// The space between the title and the subtitle.
-    private static let subtitleSpacing: CGFloat = 3
-
     // MARK: - Creation
 
     /// Creates the content for one item, using labels that scale with Dynamic Type.
@@ -62,6 +56,7 @@ public final class WelcomeGridItemView: UIView {
     ///     body color.
     ///   - appearance: The flow's appearance, which supplies the text colors.
     public init(item: WelcomeMediaItem, appearance: WelcomeAppearance) {
+        labels = WelcomeLabelPair(item: item, appearance: appearance, subtitleStyle: .caption1)
         super.init(frame: .zero)
 
         // Tone the image down to the body color by default, so the item's name stands out.
@@ -70,78 +65,47 @@ public final class WelcomeGridItemView: UIView {
         imageView.tintColor = item.tintColor ?? appearance.bodyColor
         imageView.contentMode = .scaleAspectFit
 
-        // The labels wrap and follow the user's preferred text size.
-        configure(titleLabel, text: item.title, style: .headline, color: appearance.titleColor)
-        configure(subtitleLabel, text: item.subtitle, style: .caption1, color: appearance.bodyColor)
-        [imageView, titleLabel, subtitleLabel].forEach(addSubview)
+        [imageView, labels.title, labels.detail].forEach(addSubview)
 
         // Read the item's name and description together instead of focusing each label.
         isAccessibilityElement = true
         accessibilityLabel = [item.title, item.subtitle].compactMap { $0 }.joined(separator: ", ")
     }
 
+    /// Grid items need the media item and the flow's appearance.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("Use init(item:appearance:)")
-    }
-
-    /// Applies a multiline Dynamic Type style to a label, hiding it when there's no text.
-    private func configure(_ label: UILabel, text: String?, style: UIFont.TextStyle, color: UIColor) {
-        label.text = text
-        label.isHidden = text == nil
-        label.font = .preferredFont(forTextStyle: style)
-        label.adjustsFontForContentSizeCategory = true
-        label.textColor = color
-        label.numberOfLines = 0
     }
 
     // MARK: - Sizing and Layout
 
     /// Includes the image, the wrapped text, and the padding.
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
-        CGSize(width: size.width, height: layoutContent(width: size.width, applying: false))
+        let padding = Self.padding
+        let width = max(0, size.width - padding.left - padding.right)
+        return CGSize(width: size.width, height: textTop + labels.height(forWidth: width) + padding.bottom)
     }
 
-    /// Stacks the image above the text, keeping the image at the reading direction's leading edge.
+    /// The optional image reserves its height and a gap above the text.
+    private var textTop: CGFloat {
+        Self.padding.top + (imageView.isHidden ? 0 : Self.imageSize.height + Self.imageSpacing)
+    }
+
+    /// Stacks the image above the labels at the card's leading edge.
     public override func layoutSubviews() {
         super.layoutSubviews()
-        layoutContent(width: bounds.width, applying: true)
-    }
 
-    /// Lays out the image, title, and subtitle from the top, or only measures them, and returns
-    /// the content's height including the padding.
-    @discardableResult
-    private func layoutContent(width: CGFloat, applying: Bool) -> CGFloat {
-        // Measure the labels inside the side padding.
         let padding = Self.padding
-        let textWidth = max(0, width - padding.left - padding.right)
-        let textSize = CGSize(width: textWidth, height: .greatestFiniteMagnitude)
-        let container = CGRect(x: 0, y: 0, width: width, height: 0)
-        let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        var y = padding.top
-
-        // Place the image at the top leading corner, with the text below it.
         if !imageView.isHidden {
-            if applying {
-                imageView.frame = CGRect(origin: CGPoint(x: padding.left, y: y), size: Self.imageSize)
-                    .mirrored(in: container, when: isRightToLeft)
-            }
-            y += Self.imageSize.height + Self.imageSpacing
+            let origin = CGPoint(x: padding.left, y: padding.top)
+            imageView.frame = CGRect(origin: origin, size: Self.imageSize)
+                .mirrored(in: bounds, when: effectiveUserInterfaceLayoutDirection == .rightToLeft)
         }
 
-        // Stack whichever labels have text, with a small gap between them.
-        let labels = [titleLabel, subtitleLabel].filter { !$0.isHidden }
-        for (index, label) in labels.enumerated() {
-            if index > 0 {
-                y += Self.subtitleSpacing
-            }
-            let height = ceil(label.sizeThatFits(textSize).height)
-            if applying {
-                label.frame = CGRect(x: padding.left, y: y, width: textWidth, height: height)
-            }
-            y += height
-        }
-
-        return y + padding.bottom
+        // Equal side padding keeps the text column in the same place in either direction.
+        let column = CGRect(x: padding.left, y: textTop, width: max(0, bounds.width - padding.left - padding.right),
+                            height: max(0, bounds.height - textTop - padding.bottom))
+        labels.layout(in: column, centered: false)
     }
 }

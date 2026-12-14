@@ -62,6 +62,7 @@ internal final class WelcomeCellView: UIView {
         addSubview(content)
     }
 
+    /// A cell requires its live content view and the surrounding media's styling.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("Use init(cell:appearance:defaultCornerRadius:)")

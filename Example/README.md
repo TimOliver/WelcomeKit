@@ -1,6 +1,6 @@
 # WelcomeKit example
 
-Open `WelcomeKitExample.xcodeproj`, select the `WelcomeKitExample` scheme, and run on an iPhone or iPad simulator. The project consumes WelcomeKit through the local Swift package at `..` and targets iOS 15. No network connection, account, or external assets are required.
+Open `WelcomeKitExample.xcodeproj`, select the `WelcomeKitExample` scheme, and run on an iPhone or iPad simulator. The project consumes the local Swift package at `..`. Xcode resolves BlurUIKit on the first build. The sample uses local placeholder artwork and needs no account or network connection at runtime.
 
 The shared scheme also runs hosted UIKit integration tests from `Tests` and end-to-end tests from `UITests`. Use **Product → Test** in Xcode to run both suites.
 
@@ -11,9 +11,9 @@ cd Example
 xcodegen generate
 ```
 
-The four page definitions are in `Sources/ExampleWelcome.swift`. Welcome, features, content sources, and optional starter projects demonstrate media, rich body text, captions, and a switch option. Feature cards, content-source rows, the icon, and sample cards are native UIKit views that conform to `WelcomeMediaView`; each is created once per flow. Text-bearing media supports Dynamic Type, and all views use manual frame layout. The host window uses `ExampleTheme.accent` as its tint, which WelcomeKit inherits through its default appearance.
+The four page definitions are in `Sources/ExampleWelcome.swift`. Welcome, features, content sources, and optional starter projects demonstrate media, rich body text, captions, and a switch option. The library supplies the grid and list. Custom icon and sample-card views demonstrate `WelcomeMediaView`. The grid and list support Dynamic Type. The illustrated cards use a single VoiceOver description for the whole group. The host window uses `ExampleTheme.accent` as its tint, which WelcomeKit inherits through its default appearance.
 
-Each media view lives in its own file under `Sources/Media`, with its supporting views in `Media/Components`. Shared colors and label styling live in `Sources/Helpers`.
+Each custom media view lives in its own file under `Sources/Media`, with its supporting views in `Media/Components`. Shared colors and label styling live in `Sources/Helpers`.
 
 The example uses the UIKit scene lifecycle. `SceneDelegate` creates a `UIWindow` attached to its `UIWindowScene` and retains the window's `ExampleCoordinator`. The scene manifest configures one application scene; the app supports a single window.
 

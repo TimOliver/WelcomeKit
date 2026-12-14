@@ -63,6 +63,7 @@ internal struct WelcomeSheetLayout: Equatable {
             size.height = min(size.height, available.height)
 
             // Center each axis on the window, clamped so the sheet stays within the available area.
+            /// Centers one axis without allowing either end to cross the safe bounds.
             func centered(_ length: CGFloat, on center: CGFloat, within minimum: CGFloat, _ maximum: CGFloat) -> CGFloat {
                 min(max(center - length / 2, minimum), maximum - length).rounded()
             }
@@ -75,7 +76,21 @@ internal struct WelcomeSheetLayout: Equatable {
     /// `nil` before a floating presentation has a window, or while the flow covers the screen.
     var space: Space?
     var hasHostPreferredContentSize = false
-    var usesAccessibilityText = false
+    /// Keep the exact text category in the measurement key. Two sizes may share an
+    /// arrangement but still wrap to a different number of lines.
+    var contentSizeCategory: UIContentSizeCategory = .large
+    var isCompact = false
+    var safeAreaInsets: UIEdgeInsets = .zero
+    var isRightToLeft = false
+
+    /// Larger accessibility fonts always get a full-width column.
+    var usesAccessibilityText: Bool { contentSizeCategory.isAccessibilityCategory }
+
+    /// Short screens and wide sheets place media beside the text. Sheet fitting and
+    /// the visible pages must agree on this choice or the tallest page can be clipped.
+    var pageArrangement: WelcomePageContentView.Arrangement {
+        (isCompact || isWide) && !usesAccessibilityText ? .sideBySide : .stacked
+    }
 
     /// Short windows give media and text separate columns. Explicit host sizes keep their layout.
     var isWide: Bool {
@@ -86,7 +101,8 @@ internal struct WelcomeSheetLayout: Equatable {
     /// Narrow portrait windows leave more of the app visible unless larger text needs the space.
     private var usesSmallPortraitSheet: Bool {
         guard !hasHostPreferredContentSize, !isWide, !usesAccessibilityText, let space else { return false }
-        return space.bounds.width < 700 && space.bounds.height > space.bounds.width
+        // A non-wide window is at least 800 points tall, so this also implies portrait.
+        return space.bounds.width < 700
     }
 
     /// Whether the sheet sets its content and controls further in from its edges. Only a stacked
@@ -131,5 +147,40 @@ internal struct WelcomeSheetLayout: Equatable {
             height = min(height, max(0, floor(space.availableBounds.height * 0.8)))
         }
         return CGSize(width: width, height: height)
+    }
+
+    // MARK: - Page Measurement
+
+    /// Measures the sheet from the tallest page and the controls the sheet layout keeps around it,
+    /// at the actual width the screen can offer. Wide sheets fit their side-by-side pages; small
+    /// portrait sheets cap their height and let pages scroll.
+    @MainActor
+    func measuredSize(pages: [WelcomePageContentView], controls: WelcomeControlsView,
+                      maximumContentWidth: CGFloat) -> CGSize {
+        // Find the sheet's width from the content width and its margins, within the space available.
+        // The pages lay out with these same margins once the sheet takes this size.
+        let margins = pageMargins
+        let width = width(forContentWidth: max(1, maximumContentWidth), horizontalMargin: margins.horizontal)
+
+        // Measure at the width the presentation will actually grant, so narrowing the sheet
+        // accounts for wrapped text. Each page arranges itself exactly as it will lay out.
+        let availableContentWidth = max(0, width - margins.horizontal * 2)
+        let arrangement = pageArrangement
+        let tallestPage = pages.lazy.map {
+            $0.fittingHeight(forAvailableWidth: availableContentWidth, arrangement: arrangement)
+        }.max() ?? 0
+
+        // Lay the controls out in a sheet of this width, in the same compact bar or rows as on screen,
+        // to find the space they leave the pages. Their clearances don't depend on the sheet's height.
+        let environment = WelcomeControlsLayout.Environment(
+            bounds: CGRect(origin: .zero, size: CGSize(width: width, height: WelcomeSheetLayout.defaultSize.height)),
+            safeAreaInsets: safeAreaInsets, isCompact: isCompact,
+            isSheet: true, sheetSpacing: controlSpacing, isRightToLeft: isRightToLeft
+        )
+        let insets = controls.measure(in: environment).contentInsets
+
+        // Fit the tallest page and its padding between the controls, within the sheet's size limits.
+        let height = ceil(insets.top + margins.vertical * 2 + tallestPage + insets.bottom)
+        return size(width: width, fittingHeight: height)
     }
 }

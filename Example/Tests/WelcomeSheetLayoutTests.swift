@@ -121,7 +121,7 @@ final class WelcomeSheetLayoutTests: XCTestCase {
         let bounds = CGRect(origin: .zero, size: window)
         return WelcomeSheetLayout(space: .init(bounds: bounds, safeBounds: bounds),
                                   hasHostPreferredContentSize: hostSize,
-                                  usesAccessibilityText: accessibilityText)
+                                  contentSizeCategory: accessibilityText ? .accessibilityMedium : .large)
     }
 
     /// The width for a 600-point content column with the page's 32-point margins.

@@ -121,6 +121,7 @@ internal final class WelcomeControlsView: UIView {
         }
     }
 
+    /// The controls need a page count, localized titles and the initial entrance state.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("Use init(numberOfPages:appearance:strings:animatesEntrance:).")
@@ -131,7 +132,8 @@ internal final class WelcomeControlsView: UIView {
     /// Measures the live controls without changing their frames, also used when fitting a sheet.
     func measure(in environment: WelcomeControlsLayout.Environment) -> WelcomeControlsLayout.Result {
         let measurements = WelcomeControlsLayout.Measurements(back: backButton, skip: skipButton,
-                                                              primary: primaryButton, pageControl: pageControl)
+                                                              primary: primaryButton, pageControl: pageControl,
+                                                              isCompact: environment.isCompact)
         return WelcomeControlsLayout(environment: environment,
                                      maximumContentWidth: appearance.maximumContentWidth,
                                      measurements: measurements).makeLayout()
@@ -162,8 +164,11 @@ internal final class WelcomeControlsView: UIView {
             primaryButton.layoutIfNeeded()
         }
         pageIndicatorSlide = frames.progressWithoutBack.map { (withoutBack: $0, withBack: frames.progress) }
-        pageControl.frame = frames.progress
-        updatePageIndicatorPosition()
+        if pageIndicatorSlide == nil {
+            pageControl.frame = frames.progress
+        } else {
+            updatePageIndicatorPosition()
+        }
         return layout
     }
 
@@ -270,7 +275,7 @@ internal final class WelcomeControlsView: UIView {
         let delay = max(0, entranceDuration - 0.4)
         let fadeDuration = min(0.9, entranceDuration)
         entranceTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            await WelcomeEntrance.pause(for: delay)
             guard !Task.isCancelled, let self else { return }
             self.entranceTask = nil
             self.startEntranceFade(duration: fadeDuration)

@@ -57,6 +57,7 @@ final class SampleCardsView: UIView, WelcomeMediaView {
         accessibilityLabel = "Three starter project cards: Orbit, Wilds, and Spark"
     }
 
+    /// The sample builds and arranges its cards in code.
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }

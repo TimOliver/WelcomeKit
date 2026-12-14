@@ -1,9 +1,9 @@
 Pod::Spec.new do |spec|
   spec.name = 'WelcomeKit'
   spec.version = '0.1.0'
-  spec.summary = 'Configurable UIKit onboarding with pages, media, and checkbox options.'
+  spec.summary = 'Configurable UIKit onboarding with pages, media, and switch options.'
   spec.description = <<-DESC
-    WelcomeKit presents a sequence of pages with media, text, and checkbox options, preserves pending
+    WelcomeKit presents a sequence of pages with media, text, and switch options, preserves pending
     choices, and returns one outcome to the host app. The host owns persistence,
     dismissal, and any work triggered by those choices.
   DESC

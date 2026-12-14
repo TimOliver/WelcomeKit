@@ -95,6 +95,7 @@ final class DemoHomeViewController: UIViewController {
         updateButtonTitle()
     }
 
+    /// The example coordinator supplies the action that presents another flow.
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }

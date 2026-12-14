@@ -87,6 +87,9 @@ public struct WelcomeMedia {
     /// Creates a grid of cards around your own content views, filled in reading order, with the
     /// same entrance as the built-in grid. Each cell can set its card's fill and corner radius,
     /// defaulting to the appearance's secondary background color and the grid's corners.
+    ///
+    /// These cells contain live views. For a configuration shared by multiple pages or
+    /// controllers, create fresh cells inside `WelcomeMedia(styledBy:)` for each instance.
     /// - Parameters:
     ///   - cells: The cards, in reading order.
     ///   - columns: How many cards sit side by side. Defaults to 2.
@@ -117,6 +120,9 @@ public struct WelcomeMedia {
     /// Creates a list of rows around your own content views, with the same entrance as the
     /// built-in list. Each cell can set its row's fill and corner radius, defaulting to the
     /// appearance's secondary background color and the list's corners.
+    ///
+    /// These cells contain live views. For a configuration shared by multiple pages or
+    /// controllers, create fresh cells inside `WelcomeMedia(styledBy:)` for each instance.
     /// - Parameter cells: The rows, from top to bottom.
     /// - Returns: A media configuration that creates the list for the page.
     public static func list(_ cells: [WelcomeCell]) -> WelcomeMedia {

@@ -144,7 +144,71 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         XCTAssertEqual(media.events, ["prepare", "play"])
     }
 
+    /// A second trip to the same page must get its own media delay.
+    @MainActor
+    func testRedirectedContinueCancelsItsPendingMediaReveal() async throws {
+        guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("This test requires animated paging and media entrances.")
+        }
+
+        let media = EntranceMediaView()
+        let controller = WelcomeViewController(pages: [
+            informationPage("first"), informationPage("second", media: WelcomeMedia { media })
+        ], entrance: nil)
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller)
+        layout(controller)
+
+        // Leave the second page before its reveal, then head back to it. Checking the
+        // destination alone would let the first spring's timer reveal it too early.
+        try tap("welcome.primary", in: controller)
+        try await Task.sleep(nanoseconds: 80_000_000)
+        try tap("welcome.back", in: controller)
+        let restart = CACurrentMediaTime()
+        try tap("welcome.primary", in: controller)
+        for _ in 0..<60 where media.revealTime == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertGreaterThan(try XCTUnwrap(media.revealTime) - restart, 0.13)
+    }
+
     // MARK: - Grid
+
+    /// A short first row can never require a second one, even at the largest column count.
+    @MainActor
+    func testGridHandlesAnOversizedColumnCount() {
+        let grid = WelcomeMedia.grid(items(1), columns: .max).makeView()
+        let size = grid.sizeThatFits(CGSize(width: 320, height: 800))
+        XCTAssertEqual(size.width, 320)
+        XCTAssertTrue(size.height.isFinite)
+        XCTAssertGreaterThan(size.height, 0)
+    }
+
+    /// Sharing wrapping rules must preserve the different typography of the two media styles.
+    @MainActor
+    func testGridAndListKeepTheirOwnSubtitleStylesAndOmitMissingDetail() {
+        let appearance = WelcomeAppearance()
+        let item = WelcomeMediaItem(title: "Files", subtitle: "Browse your documents")
+        let titleOnly = WelcomeMediaItem(title: item.title)
+        let size = CGSize(width: 240, height: 800)
+
+        let card = WelcomeGridItemView(item: item, appearance: appearance)
+        let row = WelcomeListItemView(item: item, appearance: appearance)
+        XCTAssertGreaterThan(card.sizeThatFits(size).height,
+                             WelcomeGridItemView(item: titleOnly, appearance: appearance).sizeThatFits(size).height)
+        XCTAssertGreaterThan(row.sizeThatFits(size).height,
+                             WelcomeListItemView(item: titleOnly, appearance: appearance).sizeThatFits(size).height)
+
+        for (view, style) in [(card as UIView, UIFont.TextStyle.caption1), (row as UIView, .subheadline)] {
+            view.frame.size = view.sizeThatFits(size)
+            view.layoutIfNeeded()
+            let labels = view.subviews.compactMap { $0 as? UILabel }
+            XCTAssertEqual(labels.count, 2)
+            XCTAssertEqual(labels.last?.font, UIFont.preferredFont(forTextStyle: style))
+            XCTAssertEqual(labels.last?.frame.minY ?? 0, (labels.first?.frame.maxY ?? 0) + 3, accuracy: 0.01)
+        }
+    }
 
     @MainActor
     func testGridFillsRowsInReadingOrderAndMirrorsForRightToLeft() throws {
@@ -479,6 +543,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
 @MainActor
 private final class EntranceMediaView: UIView, WelcomeMediaView {
 
+    private(set) var revealTime: CFTimeInterval?
     private(set) var events: [String] = []
     private(set) var reducingMotion: Bool?
 
@@ -499,6 +564,7 @@ private final class EntranceMediaView: UIView, WelcomeMediaView {
     }
 
     func playEntrance(reducingMotion: Bool) {
+        revealTime = CACurrentMediaTime()
         events.append("play")
         self.reducingMotion = reducingMotion
     }

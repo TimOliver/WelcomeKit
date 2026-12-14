@@ -66,7 +66,7 @@ public final class WelcomeViewController: UIViewController {
     /// One content view per page for the life of the flow, so media is created once and option
     /// rows keep their own state.
     /// The first page is prepared for the entrance so it never appears before it animates in.
-    private lazy var contentViews = state.pages.enumerated().map { index, page in
+    private lazy var pagingView = WelcomePagingView(pages: state.pages.enumerated().map { index, page in
         // Create the page, giving only the first one the entrance, and record option changes as they happen.
         let content = WelcomePageContentView(
             page: page,
@@ -81,10 +81,7 @@ public final class WelcomeViewController: UIViewController {
             self?.updateFooterBackground()
         }
         return content
-    }
-
-    /// Pages horizontally between every page's content view, and owns their geometry.
-    private lazy var pagingView = WelcomePagingView(pages: contentViews)
+    })
 
     /// Owns the fixed controls above the pages, passing touches through its empty space.
     private lazy var controlsView = WelcomeControlsView(numberOfPages: state.pages.count,
@@ -134,12 +131,11 @@ public final class WelcomeViewController: UIViewController {
         // Validate page identity and capture each option's initial value before creating the UI.
         state = WelcomeFlowState(pages: pages)
 
-        // Set up the UI state
+        // Keep these settings until UIKit requests the view hierarchy.
         self.appearance = appearance ?? WelcomeAppearance()
         self.strings = strings
         pendingEntrance = entrance
 
-        // Default override
         super.init(nibName: nil, bundle: nil)
 
         // Exiting a modal interactively would otherwise bypass the outcome contract.
@@ -174,83 +170,37 @@ public final class WelcomeViewController: UIViewController {
         }
     }
 
+    /// The window space available to a floating sheet, absent when covering the display.
+    private var sheetSpace: WelcomeSheetLayout.Space? {
+        (presentationController as? WelcomeSheetPresentationController)?.sheetSpace
+    }
+
     /// The sheet's sizing policy for the window it currently floats in. A host's preferred size
     /// takes precedence over this policy.
     private var sheetLayout: WelcomeSheetLayout {
-        let presentation = presentationController as? WelcomeSheetPresentationController
-        return WelcomeSheetLayout(space: presentation?.sheetSpace,
-                                  hasHostPreferredContentSize: hasHostPreferredContentSize,
-                                  usesAccessibilityText: traitCollection.preferredContentSizeCategory.isAccessibilityCategory)
+        WelcomeSheetLayout(space: sheetSpace,
+                           hasHostPreferredContentSize: hasHostPreferredContentSize,
+                           contentSizeCategory: traitCollection.preferredContentSizeCategory,
+                           isCompact: traitCollection.verticalSizeClass == .compact,
+                           safeAreaInsets: view.safeAreaInsets, isRightToLeft: isRightToLeft)
     }
 
-    /// Everything the measured sheet size depends on besides the pages' own content, which stays
-    /// fixed for the life of the flow. The controls report title and font changes separately.
-    private struct SheetMeasurementInputs: Equatable {
-        let sheetLayout: WelcomeSheetLayout
-        let verticalSizeClass: UIUserInterfaceSizeClass
-        let contentSizeCategory: UIContentSizeCategory
-        let safeAreaInsets: UIEdgeInsets
-        let isRightToLeft: Bool
-    }
+    /// The layout that produced the last preferred size. A control title or font change
+    /// invalidates it independently of the window geometry.
+    private var measuredLayout: WelcomeSheetLayout?
 
-    /// The inputs the current preferred size was measured with, or `nil` when it needs measuring
-    /// again. Measuring every page is expensive, and layout runs often, such as during swipes.
-    private var sheetMeasurementInputs: SheetMeasurementInputs?
+    /// Measures the tallest page only when its inputs change. UIKit may request layout on
+    /// every swipe and again when we assign a new preferred size.
+    private func updateSheetSize(for layout: WelcomeSheetLayout) {
+        guard !layout.hasHostPreferredContentSize, layout != measuredLayout else { return }
+        measuredLayout = layout
 
-    /// Sizes the sheet to the flow unless the host chose a size: as wide as the content and its
-    /// margins, and tall enough for the tallest page between the controls. Smaller portrait
-    /// windows cap that height to leave the app visible around the sheet; taller pages scroll.
-    /// Runs on every layout pass, by which time trait changes have reached every page's text,
-    /// but measures again only when something the size depends on has changed.
-    private func updateSheetSize(for sheetLayout: WelcomeSheetLayout) {
-        guard !hasHostPreferredContentSize else { return }
-
-        // Skip measuring when nothing the size depends on has changed since the last time.
-        let inputs = SheetMeasurementInputs(
-            sheetLayout: sheetLayout, verticalSizeClass: traitCollection.verticalSizeClass,
-            contentSizeCategory: traitCollection.preferredContentSizeCategory,
-            safeAreaInsets: view.safeAreaInsets, isRightToLeft: isRightToLeft
-        )
-        guard inputs != sheetMeasurementInputs else { return }
-        sheetMeasurementInputs = inputs
-
-        // Assign only a changed size, since every assignment asks the presentation to lay out again.
-        let size = measuredSheetSize(sheetLayout: inputs.sheetLayout)
+        // Bypass our setter so only an explicit host assignment opts out of automatic sizing.
+        let size = layout.measuredSize(pages: pagingView.pages, controls: controlsView,
+                                       maximumContentWidth: appearance.maximumContentWidth)
         if super.preferredContentSize != size {
             super.preferredContentSize = size
         }
-    }
-
-    /// Measures the sheet from the tallest page and the controls the sheet layout keeps around it,
-    /// at the actual width the screen can offer. Wide sheets fit their side-by-side pages; small
-    /// portrait sheets cap their height and let pages scroll.
-    private func measuredSheetSize(sheetLayout: WelcomeSheetLayout) -> CGSize {
-        // Find the sheet's width from the content width and its margins, within the space available.
-        // The pages lay out with these same margins once the sheet takes this size.
-        let margins = sheetLayout.pageMargins
-        let maximumContentWidth = max(1, appearance.maximumContentWidth)
-        let width = sheetLayout.width(forContentWidth: maximumContentWidth, horizontalMargin: margins.horizontal)
-
-        // Measure at the width the presentation will actually grant, so narrowing the sheet
-        // accounts for wrapped text. Each page arranges itself exactly as it will lay out.
-        let availableContentWidth = max(0, width - margins.horizontal * 2)
-        let arrangement = pageArrangement(for: sheetLayout)
-        let tallestPage = contentViews.map {
-            $0.fittingHeight(forAvailableWidth: availableContentWidth, arrangement: arrangement)
-        }.max() ?? 0
-
-        // Lay the controls out in a sheet of this width, in the same compact bar or rows as on screen,
-        // to find the space they leave the pages. Their clearances don't depend on the sheet's height.
-        let environment = WelcomeControlsLayout.Environment(
-            bounds: CGRect(origin: .zero, size: CGSize(width: width, height: WelcomeSheetLayout.defaultSize.height)),
-            safeAreaInsets: view.safeAreaInsets, isCompact: traitCollection.verticalSizeClass == .compact,
-            isSheet: true, sheetSpacing: sheetLayout.controlSpacing, isRightToLeft: isRightToLeft
-        )
-        let insets = controlsView.measure(in: environment).contentInsets
-
-        // Fit the tallest page and its padding between the controls, within the sheet's size limits.
-        let height = ceil(insets.top + margins.vertical * 2 + tallestPage + insets.bottom)
-        return sheetLayout.size(width: width, fittingHeight: height)
     }
 
     // MARK: - Presentation
@@ -264,8 +214,9 @@ public final class WelcomeViewController: UIViewController {
         didSet { updateClipping() }
     }
 
+    /// Clip moving surfaces and floating sheets. At rest the window masks a full-screen flow.
     private func updateClipping() {
-        view.clipsToBounds = isZooming || sheetLayout.space != nil
+        view.clipsToBounds = isZooming || sheetSpace != nil
     }
 
     /// Completion is only possible on the final page, where Skip is unavailable.
@@ -274,6 +225,7 @@ public final class WelcomeViewController: UIViewController {
     /// Supplies the centered sheet the flow presents itself in by default.
     private let sheetTransitioning = WelcomeSheetTransitioningDelegate()
 
+    /// The flow requires validated pages before UIKit loads its view.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("Use init(pages:appearance:strings:entrance:).")
@@ -296,10 +248,12 @@ public final class WelcomeViewController: UIViewController {
 
         view.addSubview(presentationContentView)
 
-        // Configure and scale all of the views
+        // The controls sit above the pager and pass touches through their empty space.
         configurePagingView()
         configureControls()
         updateControls()
+
+        // Provide a preferred size even before the presentation has a window.
         updateSheetSize(for: sheetLayout)
     }
 
@@ -319,25 +273,9 @@ public final class WelcomeViewController: UIViewController {
         // Keep a swipe from revealing the next page while the first is still hidden.
         pagingView.isUserInteractionEnabled = false
         appearanceTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                if let scene, scene.activationState != .foregroundActive {
-                    let activations = NotificationCenter.default.notifications(
-                        named: UIScene.didActivateNotification, object: scene
-                    )
-                    for await _ in activations { break }
-                    continue
-                }
-
-                if needsDelay, !UIAccessibility.isVoiceOverRunning,
-                   let nanoseconds = UInt64(exactly: (delay * 1_000_000_000).rounded()) {
-                    try? await Task.sleep(nanoseconds: nanoseconds)
-                }
-                guard !Task.isCancelled else { return }
-                // The app may have gone to the background during the pause.
-                if let scene, scene.activationState != .foregroundActive { continue }
-                self?.showCurrentPage()
-                return
-            }
+            await WelcomeEntrance.waitForAppearance(in: scene, delay: delay)
+            guard !Task.isCancelled else { return }
+            self?.showCurrentPage()
         }
     }
 
@@ -382,6 +320,7 @@ public final class WelcomeViewController: UIViewController {
         }
     }
 
+    /// Lays out the shared surface, preserving the intended destination across a resize.
     private func layoutFlow() {
         presentationContentView.frame = view.bounds
 
@@ -449,15 +388,6 @@ public final class WelcomeViewController: UIViewController {
         }
     }
 
-    /// How pages arrange their media and text. Short screens, which share one compact bar for the
-    /// controls, and wide sheets place them side by side, except at accessibility text sizes, where
-    /// the text keeps the full width and the page scrolls instead.
-    private func pageArrangement(for sheetLayout: WelcomeSheetLayout) -> WelcomePageContentView.Arrangement {
-        let isShort = traitCollection.verticalSizeClass == .compact
-        return (isShort || sheetLayout.isWide) && !sheetLayout.usesAccessibilityText
-            ? .sideBySide : .stacked
-    }
-
     /// Applies the measured controls and keeps each page clear of the visible navigation buttons.
     private func layoutControls(for sheetLayout: WelcomeSheetLayout) {
         // The overlay shares the page viewport, with the root view supplying its safe area and occlusions.
@@ -468,26 +398,9 @@ public final class WelcomeViewController: UIViewController {
                                                             isSheet: sheetLayout.space != nil,
                                                             sheetSpacing: sheetLayout.controlSpacing)
         let layout = controlsView.applyLayout(in: environment)
-        let frames = layout.controls
-        updateCorners(buttonHeight: frames.back.height, in: environment)
+        updateCorners(buttonHeight: layout.controls.back.height, in: environment)
 
-        // Resize and reposition the pages for the current viewport and reading direction.
-        pagingView.isRightToLeft = isRightToLeft
-        pagingView.layoutPages(in: view.bounds)
-
-        // Only an overflowing page may reclaim the navigation row, and it must still clear
-        // whichever buttons are visible on that page: Back after the first, and Skip before the last.
-        // Every page shares the sheet's margins, which match those it was measured with.
-        let arrangement = pageArrangement(for: sheetLayout)
-        let margins = sheetLayout.pageMargins
-        for (index, content) in contentViews.enumerated() {
-            var obstacles: [CGRect] = []
-            if index > 0 { obstacles.append(frames.back) }
-            if index < contentViews.count - 1 { obstacles.append(frames.skip) }
-            content.geometry = layout.pageGeometry(navigationObstacles: obstacles)
-            content.arrangement = arrangement
-            content.margins = margins
-        }
+        pagingView.layoutPages(in: view.bounds, sheet: sheetLayout, controls: layout)
 
         // The new insets may change whether content flows beneath the footer.
         updateFooterBackground()
@@ -515,7 +428,7 @@ public final class WelcomeViewController: UIViewController {
         controlsView.onAdvance = { [weak self] in self?.advance() }
         controlsView.onSizeChange = { [weak self] in
             // A new title or font changes the space the controls leave the pages, so measure again.
-            self?.sheetMeasurementInputs = nil
+            self?.measuredLayout = nil
             self?.view.setNeedsLayout()
         }
         presentationContentView.addSubview(controlsView)
@@ -527,7 +440,7 @@ public final class WelcomeViewController: UIViewController {
 
         // Every page is in the scroll view, so keep VoiceOver on the current one rather than
         // letting it wander onto pages off screen.
-        for (index, content) in contentViews.enumerated() {
+        for (index, content) in pagingView.pages.enumerated() {
             content.accessibilityElementsHidden = index != state.index
         }
 
@@ -551,26 +464,12 @@ public final class WelcomeViewController: UIViewController {
 
     /// Advances one page, or returns the final answers when Get Started is tapped.
     private func advance() {
-        guard !state.isFinished else { return }
-
-        // During Continue or Back, another tap carries on from that transition's destination.
-        // Heading to the last page, the button already reads Get Started, but finishing before
-        // that page arrives would skip past its options, so wait for it to land.
-        if let destination = pageTransition.programmaticDestination {
-            if destination < state.pages.count - 1 {
-                navigate(to: destination + 1)
-            }
-            return
-        }
-
-        // A swipe in progress belongs to the user's finger.
-        guard pageTransition == .idle else { return }
-
-        // Complete the flow on the last page, otherwise move to the next one.
-        if state.isLastPage {
+        // Get Started appears before the final page settles. Wait for it to land
+        // so a second quick tap cannot skip that page's options.
+        if pageTransition == .idle, state.isLastPage {
             finish(state.complete())
         } else {
-            navigate(to: state.index + 1)
+            navigate(to: (pageTransition.programmaticDestination ?? state.index) + 1)
         }
     }
 
@@ -590,8 +489,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Starts a button-driven transition and activates the destination only after scrolling settles.
     private func navigate(to index: Int) {
-        guard !state.isFinished, state.pages.indices.contains(index),
-              index != pageTransition.programmaticDestination else { return }
+        guard !state.isFinished, state.pages.indices.contains(index) else { return }
 
         // Continue or Back can redirect a transition already in motion, but a swipe in progress
         // belongs to the user's finger.
@@ -603,48 +501,17 @@ public final class WelcomeViewController: UIViewController {
         pagingView.isScrollEnabled = false
         updateControls()
 
-        // Jump straight to the destination and settle when motion is reduced or the flow is off screen.
-        let destination = pagingView.offset(forPage: index)
-        guard !UIAccessibility.isReduceMotionEnabled, isVisible else {
-            pagingView.contentOffset = destination
-            settleOnVisiblePage(announce: true)
-            return
-        }
-
-        // Setting the offset inside a spring animation moves the pages along the spring. The scroll
-        // view reports the change within the animation, so Back, Skip, and the footer's background
-        // animate with the same timing. The pages stay in place throughout, so both remain visible.
-        // Starting from the current state lets a later tap redirect the pages from where they are.
-        UIView.animate(withDuration: Self.pageChangeDuration, delay: 0, usingSpringWithDamping: 1,
-                       initialSpringVelocity: Self.pageChangeInitialVelocity,
-                       options: [.allowUserInteraction, .beginFromCurrentState]) {
-            self.pagingView.contentOffset = destination
-        } completion: { [weak self] finished in
-            // An interrupted transition is resolved by whatever interrupted it.
-            guard finished, let self, self.pageTransition.programmaticDestination == index else { return }
+        // Off-screen and Reduce Motion transitions settle synchronously. A redirected
+        // spring leaves completion to its replacement.
+        pagingView.move(toPage: index, animated: isVisible && !UIAccessibility.isReduceMotionEnabled) { [weak self] in
+            guard let self, self.pageTransition.programmaticDestination == index else { return }
             self.settleOnVisiblePage(announce: true)
         }
-
-        // The scroll view reports only the destination offset for this animation, so the media's
-        // entrance is timed from the spring's known shape instead.
-        scheduleMediaReveal(on: index)
     }
-
-    /// How long Continue and Back take to move between pages, in seconds.
-    private static let pageChangeDuration: TimeInterval = 0.5
-
-    /// How quickly Continue and Back start moving, as the share of the distance per second. A
-    /// positive value starts the movement already in motion, like a page released from a flick.
-    private static let pageChangeInitialVelocity: CGFloat = 1.5
-
-    /// How long after Continue or Back the page change reaches `landingMediaRevealProgress` of its
-    /// travel. UIKit turns the duration, damping, and velocity above into the same spring every
-    /// time, whatever the distance, so this is a constant; it was measured from that spring, and
-    /// needs measuring again if they change. The Continue entrance test checks it.
-    private static let landingMediaRevealDelay: TimeInterval = 0.16
 
     /// Clears a transition's destination and restores navigation if the flow is still unfinished.
     private func stopTransition() {
+        pagingView.cancelPendingReveal()
         pageTransition = .idle
         pagingView.isScrollEnabled = !state.isFinished
         updateControls()
@@ -675,7 +542,7 @@ public final class WelcomeViewController: UIViewController {
               pagingView.bounds.width > 0 else { return }
 
         // Only one page may be active at a time.
-        let content = contentViews[state.index]
+        let content = pagingView.pages[state.index]
         if activeContent !== content {
             deactivateContent()
             activeContent = content
@@ -702,10 +569,8 @@ public final class WelcomeViewController: UIViewController {
     /// Shows the control bar's background only while the page in view has content flowing beneath
     /// it, switching mid-swipe as the next page becomes the one mostly on screen.
     private func updateFooterBackground() {
-        guard !contentViews.isEmpty else { return }
-
         // The overlay waits for its entrance before revealing the background over obscured content.
-        let depth = contentViews[pagingView.nearestPage].contentDepthBeneathControls
+        let depth = pagingView.pages[pagingView.nearestPage].contentDepthBeneathControls
         controlsView.setShowsBackground(depth > 8, animated: isVisible)
     }
 
@@ -761,57 +626,10 @@ public final class WelcomeViewController: UIViewController {
         revealArrivingMedia()
     }
 
-    // MARK: - Media Entrances
-
-    /// How much of a page must be on screen while the user drags it before its media's entrance starts.
-    private static let draggingMediaRevealShare: CGFloat = 0.6
-
-    /// How far through a released swipe, or Continue or Back, the destination's media entrance
-    /// starts, so it begins as the page arrives rather than after it has come to rest.
-    private static let landingMediaRevealProgress: CGFloat = 0.8
-
-    /// Starts the media entrance of any page arriving with a swipe. While the user drags, any
-    /// page far enough on screen begins, even if the drag is later abandoned; once they let go,
-    /// only the destination does, as it nears the end of its travel. Pages whose entrance has
-    /// already played ignore this.
+    /// During a drag the nearest page can appear. After release only the landing page can.
     private func revealArrivingMedia() {
-        guard case .swiping(let destination) = pageTransition, !state.isFinished else { return }
-        let position = pagingView.position
-
-        // Released, only the destination begins, close to where it lands.
-        if let destination {
-            if visibleShare(ofPage: destination, at: position) >= Self.landingMediaRevealProgress {
-                contentViews[destination].revealMedia()
-            }
-            return
-        }
-
-        // Dragging, any page far enough into view begins.
-        for (index, content) in contentViews.enumerated()
-        where visibleShare(ofPage: index, at: position) >= Self.draggingMediaRevealShare {
-            content.revealMedia()
-        }
-    }
-
-    /// How much of a page is on screen at the pager's fractional page position, as the share of
-    /// the viewport it fills from zero to one.
-    private func visibleShare(ofPage index: Int, at position: CGFloat) -> CGFloat {
-        max(0, 1 - abs(position - CGFloat(index)))
-    }
-
-    /// Starts the destination's media entrance partway through Continue or Back, as the page
-    /// arrives rather than after it has come to rest.
-    private func scheduleMediaReveal(on index: Int) {
-        guard contentViews[index].hasPendingMediaEntrance else { return }
-
-        // Reveal the media only if the transition still heads to this page by then. A redirected
-        // transition schedules its own destination, and one that has already settled, as without
-        // animation, revealed the media as it did.
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(Self.landingMediaRevealDelay * 1_000_000_000))
-            guard let self, self.pageTransition.programmaticDestination == index else { return }
-            self.contentViews[index].revealMedia()
-        }
+        guard case .swiping(let destination) = pageTransition else { return }
+        pagingView.revealMedia(landingOn: destination)
     }
 
     /// Settles a swipe, or a scrolling animation UIKit ran itself, once the pages come to rest.

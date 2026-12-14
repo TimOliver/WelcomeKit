@@ -671,7 +671,7 @@ final class WelcomeLayoutTests: XCTestCase {
         // taller padding, both of which the page gives up before needing the row, so take those away too.
         let back = try navigationButton("welcome.back", in: controller)
         let reserve = back.frame.maxY + 8 - controller.view.safeAreaInsets.top
-        let gapRange = WelcomePageContentView.maximumMediaTextGap - WelcomePageContentView.minimumMediaTextGap
+        let gapRange = WelcomePageComposition.maximumMediaTextGap - WelcomePageComposition.minimumMediaTextGap
         let paddingRange = (WelcomePageContentView.Margins.roomySheet.vertical - WelcomePageContentView.Margins.standard.vertical) * 2
         var size = controller.preferredContentSize
         size.height -= reserve + gapRange + paddingRange

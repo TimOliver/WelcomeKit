@@ -47,7 +47,7 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
     // MARK: - Pages
 
     /// Every page's view, in the configured order.
-    let pages: [UIView]
+    let pages: [WelcomePageContentView]
 
     /// Whether pages run from right to left. The controller supplies its own view's direction,
     /// since a semantic override on that view doesn't reach its subviews.
@@ -56,7 +56,7 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
     // MARK: - Initialization
 
     /// Creates the pager with every page, in the configured order, added once.
-    init(pages: [UIView]) {
+    init(pages: [WelcomePageContentView]) {
         self.pages = pages
         super.init(frame: .zero)
 
@@ -75,6 +75,7 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
         }
     }
 
+    /// A pager requires the complete, ordered collection of page views.
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("Use init(pages:).")
@@ -121,7 +122,12 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
 
     /// Fills a frame in its superview and places each page side by side in reading order. Keeps
     /// the current offset; resizing restores the page separately.
-    func layoutPages(in frame: CGRect) {
+    func layoutPages(in frame: CGRect, sheet: WelcomeSheetLayout, controls layout: WelcomeControlsLayout.Result) {
+        isRightToLeft = sheet.isRightToLeft
+        let arrangement = sheet.pageArrangement
+        let margins = sheet.pageMargins
+
+
         // Assign only what has changed. Setting the content size, even to the same value, makes the
         // scroll view pull its offset back within bounds, which would cut short a rubber-band bounce
         // or a swipe's deceleration whenever a control update requests layout mid-scroll.
@@ -135,12 +141,76 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
             if page.frame != pageFrame {
                 page.frame = pageFrame
             }
+
+            // An overflowing page may use the navigation row as long as it clears the
+            // buttons that actually appear here. The first has no Back and the last no Skip.
+            var obstacles: [CGRect] = []
+            if index > 0 { obstacles.append(layout.controls.back) }
+            if index < pages.count - 1 { obstacles.append(layout.controls.skip) }
+            page.geometry = layout.pageGeometry(navigationObstacles: obstacles)
+            page.arrangement = arrangement
+            page.margins = margins
         }
 
         // Make the scrollable area exactly one viewport per page.
         let size = CGSize(width: bounds.width * CGFloat(pages.count), height: bounds.height)
         if contentSize != size {
             contentSize = size
+        }
+    }
+
+    // MARK: - Page Movement
+
+    /// A 0.5 second critically damped spring with an initial velocity of 1.5 viewport
+    /// distances per second reaches about 80% after 0.16 seconds. UIKit reports only the
+    /// final offset, so the Continue entrance test checks this against the presentation layer.
+    private static let mediaRevealDelay: TimeInterval = 0.16
+
+    /// The current spring's reveal, cancelled when the user redirects or interrupts it.
+    private var pendingReveal: Task<Void, Never>?
+
+    /// Moves the pages together so both remain visible and the controls follow the same spring.
+    /// Only a completed movement may settle the controller on its destination.
+    func move(toPage index: Int, animated: Bool, completion: @escaping () -> Void) {
+        cancelPendingReveal()
+        guard animated else {
+            scroll(toPage: index)
+            completion()
+            return
+        }
+
+        // Starting at the presentation position lets a second tap redirect a moving page.
+        UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 1.5,
+                       options: [.allowUserInteraction, .beginFromCurrentState]) {
+            self.scroll(toPage: index)
+        } completion: { finished in
+            if finished { completion() }
+        }
+
+        let page = pages[index]
+        guard page.hasPendingMediaEntrance else { return }
+        pendingReveal = Task { [weak page] in
+            await WelcomeEntrance.pause(for: Self.mediaRevealDelay)
+            guard !Task.isCancelled else { return }
+            page?.revealMedia()
+        }
+    }
+
+    /// Discards the previous spring's deadline even if a later tap targets that same page.
+    func cancelPendingReveal() {
+        pendingReveal?.cancel()
+        pendingReveal = nil
+    }
+
+    /// Starts a media entrance at 60% visibility during a drag or 80% on landing.
+    func revealMedia(landingOn destination: Int?) {
+        // At most one page can fill more than half the viewport. Checking only that page
+        // keeps the work per scroll event constant, including during rubber banding.
+        let index = destination ?? nearestPage
+        let visibleShare = 1 - abs(position - CGFloat(index))
+        let threshold: CGFloat = destination == nil ? 0.6 : 0.8
+        if visibleShare >= threshold {
+            pages[index].revealMedia()
         }
     }
 
