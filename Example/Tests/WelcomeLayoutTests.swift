@@ -18,13 +18,16 @@ final class WelcomeLayoutTests: XCTestCase {
         // The overlay, pager, and background zoom and fade as one surface.
         let overlay: UIView = try find("welcome.controls", in: controller.view)
         let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
-        XCTAssertTrue(overlay.superview === controller.presentationContentView)
-        XCTAssertTrue(pages.superview === controller.presentationContentView)
-        XCTAssertEqual(overlay.frame, controller.presentationContentView.bounds)
+        XCTAssertTrue(overlay.superview === controller.view)
+        XCTAssertTrue(pages.superview === controller.view)
+        XCTAssertEqual(overlay.frame, controller.view.bounds)
         XCTAssertEqual(descendants(controller.view).filter {
             $0.accessibilityIdentifier == "welcome.controls"
         }.count, 1)
-        let order = controller.presentationContentView.subviews
+        let order = controller.view.subviews
+        XCTAssertTrue(order.first === controller.presentationBackgroundView)
+        XCTAssertFalse(overlay.clipsToBounds)
+        XCTAssertNil(controller.view.layer.mask)
         XCTAssertGreaterThan(try XCTUnwrap(order.firstIndex(of: overlay)),
                              try XCTUnwrap(order.firstIndex(of: pages)))
 
@@ -38,7 +41,7 @@ final class WelcomeLayoutTests: XCTestCase {
         // The overlay continues to cover the pager when its controls change to a landscape row.
         controller.view.frame.size = CGSize(width: 844, height: 390)
         setVerticalSizeClass(.compact, on: controller, in: host)
-        XCTAssertEqual(overlay.frame, controller.presentationContentView.bounds)
+        XCTAssertEqual(overlay.frame, controller.view.bounds)
         XCTAssertEqual(overlay.frame, pages.frame)
     }
 

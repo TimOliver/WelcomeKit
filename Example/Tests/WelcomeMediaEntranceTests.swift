@@ -46,9 +46,55 @@ final class WelcomeMediaEntranceTests: XCTestCase {
 
     // MARK: - Arrival Timing
 
-    /// Present Again starts the visual entrance in the spring's tail. Playback still waits for UIKit.
+    /// The delay counts from the start of presentation. Playback still waits for UIKit.
     @MainActor
-    func testFirstEntranceOverlapsTheEndOfAnAnimatedPresentation() async throws {
+    func testEntranceDelayRunsDuringAnimatedPresentation() async throws {
+        guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("This test needs the presentation spring and the first page's entrance.")
+        }
+        let media = EntranceMediaView()
+        let delay = 0.3
+        let controller = WelcomeViewController(pages: [informationPage("first", media: WelcomeMedia { media })],
+                                               entrance: WelcomeEntrance(delay: delay))
+        let host = try ModalHost()
+        defer { host.close() }
+
+        await host.present(controller, animated: true)
+        let overlap = CACurrentMediaTime() - (try XCTUnwrap(media.revealTime))
+        let duration = WelcomeSheetAnimator.Timing.standard.duration
+        XCTAssertEqual(overlap, duration - delay, accuracy: 0.1)
+        XCTAssertEqual(media.events, ["prepare", "play", "active"])
+
+        // Settling must leave the entrance running instead of resetting the artwork to full opacity.
+        let opacity = try XCTUnwrap(media.layer.presentation()?.opacity)
+        XCTAssertGreaterThan(opacity, 0)
+        XCTAssertLessThan(opacity, 1)
+    }
+
+    /// A delay longer than the zoom keeps counting down without restarting at viewDidAppear.
+    @MainActor
+    func testEntranceDelayCanOutlastAnimatedPresentation() async throws {
+        guard !UIAccessibility.isVoiceOverRunning else { throw XCTSkip("VoiceOver skips entrance delays.") }
+        let media = EntranceMediaView()
+        let duration = WelcomeSheetAnimator(isPresenting: true).transitionDuration(using: nil)
+        let controller = WelcomeViewController(pages: [informationPage("first", media: WelcomeMedia { media })],
+                                               entrance: WelcomeEntrance(delay: duration + 0.2))
+        let host = try ModalHost()
+        defer { host.close() }
+
+        await host.present(controller, animated: true)
+        let settled = CACurrentMediaTime()
+        XCTAssertEqual(media.events, ["prepare"])
+        for _ in 0..<60 where media.revealTime == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(try XCTUnwrap(media.revealTime) - settled, 0.2, accuracy: 0.1)
+        XCTAssertEqual(media.events, ["prepare", "active", "play"])
+    }
+
+    /// A zero delay reveals the artwork as the presentation begins.
+    @MainActor
+    func testDefaultEntranceStartsWithAnimatedPresentation() async throws {
         guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isReduceMotionEnabled else {
             throw XCTSkip("This test needs the presentation spring and the first page's entrance.")
         }
@@ -59,33 +105,8 @@ final class WelcomeMediaEntranceTests: XCTestCase {
 
         await host.present(controller, animated: true)
         let overlap = CACurrentMediaTime() - (try XCTUnwrap(media.revealTime))
-        let duration = WelcomeSheetAnimator.Timing.standard.duration
-        // Allow for scheduling jitter around the spring's midpoint.
-        XCTAssertEqual(overlap, duration / 2, accuracy: duration * 0.1)
+        XCTAssertEqual(overlap, WelcomeSheetAnimator.Timing.standard.duration, accuracy: 0.1)
         XCTAssertEqual(media.events, ["prepare", "play", "active"])
-
-        // Settling must leave the entrance running instead of resetting the artwork to full opacity.
-        let opacity = try XCTUnwrap(media.layer.presentation()?.opacity)
-        XCTAssertGreaterThan(opacity, 0)
-        XCTAssertLessThan(opacity, 1)
-    }
-
-    /// An explicit post-presentation pause takes precedence over the usual overlap.
-    @MainActor
-    func testAnimatedPresentationRespectsExplicitEntranceDelay() async throws {
-        guard !UIAccessibility.isVoiceOverRunning else { throw XCTSkip("VoiceOver skips entrance delays.") }
-        let media = EntranceMediaView()
-        let controller = WelcomeViewController(pages: [informationPage("first", media: WelcomeMedia { media })],
-                                               entrance: WelcomeEntrance(delay: 0.1))
-        let host = try ModalHost()
-        defer { host.close() }
-
-        await host.present(controller, animated: true)
-        XCTAssertEqual(media.events, ["prepare"])
-        for _ in 0..<50 where media.revealTime == nil {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        XCTAssertEqual(media.events, ["prepare", "active", "play"])
     }
 
     @MainActor

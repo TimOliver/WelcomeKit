@@ -53,7 +53,8 @@ final class WelcomeSheetSizingTests: XCTestCase {
         let inset = spacing.cornerInset
         XCTAssertEqual(back.frame.minX, inset, accuracy: 0.5)
         XCTAssertEqual(back.frame.minY, inset, accuracy: 0.5)
-        XCTAssertEqual(topLeftRadius(of: controller.view), inset + back.frame.height / 2, accuracy: 0.5)
+        XCTAssertEqual(topLeftRadius(of: controller.presentationBackgroundView),
+                       inset + back.frame.height / 2, accuracy: 0.5)
 
         // The primary button sits further above the roomy sheet's bottom edge too, with the page
         // indicator further above it.

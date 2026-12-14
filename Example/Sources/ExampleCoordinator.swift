@@ -20,7 +20,9 @@ final class ExampleCoordinator {
     /// Shows the latest result and starts the flow again.
     private lazy var home = DemoHomeViewController { [weak self] in
         guard let self else { return }
-        self.navigationController.present(self.makeWelcome(), animated: true)
+        // Start the first page as the presentation zoom settles.
+        let welcome = self.makeWelcome(entrance: WelcomeEntrance(delay: 0.45))
+        self.navigationController.present(welcome, animated: true)
     }
 
     /// Presents the initial flow and hosts the result under a large navigation title.
@@ -56,7 +58,7 @@ final class ExampleCoordinator {
     }
 
     /// Each presentation starts with a fresh set of pages and choices.
-    private func makeWelcome(entrance: WelcomeEntrance = .standard) -> WelcomeViewController {
+    private func makeWelcome(entrance: WelcomeEntrance) -> WelcomeViewController {
         let welcome = WelcomeViewController(pages: ExampleWelcome.pages(),
                                             appearance: ExampleWelcome.appearance(),
                                             entrance: entrance)

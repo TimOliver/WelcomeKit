@@ -91,10 +91,10 @@ public final class WelcomeViewController: UIViewController {
     /// The settled page whose content lifecycle is active.
     private weak var activeContent: WelcomePageContentView?
 
-    /// Whether the controller is on screen and may activate page media.
+    /// Whether UIKit has finished presenting the controller.
     private var isVisible = false
 
-    /// Times the entrance during a presentation or waits for scene activation and a host delay.
+    /// The one countdown shared by the presentation and the settled page.
     private var appearanceTask: Task<Void, Never>?
 
     /// The page movement currently in progress, including its destination once known.
@@ -118,8 +118,8 @@ public final class WelcomeViewController: UIViewController {
     ///     is a programmer error and stops execution with a description of the problem.
     ///   - appearance: The colors, base fonts, and content width. Uses the default appearance when `nil`.
     ///   - strings: The navigation button titles. Defaults to WelcomeKit's bundled localized copy.
-    ///   - entrance: The first page's one-time animation, or `nil` for none. The default
-    ///     overlaps the end of an animated presentation. Reduce Motion uses a short fade.
+    ///   - entrance: The first page's one-time animation, or `nil` for none. By default it
+    ///     starts with the presentation. Reduce Motion uses a short fade.
     ///
     /// Set `delegate` to receive the outcome. The host is responsible for dismissal,
     /// persistence, and any work requested by the answers.
@@ -205,18 +205,21 @@ public final class WelcomeViewController: UIViewController {
 
     // MARK: - Presentation
 
-    /// The background, pages, and controls share one surface inside the controller's rounded edges.
-    internal let presentationContentView = UIView()
+    /// Draws the rounded fill without clipping the blur on the controller's transparent root.
+    internal let presentationBackgroundView = UIView()
 
-    /// The window supplies the final full-screen mask. Clipping it a second time can
-    /// expose a thin strip of the backdrop along the display's curved edge.
-    internal var isZooming = false {
-        didSet { updateClipping() }
+    /// The fill, scroll viewport, and bar material reach the outer edge. The pager already
+    /// confines scrolling to its viewport, so the three views need no enclosing mask.
+    internal var roundedSurfaces: [UIView] {
+        [presentationBackgroundView, pagingView, controlsView.backgroundView]
     }
 
-    /// Clip moving surfaces and floating sheets. At rest the window masks a full-screen flow.
-    private func updateClipping() {
-        view.clipsToBounds = isZooming || sheetSpace != nil
+    /// Full-screen corners follow the window during a zoom. At rest the window alone
+    /// masks the edges so a second rounded edge can't expose a sliver of the backdrop.
+    internal var isZooming = false {
+        didSet {
+            if sheetSpace == nil { updateCorners(sheetRadius: nil) }
+        }
     }
 
     /// Completion is only possible on the final page, where Skip is unavailable.
@@ -240,13 +243,15 @@ public final class WelcomeViewController: UIViewController {
         // Apply the host's appearance before configuring child views.
         view.backgroundColor = .clear
         view.isOpaque = false
-        view.layer.cornerCurve = .continuous
-        presentationContentView.backgroundColor = appearance.backgroundColor
+        presentationBackgroundView.backgroundColor = appearance.backgroundColor
+        presentationBackgroundView.isUserInteractionEnabled = false
         if let tintColor = appearance.tintColor {
             view.tintColor = tintColor
         }
 
-        view.addSubview(presentationContentView)
+        // Blur the siblings together. A mask on their parent would cut the blur off at the edge.
+        view.addSubview(presentationBackgroundView)
+        for surface in roundedSurfaces { surface.layer.cornerCurve = .continuous }
 
         // The controls sit above the pager and pass touches through their empty space.
         configurePagingView()
@@ -257,55 +262,59 @@ public final class WelcomeViewController: UIViewController {
         updateSheetSize(for: sheetLayout)
     }
 
-    /// Let the first page start rising as the presentation spring settles. Explicit delays
-    /// and nonanimated launches still start counting from the completed appearance.
-    internal func scheduleEntrance(duringZoomOfDuration duration: TimeInterval) {
-        guard pendingEntrance?.delay == 0, !UIAccessibility.isVoiceOverRunning else { return }
-
-        // Start halfway through the Core Animation spring. UIKit's
-        // transition coordinator can still report zero duration in viewWillAppear.
-        appearanceTask = Task { [weak self] in
-            await WelcomeEntrance.pause(for: duration / 2)
-            guard !Task.isCancelled, let self, self.isZooming,
-                  self.view.window?.windowScene?.activationState == .foregroundActive else { return }
-
-            // Only the visuals arrive early. Media playback waits for viewDidAppear.
-            let entranceDuration = self.pagingView.pages[0].startEntrance()
-            self.controlsView.reveal(endingWith: entranceDuration)
-        }
+    /// Start counting once the animated presentation has put the view in its window.
+    public override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        guard animated, isBeingPresented, transitionCoordinator?.isInteractive != true,
+              let entrance = pendingEntrance, !UIAccessibility.isVoiceOverRunning else { return }
+        scheduleEntrance(after: entrance.delay)
     }
 
     /// Restores the current page and activates its media once the controller is visible.
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        appearanceTask?.cancel()
+        isVisible = true
+
+        // A long delay keeps running across viewDidAppear. A shorter one has already
+        // revealed the artwork and cleared pendingEntrance, so only playback remains.
+        guard appearanceTask == nil else { return }
 
         // The sheet and its backdrop belong in the first frame. Only the entrance waits.
-        let scene = view.window?.windowScene
+        let sceneState = view.window?.windowScene?.activationState ?? .foregroundActive
         let delay = pendingEntrance?.delay ?? 0
         let needsDelay = delay > 0 && !UIAccessibility.isVoiceOverRunning
-        if !needsDelay, scene == nil || scene?.activationState == .foregroundActive {
+        if needsDelay || sceneState != .foregroundActive {
+            scheduleEntrance(after: delay)
+        } else {
             showCurrentPage()
-            return
         }
+    }
 
+    /// Wait for an active scene before counting down the first page's delay.
+    private func scheduleEntrance(after delay: TimeInterval) {
         // Keep a swipe from revealing the next page while the first is still hidden.
         pagingView.isUserInteractionEnabled = false
-        appearanceTask = Task { @MainActor [weak self] in
+        let scene = view.window?.windowScene
+        appearanceTask = Task { [weak self] in
             await WelcomeEntrance.waitForAppearance(in: scene, delay: delay)
             guard !Task.isCancelled else { return }
             self?.showCurrentPage()
         }
     }
 
-    /// Settle at the final size before allowing layout to activate media.
+    /// Reveal the artwork when the delay expires. Playback waits for both the delay and UIKit.
     private func showCurrentPage() {
         appearanceTask = nil
         pendingEntrance = nil
+        guard isVisible else {
+            let duration = pagingView.pages[0].startEntrance()
+            controlsView.reveal(endingWith: duration)
+            return
+        }
+
         view.layoutIfNeeded()
         pagingView.scroll(toPage: state.index)
         pagingView.isUserInteractionEnabled = !state.isFinished
-        isVisible = true
         settleOnVisiblePage(announce: false)
     }
 
@@ -341,7 +350,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Lays out the shared surface, preserving the intended destination across a resize.
     private func layoutFlow() {
-        presentationContentView.frame = view.bounds
+        presentationBackgroundView.frame = view.bounds
 
         // Lay out the controls and pages, then fit the sheet to them. The sheet's container is known by
         // now, including resizes that keep the same size class, and trait changes have reached every page.
@@ -391,19 +400,19 @@ public final class WelcomeViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    /// Match each window corner at full size. Floating sheets stay concentric with their buttons.
-    private func updateCorners(buttonHeight: CGFloat, in environment: WelcomeControlsLayout.Environment) {
-        updateClipping()
-        let radius = WelcomeControlsLayout.sheetCornerRadius(buttonHeight: buttonHeight,
-                                                             inset: environment.sheetSpacing.cornerInset)
+    /// Use the sheet's button geometry when floating and the display's corners during a full-screen zoom.
+    private func updateCorners(sheetRadius: CGFloat?) {
         if #available(iOS 26.0, *) {
-            let corners = UICornerConfiguration.corners(radius: environment.isSheet
-                ? .fixed(Double(radius)) : .containerConcentric())
-            if view.cornerConfiguration != corners {
-                view.cornerConfiguration = corners
+            let radius: UICornerRadius = sheetRadius == nil && isZooming
+                ? .containerConcentric() : .fixed(Double(sheetRadius ?? 0))
+            let corners = UICornerConfiguration.corners(radius: radius)
+            for surface in [presentationBackgroundView, pagingView] where surface.cornerConfiguration != corners {
+                surface.cornerConfiguration = corners
             }
+
+            controlsView.updateBackgroundCorners(radius: radius)
         } else {
-            view.layer.cornerRadius = environment.isSheet ? radius : 0
+            for surface in roundedSurfaces { surface.layer.cornerRadius = sheetRadius ?? 0 }
         }
     }
 
@@ -417,7 +426,9 @@ public final class WelcomeViewController: UIViewController {
                                                             isSheet: sheetLayout.space != nil,
                                                             sheetSpacing: sheetLayout.controlSpacing)
         let layout = controlsView.applyLayout(in: environment)
-        updateCorners(buttonHeight: layout.controls.back.height, in: environment)
+        let radius = WelcomeControlsLayout.sheetCornerRadius(buttonHeight: layout.controls.back.height,
+                                                             inset: environment.sheetSpacing.cornerInset)
+        updateCorners(sheetRadius: environment.isSheet ? radius : nil)
 
         pagingView.layoutPages(in: view.bounds, sheet: sheetLayout, controls: layout)
 
@@ -431,7 +442,7 @@ public final class WelcomeViewController: UIViewController {
     private func configurePagingView() {
         pagingView.accessibilityIdentifier = "welcome.pages"
         pagingView.isRightToLeft = isRightToLeft
-        presentationContentView.addSubview(pagingView)
+        view.addSubview(pagingView)
 
         // Route each paging event to the flow, which decides what it means for the current transition.
         pagingView.onSwipeBegan = { [weak self] in self?.swipeDidBegin() }
@@ -450,7 +461,7 @@ public final class WelcomeViewController: UIViewController {
             self?.measuredLayout = nil
             self?.view.setNeedsLayout()
         }
-        presentationContentView.addSubview(controlsView)
+        view.addSubview(controlsView)
     }
 
     /// Refreshes the controls from the flow state and the visible scroll position.
@@ -557,7 +568,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Activates only the settled, visible page. The first page plays its entrance the first time.
     private func activateCurrentContent() {
-        guard isVisible, pageTransition == .idle, !state.isFinished,
+        guard isVisible, appearanceTask == nil, pageTransition == .idle, !state.isFinished,
               pagingView.bounds.width > 0 else { return }
 
         // Only one page may be active at a time.

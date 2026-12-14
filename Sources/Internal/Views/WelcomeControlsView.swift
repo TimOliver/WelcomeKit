@@ -54,7 +54,7 @@ internal final class WelcomeControlsView: UIView {
 
     /// Blurs page content beneath the controls, following either screen edge. It's decorative:
     /// the controls are siblings above it, and empty space passes touches through to the page.
-    private let backgroundView = UIVisualEffectView(effect: nil)
+    let backgroundView = UIVisualEffectView(effect: nil)
 
     /// The background's blur. Setting the effect, rather than fading opacity, keeps the blur
     /// rendering correctly while it animates.
@@ -162,6 +162,11 @@ internal final class WelcomeControlsView: UIView {
         backButton.frame = frames.back
         skipButton.frame = frames.skip
         backgroundView.frame = layout.background
+        if #unavailable(iOS 26.0) {
+            // Select the two outer corners for the material's radius without masking its contents.
+            backgroundView.layer.maskedCorners = layout.isAtTop
+                ? [.layerMinXMinYCorner, .layerMaxXMinYCorner] : [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        }
 
         let primaryWidthChanged = abs(primaryButton.bounds.width - frames.primary.width) > 0.5
         primaryButton.frame = frames.primary
@@ -248,6 +253,20 @@ internal final class WelcomeControlsView: UIView {
     }
 
     // MARK: - Background
+
+    /// Round only the edge of the material that meets the sheet or window. The inner edge
+    /// stays straight as the content scrolls under the controls.
+    @available(iOS 26.0, *)
+    func updateBackgroundCorners(radius: UICornerRadius) {
+        let atTop = backgroundView.frame.minY == 0
+        let corners = UICornerConfiguration.corners(
+            topLeftRadius: atTop ? radius : nil, topRightRadius: atTop ? radius : nil,
+            bottomLeftRadius: atTop ? nil : radius, bottomRightRadius: atTop ? nil : radius
+        )
+        if backgroundView.cornerConfiguration != corners {
+            backgroundView.cornerConfiguration = corners
+        }
+    }
 
     /// Shows the blur while content flows beneath the bar, waiting until its controls have appeared.
     func setShowsBackground(_ shows: Bool, animated: Bool) {

@@ -45,9 +45,9 @@ final class WelcomePresentationTests: XCTestCase {
             // A floating sheet sits above the app, so the default background takes its elevated,
             // lighter shade; covering the screen, the flow keeps the base level and its true black.
             let traits = controller.traitCollection
-            let background = controller.presentationContentView.backgroundColor?.resolvedColor(with: traits)
-            XCTAssertEqual(controller.view.clipsToBounds, sizeClass == .regular,
-                           "At launch only floating sheets should clip the background.")
+            let background = controller.presentationBackgroundView.backgroundColor?.resolvedColor(with: traits)
+            XCTAssertFalse(controller.view.clipsToBounds)
+            XCTAssertFalse(controller.presentationBackgroundView.clipsToBounds)
             if sizeClass == .regular {
                 XCTAssertEqual(traits.userInterfaceLevel, .elevated)
                 XCTAssertEqual(background, UIColor.systemBackground.resolvedColor(
@@ -111,24 +111,27 @@ final class WelcomePresentationTests: XCTestCase {
                 let timing = complete && !UIAccessibility.isReduceMotionEnabled ? completion : standard
                 try assertBackdropFade(in: container, timing: timing)
                 try assertTransitionAnimation(on: flow, forKey: "opacity", timing: timing)
-                let content = controller.presentationContentView.layer
+                let content = controller.presentationBackgroundView.layer
                 XCTAssertNil(content.animation(forKey: "opacity"))
                 XCTAssertNil(content.animation(forKey: "transform"))
-                let blur = content.animation(forKey: "filters.gaussianBlur.inputRadius")
+                // The blur must include the rounded silhouette, with no mask cutting off its spread.
+                XCTAssertFalse(flow.masksToBounds)
+                XCTAssertNil(content.animation(forKey: "filters.gaussianBlur.inputRadius"))
+                let blur = flow.animation(forKey: "filters.gaussianBlur.inputRadius")
                 if UIAccessibility.isReduceMotionEnabled {
                     XCTAssertNil(blur)
                 } else {
                     let radius = try XCTUnwrap(blur as? CABasicAnimation)
                     XCTAssertEqual(radius.fromValue as? CGFloat, 0)
                     XCTAssertEqual(radius.toValue as? CGFloat, 36)
-                    try assertTransitionAnimation(on: content, forKey: "filters.gaussianBlur.inputRadius", timing: timing)
+                    try assertTransitionAnimation(on: flow, forKey: "filters.gaussianBlur.inputRadius", timing: timing)
                     try assertTransitionAnimation(on: flow, forKey: "transform", timing: timing)
                     let key = WelcomeSheetPresentationController.backdropZoomAnimationKey
                     try assertTransitionAnimation(on: host.presenter.view.layer, forKey: key, timing: timing)
                 }
                 await dismissal.value
-                XCTAssertTrue(content.filters?.isEmpty ?? true)
-                XCTAssertNil(content.animation(forKey: "filters.gaussianBlur.inputRadius"))
+                XCTAssertTrue(flow.filters?.isEmpty ?? true)
+                XCTAssertNil(flow.animation(forKey: "filters.gaussianBlur.inputRadius"))
                 XCTAssertTrue(CATransform3DIsIdentity(host.presenter.view.layer.sublayerTransform))
             }
         }
@@ -295,7 +298,7 @@ final class WelcomePresentationTests: XCTestCase {
             controller.view.layoutIfNeeded()
         }
 
-        let background = controller.presentationContentView
+        let background = controller.presentationBackgroundView
         XCTAssertEqual(background.frame, controller.view.bounds)
         XCTAssertNil(background.layer.animation(forKey: "bounds.size"))
         XCTAssertNil(background.layer.animation(forKey: "position"))
@@ -443,9 +446,11 @@ final class WelcomePresentationTests: XCTestCase {
         try assertTransitionAnimation(on: sheetLayer, forKey: "opacity")
 
         // A floating sheet still scales as one surface, including its rounded background.
-        XCTAssertTrue(controller.presentationContentView.layer.filters?.isEmpty ?? true)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        XCTAssertTrue(sheetLayer.filters?.isEmpty ?? true)
+        XCTAssertTrue(pages.layer.filters?.isEmpty ?? true)
         XCTAssertFalse(sheetLayer.shouldRasterize, "Arrival keeps the view hierarchy live.")
-        XCTAssertFalse(controller.presentationContentView.layer.shouldRasterize)
+        XCTAssertFalse(pages.layer.shouldRasterize)
         let arrivingSheet = try XCTUnwrap(controller.view.layer.presentation())
         XCTAssertGreaterThan(arrivingSheet.opacity, 0)
         XCTAssertLessThan(arrivingSheet.opacity, 1)
@@ -456,19 +461,31 @@ final class WelcomePresentationTests: XCTestCase {
         }
 
         // Inside the sheet, the content itself neither fades nor scales separately.
-        XCTAssertEqual(controller.presentationContentView.alpha, 1)
-        XCTAssertEqual(controller.presentationContentView.transform, .identity)
+        XCTAssertEqual(pages.alpha, 1)
+        XCTAssertEqual(pages.transform, .identity)
 
-        // The sheet clips the background and content together at its rounded edge.
-        XCTAssertEqual(controller.presentationContentView.frame, controller.view.bounds)
-        XCTAssertTrue(controller.view.clipsToBounds)
-        XCTAssertGreaterThan(topLeftRadius(of: controller.view), 0)
+        // The fill and the existing scroll viewport share the same corners without a wrapper.
+        let background = controller.presentationBackgroundView
+        XCTAssertTrue(background.superview === controller.view)
+        XCTAssertTrue(pages.superview === controller.view)
+        XCTAssertEqual(background.frame, controller.view.bounds)
+        XCTAssertEqual(pages.frame, controller.view.bounds)
+        XCTAssertFalse(controller.view.clipsToBounds)
+        XCTAssertFalse(background.clipsToBounds)
+        XCTAssertGreaterThan(topLeftRadius(of: background), 0)
+        XCTAssertEqual(topLeftRadius(of: background), topLeftRadius(of: pages))
+        let bar: UIVisualEffectView = try find("welcome.footer.background", in: controller.view)
+        XCTAssertFalse(bar.clipsToBounds)
+        if #available(iOS 26.0, *) {
+            XCTAssertEqual(bar.effectiveRadius(corner: .bottomLeft), topLeftRadius(of: background))
+            XCTAssertEqual(bar.effectiveRadius(corner: .topLeft), 0)
+        }
         XCTAssertEqual(controller.view.backgroundColor?.cgColor.alpha ?? 0, 0)
 
         // Let the arrival finish, then find the blur behind the sheet.
         await presentation.value
         let blur = try XCTUnwrap(container.subviews.compactMap { $0 as? UIVisualEffectView }.first)
-        XCTAssertTrue(controller.view.clipsToBounds)
+        XCTAssertFalse(controller.view.clipsToBounds)
 
         // Once the zoom and fade finish, the sheet rests opaque and at full size,
         // directly in the container again.
@@ -489,7 +506,7 @@ final class WelcomePresentationTests: XCTestCase {
         // The departing sheet fades as one live group at a linear pace, shrinking on the spring.
         XCTAssertTrue(sheetLayer.allowsGroupOpacity)
         XCTAssertFalse(sheetLayer.shouldRasterize, "Group opacity must not enable rasterization.")
-        XCTAssertFalse(controller.presentationContentView.layer.shouldRasterize)
+        XCTAssertFalse(pages.layer.shouldRasterize)
         try assertTransitionAnimation(on: controller.view.layer, forKey: "opacity")
         if !UIAccessibility.isReduceMotionEnabled {
             try assertTransitionAnimation(on: controller.view.layer, forKey: "transform")
@@ -508,8 +525,9 @@ final class WelcomePresentationTests: XCTestCase {
         let controller = WelcomeViewController(pages: [informationPage("only")], entrance: nil)
         controller.loadViewIfNeeded()
         let root = try XCTUnwrap(controller.view)
-        let content = controller.presentationContentView
-        let background = content.backgroundColor
+        let content: WelcomePagingView = try find("welcome.pages", in: root)
+        let background = controller.presentationBackgroundView
+        let color = background.backgroundColor
         let originalGroupOpacity = root.layer.allowsGroupOpacity
         let host = try ModalHost()
         defer { host.close() }
@@ -524,12 +542,15 @@ final class WelcomePresentationTests: XCTestCase {
             host.window.insertSubview(reference, at: 0)
         }
 
+        /// Both siblings match the display while moving, with no mask on their common parent.
         func checkCorners() {
-            guard #available(iOS 26.0, *) else { return }
+            guard #available(iOS 26.0, *), !UIAccessibility.isReduceMotionEnabled else { return }
             reference.layoutIfNeeded()
             for corner: UIRectCorner in [.topLeft, .topRight, .bottomLeft, .bottomRight] {
-                XCTAssertEqual(root.effectiveRadius(corner: corner),
-                               reference.effectiveRadius(corner: corner), accuracy: 0.5)
+                for surface in [background, content] {
+                    XCTAssertEqual(surface.effectiveRadius(corner: corner),
+                                   reference.effectiveRadius(corner: corner), accuracy: 0.5)
+                }
             }
         }
 
@@ -538,11 +559,14 @@ final class WelcomePresentationTests: XCTestCase {
             let container = try XCTUnwrap(root.superview)
             XCTAssertEqual(root.frame, container.bounds)
             XCTAssertEqual(root.transform, .identity)
-            XCTAssertEqual(root.clipsToBounds, !UIAccessibility.isReduceMotionEnabled)
+            XCTAssertFalse(root.clipsToBounds)
+            XCTAssertFalse(background.clipsToBounds)
             XCTAssertFalse(root.layer.shouldRasterize)
             XCTAssertTrue(content.superview === root)
             XCTAssertEqual(content.frame, root.bounds)
-            XCTAssertEqual(content.backgroundColor, background)
+            XCTAssertTrue(background.superview === root)
+            XCTAssertEqual(background.frame, root.bounds)
+            XCTAssertEqual(background.backgroundColor, color)
             XCTAssertEqual(content.alpha, 1)
             XCTAssertEqual(content.transform, .identity)
             XCTAssertNil(content.layer.animation(forKey: "transform"))
@@ -558,8 +582,10 @@ final class WelcomePresentationTests: XCTestCase {
                 XCTAssertGreaterThan(visible.transform.m11, WelcomeSheetAnimator.flowScale)
                 XCTAssertLessThan(visible.transform.m11, 1)
                 if #unavailable(iOS 26.0), root.safeAreaInsets.bottom > 0 {
-                    XCTAssertGreaterThan(visible.cornerRadius, 0)
-                    XCTAssertEqual(root.layer.cornerRadius, 0)
+                    for surface in [background, content] {
+                        XCTAssertGreaterThan(try XCTUnwrap(surface.layer.presentation()).cornerRadius, 0)
+                        XCTAssertEqual(surface.layer.cornerRadius, 0)
+                    }
                 }
             }
             checkCorners()
@@ -570,7 +596,7 @@ final class WelcomePresentationTests: XCTestCase {
         try checkTransition()
         XCTAssertTrue(content.layer.filters?.isEmpty ?? true)
         await presentation.value
-        XCTAssertFalse(root.clipsToBounds, "The background must fill the entire window after the zoom.")
+        XCTAssertEqual(topLeftRadius(of: background), 0, "The background must fill the window after the zoom.")
         XCTAssertEqual(content.frame, root.bounds)
 
         // The app stays visible behind the flow, blurred and dimmed until dismissal.
@@ -591,7 +617,7 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertEqual(root.alpha, 1)
         XCTAssertEqual(root.transform, .identity)
         XCTAssertEqual(root.layer.allowsGroupOpacity, originalGroupOpacity)
-        XCTAssertEqual(content.backgroundColor, background)
+        XCTAssertEqual(background.backgroundColor, color)
     }
 }
 

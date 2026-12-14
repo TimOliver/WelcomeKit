@@ -37,9 +37,9 @@ public struct WelcomeEntrance: Equatable, Sendable {
 
     // MARK: - Public Properties
 
-    /// With zero delay the first page starts appearing as the presentation zoom settles.
-    /// A positive delay counts from the completed presentation once the scene is active.
-    /// The first page and its media wait together. VoiceOver skips the pause and entrance.
+    /// Seconds from the start of an animated presentation until the first page begins to appear.
+    /// For a nonanimated launch, the delay starts once the controller has appeared and its scene
+    /// is active. The first page and its media wait together. VoiceOver skips the pause and entrance.
     public var delay: TimeInterval
 
     /// How long each element takes to fade in and sharpen. Its rise is a spring that settles
@@ -86,7 +86,7 @@ public struct WelcomeEntrance: Equatable, Sendable {
 
 extension WelcomeEntrance {
 
-    /// Waits for a foreground scene before counting down the host's launch delay.
+    /// Waits for a foreground scene before counting down the host's entrance delay.
     /// If the app backgrounds during the pause, restart it after the next activation.
     /// The caller owns cancellation and must check it before revealing any views.
     @MainActor

@@ -117,7 +117,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         let originalGroupOpacity = layer.allowsGroupOpacity
         let flow = controller as? WelcomeViewController
         flow?.isZooming = !reducesMotion
-        let departingContent = isPresenting || reducesMotion ? nil : flow?.presentationContentView
+        let departingView = isPresenting || reducesMotion ? nil : view
 
         // Start an arriving flow hidden, or prepare a departing one for a clean fade.
         if isPresenting {
@@ -137,7 +137,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             }
 
             // Return the animated view to its original state before handing control back to UIKit.
-            departingContent?.blurRadius = 0
+            departingView?.blurRadius = 0
             flow?.isZooming = false
             view.alpha = originalAlpha
             if !isPresenting {
@@ -167,9 +167,9 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         zoom.fromValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(start))
         zoom.toValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(end))
 
-        // Build blur linearly so it's visible before the fade hides the content.
-        departingContent?.setBlurRadiusAnimated(radius: Self.dismissalBlurRadius,
-                                               duration: timing.fadeDuration, timing: .linear)
+        // The transparent parent lets the blur spread beyond the rounded background.
+        departingView?.setBlurRadiusAnimated(radius: Self.dismissalBlurRadius,
+                                            duration: timing.fadeDuration, timing: .linear)
         fade.startAnimation()
         CATransaction.begin()
         CATransaction.setCompletionBlock(completion)
@@ -179,18 +179,15 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
         // Older UIKit has no window corner geometry. Estimate rounding from the bottom inset
         // only during a full-screen zoom so the resting view always covers the display.
-        if #unavailable(iOS 26.0), view.frame == container.bounds, view.safeAreaInsets.bottom > 0 {
+        if #unavailable(iOS 26.0), let flow, view.frame == container.bounds, view.safeAreaInsets.bottom > 0 {
             let radius = view.safeAreaInsets.bottom
             let corners = timing.springAnimation(keyPath: "cornerRadius")
             corners.fromValue = isPresenting ? radius : 0
             corners.toValue = isPresenting ? 0 : radius
-            layer.add(corners, forKey: "cornerRadius")
+            for surface in flow.roundedSurfaces {
+                surface.layer.add(corners, forKey: "cornerRadius")
+            }
         }
         CATransaction.commit()
-
-        // Only a forward zoom has a predictable tail for the first page to overlap.
-        if isPresenting, context.isAnimated, !context.isInteractive {
-            flow?.scheduleEntrance(duringZoomOfDuration: zoom.duration)
-        }
     }
 }
