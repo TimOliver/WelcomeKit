@@ -244,6 +244,63 @@ final class WelcomeControlsLayoutTests: XCTestCase {
         XCTAssertEqual(widest.controls.primary.minX - widest.controls.skip.maxX, 12, accuracy: 0.001)
     }
 
+    /// Use the space inside the safe area, keeping the full title when it fits exactly.
+    func testCompactSkipChangesAtTheAvailableWidthBoundary() {
+        // The fixture needs 420 points including both margins, the gaps and a 120-point primary button.
+        let bounds = CGRect(x: 0, y: 0, width: 440, height: 320)
+        let exact = measure(bounds: bounds, safeAreaInsets: UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 0),
+                            compact: true).controls
+        XCTAssertFalse(exact.showsSkipIcon)
+        XCTAssertEqual(exact.skip.width, 68)
+        XCTAssertEqual(exact.primary.width, 120)
+        XCTAssertEqual(exact.skip.minX - exact.progress.maxX, 16)
+
+        let tighter = measure(bounds: bounds, safeAreaInsets: UIEdgeInsets(top: 0, left: 21, bottom: 0, right: 0),
+                              compact: true).controls
+        XCTAssertTrue(tighter.showsSkipIcon)
+        XCTAssertEqual(tighter.skip.width, 44)
+        XCTAssertEqual(tighter.progress.width, exact.progress.width)
+        XCTAssertGreaterThanOrEqual(tighter.skip.minX - tighter.progress.maxX, 16)
+    }
+
+    /// The compact bar must keep Skip clear of the dots without losing its spoken title or action.
+    func testCompactSkipUsesChevronOnlyWhileTheTitleCrowdsTheIndicator() throws {
+        let title = "Überspringen"
+        let controls = WelcomeControlsView(numberOfPages: 12, appearance: WelcomeAppearance(),
+                                           strings: WelcomeStrings(skip: title), animatesEntrance: false)
+        let skip: UIButton = try find("welcome.skip", in: controls)
+        let dots: UIPageControl = try find("welcome.progress", in: controls)
+        var skips = 0
+        controls.onSkip = { skips += 1 }
+        controls.update(pagePosition: 1, displayedPage: 1, isAnimatingPageChange: false, isEnabled: true)
+
+        for rtl in [false, true] {
+            // Measure twice at the same narrow width to catch feedback from the icon's smaller size.
+            for width: CGFloat in [800, 568, 568, 400, 800] {
+                controls.frame = CGRect(x: 0, y: 0, width: width, height: 320)
+                let environment = WelcomeControlsLayout.Environment(bounds: controls.bounds, safeAreaInsets: .zero,
+                                                                     isCompact: true, isSheet: false, isRightToLeft: rtl)
+                let frames = controls.applyLayout(in: environment).controls
+                let gap = rtl ? dots.frame.minX - skip.frame.maxX : skip.frame.minX - dots.frame.maxX
+                XCTAssertGreaterThanOrEqual(gap, 15.99)
+                XCTAssertGreaterThanOrEqual(frames.primary.width, 120)
+                XCTAssertGreaterThanOrEqual(skip.bounds.width, 44)
+                XCTAssertGreaterThan(dots.bounds.width, 0)
+                XCTAssertEqual(skip.accessibilityLabel, title)
+                XCTAssertEqual(skip.largeContentTitle, title)
+                if width == 800 {
+                    XCTAssertEqual(skip.configuration?.title, title)
+                    XCTAssertNil(skip.configuration?.image)
+                } else {
+                    XCTAssertNil(skip.configuration?.title)
+                    XCTAssertEqual(skip.configuration?.image, UIImage(systemName: "chevron.forward.2"))
+                    skip.sendActions(for: .touchUpInside)
+                }
+            }
+        }
+        XCTAssertEqual(skips, 6)
+    }
+
     func testPhoneNavigationButtonsFollowTheRootLayoutMargins() {
         // The Air's navigation bar uses 20-point margins. Smaller phones use 16.
         let view = UIView(frame: CGRect(x: 0, y: 0, width: 420, height: 912))
@@ -296,7 +353,8 @@ final class WelcomeControlsLayoutTests: XCTestCase {
             windowControlsInsets: windowControlsInsets
         )
         let measurements = WelcomeControlsLayout.Measurements(
-            back: CGSize(width: 44, height: 44), skip: CGSize(width: compact ? 68 : 44, height: 44),
+            back: CGSize(width: 44, height: 44),
+            skip: (title: CGSize(width: 68, height: 44), icon: CGSize(width: 44, height: 44)),
             progressSize: { _ in CGSize(width: 96, height: 26) },
             primaryHeight: { _ in compact ? 44 : 56 }, progressDotInset: 16,
             primaryWidth: primaryWidth

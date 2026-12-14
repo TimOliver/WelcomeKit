@@ -135,7 +135,7 @@ extension WelcomeControlsLayout {
     /// Navigation sizes are fixed for a pass; the primary title and page indicator depend on width.
     struct Measurements {
         let back: CGSize
-        let skip: CGSize
+        let skip: (title: CGSize, icon: CGSize)
         let progressSize: (CGFloat) -> CGSize
         let primaryHeight: (CGFloat) -> CGFloat
         let progressDotInset: CGFloat
@@ -155,14 +155,10 @@ extension WelcomeControlsLayout.Measurements {
 
     /// Measures the overlay's live controls. Navigation buttons keep a 44-point touch target.
     @MainActor
-    init(back: UIButton, skip: UIButton, primary: UIButton, pageControl: UIPageControl, isCompact: Bool) {
-        /// Pads a navigation button's natural size to the minimum touch target.
-        func navigationSize(_ button: UIButton) -> CGSize {
-            let size = button.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44))
-            return CGSize(width: max(44, ceil(size.width)), height: max(44, ceil(size.height)))
-        }
-        self.back = navigationSize(back)
-        self.skip = navigationSize(skip)
+    init(back: UIButton, skip: (title: CGSize, icon: CGSize), primary: UIButton,
+         pageControl: UIPageControl, isCompact: Bool) {
+        self.back = WelcomeButtons.navigationSize(back)
+        self.skip = skip
 
         // Defer the width-dependent measurements until the layout knows each control's width.
         progressSize = { width in

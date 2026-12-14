@@ -48,6 +48,7 @@ internal final class WelcomeControlsView: UIView {
     private let strings: WelcomeStrings
     private let backButton: UIButton
     private let skipButton: UIButton
+    private let skipSizes: (title: CGSize, icon: CGSize)
     private let primaryButton: UIButton
     private let pageControl = UIPageControl()
 
@@ -86,6 +87,14 @@ internal final class WelcomeControlsView: UIView {
         self.strings = strings
         backButton = WelcomeButtons.makeBack(title: strings.back)
         skipButton = WelcomeButtons.makeSkip(title: strings.skip)
+
+        // Skip's title and font are fixed for the flow. Measure both styles before display
+        // so the current icon never makes the title appear to fit on the next layout pass.
+        let titleSize = WelcomeButtons.navigationSize(skipButton)
+        WelcomeButtons.setSkip(skipButton, showsIcon: true, title: strings.skip)
+        skipSizes = (titleSize, WelcomeButtons.navigationSize(skipButton))
+        WelcomeButtons.setSkip(skipButton, showsIcon: false, title: strings.skip)
+
         primaryButton = WelcomeButtons.makePrimary(textColor: appearance.buttonTextColor)
         super.init(frame: .zero)
 
@@ -131,7 +140,7 @@ internal final class WelcomeControlsView: UIView {
 
     /// Measures the live controls without changing their frames, also used when fitting a sheet.
     func measure(in environment: WelcomeControlsLayout.Environment) -> WelcomeControlsLayout.Result {
-        let measurements = WelcomeControlsLayout.Measurements(back: backButton, skip: skipButton,
+        let measurements = WelcomeControlsLayout.Measurements(back: backButton, skip: skipSizes,
                                                               primary: primaryButton, pageControl: pageControl,
                                                               isCompact: environment.isCompact)
         return WelcomeControlsLayout(environment: environment,
@@ -147,9 +156,9 @@ internal final class WelcomeControlsView: UIView {
         if primaryButton.configuration?.buttonSize != size {
             primaryButton.configuration?.buttonSize = size
         }
-        WelcomeButtons.setSkip(skipButton, showsIcon: environment.verticalGutter != nil, title: strings.skip)
         let layout = measure(in: environment)
         let frames = layout.controls
+        WelcomeButtons.setSkip(skipButton, showsIcon: frames.showsSkipIcon, title: strings.skip)
         backButton.frame = frames.back
         skipButton.frame = frames.skip
         backgroundView.frame = layout.background

@@ -69,7 +69,13 @@ internal enum WelcomeButtons {
         return makeNavigationButton(configuration: configuration, title: title, identifier: "welcome.skip")
     }
 
-    /// Shows Skip as an icon, which fits the narrow gutter, or as its title. A double chevron
+    /// Pads a navigation button's natural size to the minimum touch target.
+    static func navigationSize(_ button: UIButton) -> CGSize {
+        let size = button.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 44))
+        return CGSize(width: max(44, ceil(size.width)), height: max(44, ceil(size.height)))
+    }
+
+    /// Shows Skip as an icon in a gutter or crowded compact bar, or as its title. A double chevron
     /// reads as jumping ahead, pairs with Back's single chevron, and, unlike a close button, isn't
     /// expected on the final page, where Skip is hidden.
     static func setSkip(_ button: UIButton, showsIcon: Bool, title: String) {
@@ -77,8 +83,10 @@ internal enum WelcomeButtons {
 
         // The forward double chevron mirrors automatically in right-to-left interfaces.
         let image = showsIcon ? UIImage(systemName: "chevron.forward.2") : nil
-        button.configuration?.title = showsIcon ? nil : title
-        button.configuration?.image = image
+        var configuration = button.configuration
+        configuration?.title = showsIcon ? nil : title
+        configuration?.image = image
+        button.configuration = configuration
         button.largeContentImage = image
     }
 

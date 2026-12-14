@@ -94,6 +94,9 @@ internal struct WelcomeControlsLayout {
         let progress: CGRect
         let primary: CGRect
 
+        /// Use the same Skip style for display that supplied the frame during measurement.
+        let showsSkipIcon: Bool
+
         /// The indicator's resting frame without Back, when it slides into Back's place.
         var progressWithoutBack: CGRect? = nil
     }
@@ -167,7 +170,7 @@ internal struct WelcomeControlsLayout {
             contentTop = max(navigation.back.maxY, navigation.skip.maxY) + 8
         }
         let frames = ControlFrames(back: navigation.back, skip: navigation.skip,
-                                   progress: footer.progress, primary: footer.primary)
+                                   progress: footer.progress, primary: footer.primary, showsSkipIcon: gutter != nil)
 
         // The footer's background starts a little above its highest control, and the page ends a
         // little above that.
@@ -255,7 +258,7 @@ internal struct WelcomeControlsLayout {
     private func navigationRowFrames() -> (back: CGRect, skip: CGRect) {
         // The top row is tall enough for both buttons, and moves inside a sheet's rounded corners.
         let backSize = measurements.back
-        let skipSize = measurements.skip
+        let skipSize = measurements.skip.title
         let rowHeight = max(44, backSize.height, skipSize.height)
         let rowTop = environment.safeBounds.minY + (environment.isSheet ? environment.sheetSpacing.cornerInset : 0)
         let row = environment.navigationBounds
@@ -318,19 +321,29 @@ internal struct WelcomeControlsLayout {
         let leadingX = safeBounds.minX + leadingInset
         let trailingX = safeBounds.maxX - trailingInset
         let backSize = measurements.back
-        let skipSize = measurements.skip
-
-        // Find the room left for the primary button once Back, the dots, and Skip have their space.
         let progressSize = measurements.progressSize(safeBounds.width)
         let dotInset = measurements.progressDotInset
-        let progressMaxX = leadingX + backSize.width + 16 - dotInset + ceil(progressSize.width)
-        let roomForPrimary = trailingX - progressMaxX - 16 - skipSize.width - 12
+        let progressX = leadingX + backSize.width + 16 - dotInset
+
+        // Reserve Back even on the first page so Skip keeps the same style during a swipe.
+        // Leave 16 points after the dots and 12 between Skip and the primary button.
+        let availableWidth = trailingX - progressX - 16 - 12
+        let preferredProgressWidth = ceil(progressSize.width)
+        let minimumPrimaryWidth: CGFloat = 120
+        let roomForSkip = availableWidth - preferredProgressWidth - minimumPrimaryWidth
+        let showsSkipIcon = measurements.skip.title.width > roomForSkip
+        let skipSize = showsSkipIcon ? measurements.skip.icon : measurements.skip.title
+
+        // If the chevron still leaves too little room, UIPageControl condenses its dots
+        // to fit the remaining width while keeping the current page visible.
+        let remainingWidth = availableWidth - skipSize.width
+        let progressWidth = min(preferredProgressWidth, max(0, remainingWidth - minimumPrimaryWidth))
 
         // The primary button takes up to a third of the row, but never less than 120 points.
         // At large text sizes it widens past a third to keep its title on one line, as far as
         // the room beside Skip allows, so a short title like Get Started doesn't wrap.
-        let preferredWidth = max(0, floor(safeBounds.width / 3), measurements.primaryWidth)
-        let primaryWidth = min(preferredWidth, max(roomForPrimary, 120))
+        let preferredWidth = max(floor(safeBounds.width / 3), measurements.primaryWidth)
+        let primaryWidth = max(minimumPrimaryWidth, min(preferredWidth, remainingWidth - progressWidth))
         let rowHeight = max(measurements.primaryHeight(primaryWidth), backSize.height, skipSize.height)
         let primarySize = CGSize(width: primaryWidth, height: rowHeight)
 
@@ -347,8 +360,7 @@ internal struct WelcomeControlsLayout {
         let back = frame(backSize, leadingEdge: leadingX)
         let primary = frame(primarySize, leadingEdge: trailingX - primarySize.width)
         let skip = frame(skipSize, leadingEdge: primary.minX - 12 - skipSize.width)
-        let progress = frame(CGSize(width: ceil(progressSize.width), height: ceil(progressSize.height)),
-                             leadingEdge: back.maxX + 16 - dotInset)
+        let progress = frame(CGSize(width: progressWidth, height: ceil(progressSize.height)), leadingEdge: progressX)
 
         // On the first page the dots slide into Back's place, with the first dot centered where Back sits.
         var progressWithoutBack = progress
@@ -360,6 +372,7 @@ internal struct WelcomeControlsLayout {
                              skip: skip.mirrored(in: safeBounds, when: isRightToLeft),
                              progress: progress.mirrored(in: safeBounds, when: isRightToLeft),
                              primary: primary.mirrored(in: safeBounds, when: isRightToLeft),
+                             showsSkipIcon: showsSkipIcon,
                              progressWithoutBack: progressWithoutBack.mirrored(in: safeBounds, when: isRightToLeft))
     }
 
@@ -369,7 +382,7 @@ internal struct WelcomeControlsLayout {
     private func navigationButtonFrames(at placement: (top: CGFloat, centerX: CGFloat),
                                         besidePrimary primary: CGRect) -> (back: CGRect, skip: CGRect) {
         let backSize = measurements.back
-        let skipSize = measurements.skip
+        let skipSize = measurements.skip.icon
 
         // Back sits level with the primary button, centered in the gutter's column.
         let back = CGRect(x: placement.centerX - backSize.width / 2, y: primary.midY - backSize.height / 2,
@@ -384,7 +397,7 @@ internal struct WelcomeControlsLayout {
 
     /// Moves the usable content edge to the button column, avoiding a second margin beside the gutter.
     private func contentBounds(in safeBounds: CGRect, besideGutterColumnAt centerX: CGFloat) -> CGRect {
-        let columnWidth = max(measurements.back.width, measurements.skip.width)
+        let columnWidth = max(measurements.back.width, measurements.skip.icon.width)
 
         // Trim the side facing the gutter so the page ends where the button column begins.
         var bounds = safeBounds
