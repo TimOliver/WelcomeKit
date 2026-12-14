@@ -388,16 +388,14 @@ internal final class WelcomePageContentView: UIView {
         mediaView.playEntrance(reducingMotion: reducingMotion)
     }
 
-    /// Ends the entrance effect and tells active media that this page is no longer active.
-    func deactivate() {
-        // Leave the page fully visible, even if it is already inactive.
+    /// Restore each element to its resting appearance when the flow interrupts the entrance.
+    func finishEntrance() {
         entranceAnimator.finish()
+    }
 
-        guard isActive else {
-            return
-        }
-
-        // Mark the page inactive and let its media stop.
+    /// Suspend playback independently of the entrance, which can still be visible during a swipe.
+    func deactivate() {
+        guard isActive else { return }
         isActive = false
         composition.mediaView?.didResignActive()
     }

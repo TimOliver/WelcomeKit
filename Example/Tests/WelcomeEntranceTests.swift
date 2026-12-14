@@ -188,6 +188,57 @@ final class WelcomeEntranceTests: XCTestCase {
         XCTAssertFalse(isBlurred(line))
     }
 
+    /// Swiping suspends playback while the original blur and fade keep running, even on a quick return.
+    @MainActor
+    func testSwipingKeepsTheFirstPageEntranceRunning() async throws {
+        guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("This test needs the first page's blur.")
+        }
+        let media = LifecycleMediaView()
+        let controller = WelcomeViewController(
+            pages: [informationPage("first", media: WelcomeMedia { media }), informationPage("second")],
+            entrance: WelcomeEntrance(duration: 2, stagger: 0)
+        )
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        let line: UILabel = try find("welcome.title.first.0", in: controller.view)
+
+        /// Read the radius on screen. The model layer already holds the final radius of zero.
+        func visibleRadius() throws -> CGFloat {
+            let filter = try XCTUnwrap(line.layer.presentation()?.filters?.first as? NSObject)
+            return try XCTUnwrap(filter.value(forKey: "inputRadius") as? CGFloat)
+        }
+
+        // Drag, spring back, then swipe all the way to page two and back.
+        try await Task.sleep(nanoseconds: 100_000_000)
+        var radius = try visibleRadius()
+        for destination in [0, 1, 0] {
+            pages.scrollViewWillBeginDragging(pages)
+            pages.contentOffset.x = pages.bounds.width * 0.4
+            XCTAssertFalse(media.isActive)
+            XCTAssertTrue(isBlurred(line))
+            let before = try XCTUnwrap(line.layer.presentation()).opacity
+            try await Task.sleep(nanoseconds: 100_000_000)
+            XCTAssertGreaterThan(try XCTUnwrap(line.layer.presentation()).opacity, before)
+            let nextRadius = try visibleRadius()
+            XCTAssertLessThan(nextRadius, radius)
+            XCTAssertGreaterThan(nextRadius, 0)
+            radius = nextRadius
+
+            pages.scroll(toPage: destination)
+            pages.scrollViewDidEndDecelerating(pages)
+            XCTAssertEqual(media.isActive, destination == 0)
+            XCTAssertNotNil(line.layer.animation(forKey: "filters.gaussianBlur.inputRadius"))
+        }
+
+        // Dismissing mid-drag must still clean up a running entrance.
+        pages.scrollViewWillBeginDragging(pages)
+        await host.dismiss()
+        XCTAssertFalse(isBlurred(line))
+    }
+
     @MainActor
     func testLeavingTheFirstPageDuringItsEntranceRemovesItsBlur() throws {
         guard !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isReduceMotionEnabled else {

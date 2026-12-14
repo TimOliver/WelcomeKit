@@ -327,7 +327,7 @@ public final class WelcomeViewController: UIViewController {
         appearanceTask = nil
         isVisible = false
         updateFooterBackground()
-        deactivateContent()
+        stopContent()
 
         // Resolve an interrupted transition before the next appearance. A swipe snaps to the nearest page.
         resolveTransition(otherwiseSettlingOn: pagingView.nearestPage)
@@ -367,7 +367,7 @@ public final class WelcomeViewController: UIViewController {
         // interrupted animated transition. Do not derive the new index from an old offset.
         // The pages were just laid out at the new width. Moving the offset in the same pass lets it
         // animate alongside them, so the current page stays aligned with the screen throughout.
-        deactivateContent()
+        stopContent()
         resolveTransition(otherwiseSettlingOn: state.index)
         activateCurrentContent()
     }
@@ -526,7 +526,7 @@ public final class WelcomeViewController: UIViewController {
         if case .swiping = pageTransition { return }
 
         // Suspend media and swipes until the button transition has finished.
-        deactivateContent()
+        deactivateMedia()
         pageTransition = .programmatic(destination: index)
         pagingView.isScrollEnabled = false
         updateControls()
@@ -574,7 +574,7 @@ public final class WelcomeViewController: UIViewController {
         // Only one page may be active at a time.
         let content = pagingView.pages[state.index]
         if activeContent !== content {
-            deactivateContent()
+            activeContent?.deactivate()
             activeContent = content
         }
         guard !content.isActive else { return }
@@ -584,16 +584,19 @@ public final class WelcomeViewController: UIViewController {
         controlsView.reveal(endingWith: entranceDuration)
     }
 
-    /// Stops the active page's media and any unfinished entrance animation.
-    private func deactivateContent() {
-        // Leaving the page before its entrance finishes shows the footer straight away.
-        if activeContent != nil {
-            controlsView.finishEntrance()
-        }
-
-        // Stop the page's media and entrance, and leave no page active.
+    /// Pause playback during navigation while the page and controls keep animating.
+    private func deactivateMedia() {
         activeContent?.deactivate()
         activeContent = nil
+    }
+
+    /// Settle the flow on resize, dismissal, or completion, even during a swipe with no active page.
+    private func stopContent() {
+        deactivateMedia()
+        // Initial layout must leave a prepared entrance hidden until its delay expires.
+        guard pendingEntrance == nil else { return }
+        pagingView.pages[0].finishEntrance()
+        controlsView.finishEntrance()
     }
 
     /// Shows the control bar's background only while the page in view has content flowing beneath
@@ -612,7 +615,7 @@ public final class WelcomeViewController: UIViewController {
         guard let outcome else { return }
 
         // Stop the page's media and any transition still in progress.
-        deactivateContent()
+        stopContent()
         stopTransition()
 
         // Freeze pending content even if the host keeps this controller visible.
@@ -626,8 +629,8 @@ public final class WelcomeViewController: UIViewController {
     private func swipeDidBegin() {
         guard !state.isFinished else { return }
 
-        // Stop the active page's media while the user swipes.
-        deactivateContent()
+        // A partial swipe can spring back to the same entrance.
+        deactivateMedia()
 
         // A new drag may catch a decelerating swipe; its old destination no longer applies.
         pageTransition = .swiping(destination: nil)
