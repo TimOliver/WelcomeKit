@@ -30,7 +30,7 @@ internal final class WelcomePageEntranceAnimator {
 
     // MARK: - Animation State
 
-    /// The entrance to play on activation, or `nil` once it has started or been discarded.
+    /// The prepared entrance, or `nil` once it has started or been discarded.
     private var pendingEntrance: WelcomeEntrance?
 
     /// The running animations, retained so a page change or resize can interrupt them.
@@ -89,10 +89,8 @@ internal final class WelcomePageEntranceAnimator {
     /// Lays out `contentView` before starting, and returns the time until the last fade finishes.
     /// The rises settle shortly after, while the controller uses this span to bring in the footer.
     func start(in contentView: UIView) -> TimeInterval {
-        guard let entrance = pendingEntrance else {
-            finish()
-            return 0
-        }
+        // Activation can follow a reveal during the presentation. Leave that animation running.
+        guard let entrance = pendingEntrance else { return 0 }
 
         // Consume the prepared entrance before layout, so it can play only once.
         pendingEntrance = nil

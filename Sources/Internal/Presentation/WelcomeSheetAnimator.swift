@@ -187,5 +187,10 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             layer.add(corners, forKey: "cornerRadius")
         }
         CATransaction.commit()
+
+        // Only a forward zoom has a predictable tail for the first page to overlap.
+        if isPresenting, context.isAnimated, !context.isInteractive {
+            flow?.scheduleEntrance(duringZoomOfDuration: zoom.duration)
+        }
     }
 }

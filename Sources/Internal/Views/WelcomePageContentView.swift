@@ -191,8 +191,7 @@ internal final class WelcomePageContentView: UIView {
     // MARK: - Initialization
 
     /// Creates the page's view hierarchy with each option at its configured initial selection.
-    /// When given an entrance to play on first activation, the page starts hidden so it doesn't
-    /// appear fully drawn during the controller's presentation.
+    /// A page with an entrance starts hidden until the controller asks it to appear.
     init(
         page: WelcomePage,
         appearance: WelcomeAppearance,
@@ -212,7 +211,7 @@ internal final class WelcomePageContentView: UIView {
             hasPendingMediaEntrance = true
         }
 
-        // Hide the page's elements now if it will play an entrance when it first activates.
+        // Keep the first page hidden until its entrance starts.
         if let entrance {
             entranceAnimator.prepare(entrance, elements: composition.entranceElementViews())
         }
@@ -287,7 +286,7 @@ internal final class WelcomePageContentView: UIView {
                                                            below: navigationRow, padding: padding)
         }
 
-        // A resize interrupts a running entrance, but leaves a prepared page hidden until it activates.
+        // A resize interrupts a running entrance, but leaves a prepared page hidden.
         if composition.bounds.size != compositionFrame.size, entranceAnimator.isAnimating {
             entranceAnimator.finish()
         }
@@ -359,26 +358,19 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Page Lifecycle
 
-    /// Activates the media once the controller has settled on this visible page, and plays the
-    /// page's entrance the first time, if it has one. Returns how long the entrance will run, or
-    /// zero if it isn't playing.
+    /// Activates settled media and starts any entrance that didn't begin during presentation.
     @discardableResult
     func activate() -> TimeInterval {
-        guard !isActive else {
-            return 0
-        }
-
-        // Mark the page active and let its media start.
+        guard !isActive else { return 0 }
         isActive = true
         composition.mediaView?.didBecomeActive()
+        return startEntrance()
+    }
 
-        // Only the first page is prepared, and its entrance plays once: later activations, or a
-        // page without one, just leave every element visible.
+    /// Starts the page and media together without activating playback. Returns the time
+    /// until the last fade finishes, or zero if the page's entrance has already started.
+    func startEntrance() -> TimeInterval {
         let entranceDuration = entranceAnimator.start(in: self)
-
-        // The controller usually reveals the media as the page arrives. Settling reveals it if
-        // that hasn't happened yet, such as on the first page, whose media is the first element
-        // of the page's entrance, so both begin together.
         revealMedia()
         return entranceDuration
     }

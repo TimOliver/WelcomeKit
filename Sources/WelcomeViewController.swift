@@ -94,7 +94,7 @@ public final class WelcomeViewController: UIViewController {
     /// Whether the controller is on screen and may activate page media.
     private var isVisible = false
 
-    /// Waits for scene activation and any pause requested by the host.
+    /// Times the entrance during a presentation or waits for scene activation and a host delay.
     private var appearanceTask: Task<Void, Never>?
 
     /// The page movement currently in progress, including its destination once known.
@@ -118,8 +118,8 @@ public final class WelcomeViewController: UIViewController {
     ///     is a programmer error and stops execution with a description of the problem.
     ///   - appearance: The colors, base fonts, and content width. Uses the default appearance when `nil`.
     ///   - strings: The navigation button titles. Defaults to WelcomeKit's bundled localized copy.
-    ///   - entrance: The animation the first page plays the first time it settles, or `nil` for
-    ///     none. Defaults to `.standard`. Reduce Motion replaces it with a short fade.
+    ///   - entrance: The first page's one-time animation, or `nil` for none. The default
+    ///     overlaps the end of an animated presentation. Reduce Motion uses a short fade.
     ///
     /// Set `delegate` to receive the outcome. The host is responsible for dismissal,
     /// persistence, and any work requested by the answers.
@@ -257,9 +257,28 @@ public final class WelcomeViewController: UIViewController {
         updateSheetSize(for: sheetLayout)
     }
 
+    /// Let the first page start rising as the presentation spring settles. Explicit delays
+    /// and nonanimated launches still start counting from the completed appearance.
+    internal func scheduleEntrance(duringZoomOfDuration duration: TimeInterval) {
+        guard pendingEntrance?.delay == 0, !UIAccessibility.isVoiceOverRunning else { return }
+
+        // Start halfway through the Core Animation spring. UIKit's
+        // transition coordinator can still report zero duration in viewWillAppear.
+        appearanceTask = Task { [weak self] in
+            await WelcomeEntrance.pause(for: duration / 2)
+            guard !Task.isCancelled, let self, self.isZooming,
+                  self.view.window?.windowScene?.activationState == .foregroundActive else { return }
+
+            // Only the visuals arrive early. Media playback waits for viewDidAppear.
+            let entranceDuration = self.pagingView.pages[0].startEntrance()
+            self.controlsView.reveal(endingWith: entranceDuration)
+        }
+    }
+
     /// Restores the current page and activates its media once the controller is visible.
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        appearanceTask?.cancel()
 
         // The sheet and its backdrop belong in the first frame. Only the entrance waits.
         let scene = view.window?.windowScene

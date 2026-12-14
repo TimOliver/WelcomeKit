@@ -23,7 +23,7 @@
 
 import UIKit
 
-/// The one-time entrance animation played when the first page of a flow settles.
+/// The one-time entrance animation for the first page of a flow.
 ///
 /// Each element of the page — its media, every line of its title, its body, caption, and
 /// options — fades in and sharpens from a blur while rising into place, one after another.
@@ -37,8 +37,9 @@ public struct WelcomeEntrance: Equatable, Sendable {
 
     // MARK: - Public Properties
 
-    /// Seconds to wait once the controller has appeared and its scene is active. The first
-    /// page and its media wait together. VoiceOver skips this pause along with the entrance.
+    /// With zero delay the first page starts appearing as the presentation zoom settles.
+    /// A positive delay counts from the completed presentation once the scene is active.
+    /// The first page and its media wait together. VoiceOver skips the pause and entrance.
     public var delay: TimeInterval
 
     /// How long each element takes to fade in and sharpen. Its rise is a spring that settles
