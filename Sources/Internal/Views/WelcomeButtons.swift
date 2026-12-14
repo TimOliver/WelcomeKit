@@ -20,6 +20,7 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+import TORoundedButton
 import UIKit
 
 /// Builds and restyles the flow's buttons. The controls overlay owns them, wires their actions,
@@ -136,37 +137,16 @@ internal enum WelcomeButtons {
 
     // MARK: - Primary Button
 
-    /// Creates Continue and Get Started: a filled capsule in the inherited tint, with room for
-    /// larger text. It has no title, font, or action yet.
-    static func makePrimary(textColor: UIColor) -> UIButton {
-        // An unset background color lets UIKit use the button's inherited tint.
-        var configuration = UIButton.Configuration.filled()
-        configuration.baseForegroundColor = textColor
-        configuration.cornerStyle = .capsule
-        configuration.buttonSize = .large
-        configuration.titleAlignment = .center
-        configuration.titleLineBreakMode = .byWordWrapping
-
-        // A system button, as before, which dims its content while pressed.
-        let button = UIButton(type: .system)
-        button.configuration = configuration
+    /// Creates the shared Continue and Get Started control. RoundedButton inherits the host's
+    /// tint and provides the centered, multiline label and press feedback.
+    static func makePrimary(textColor: UIColor) -> RoundedButton {
+        // The text initializer creates the label before we style it. The page supplies its title.
+        let button = RoundedButton(text: "")
+        button.textColor = textColor
+        button.textFont = .preferredFont(forTextStyle: .headline)
+        button.isAccessibilityElement = true
+        button.accessibilityTraits.insert(.button)
         button.accessibilityIdentifier = "welcome.primary"
         return button
-    }
-
-    /// Applies the scaled headline font for the current Dynamic Type size to the primary button.
-    static func applyPrimaryFont(to button: UIButton, for traits: UITraitCollection) {
-        // Supply the font through the configuration, so every button state keeps it.
-        let headlineFont = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
-        button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var result = attributes
-            result.font = headlineFont
-            return result
-        }
-
-        // Let the title wrap and stay centered at large sizes.
-        button.titleLabel?.adjustsFontForContentSizeCategory = true
-        button.titleLabel?.numberOfLines = 0
-        button.titleLabel?.textAlignment = .center
     }
 }

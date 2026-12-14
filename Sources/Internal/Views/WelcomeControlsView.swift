@@ -20,6 +20,7 @@
 //  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 //  IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+import TORoundedButton
 import UIKit
 
 /// Overlays the pages with Back, Skip, the primary action, and progress. It owns their appearance,
@@ -49,7 +50,7 @@ internal final class WelcomeControlsView: UIView {
     private let backButton: UIButton
     private let skipButton: UIButton
     private let skipSizes: (title: CGSize, icon: CGSize)
-    private let primaryButton: UIButton
+    private let primaryButton: RoundedButton
     private let pageControl = UIPageControl()
 
     /// Blurs page content beneath the controls, following either screen edge. It's decorative:
@@ -121,8 +122,8 @@ internal final class WelcomeControlsView: UIView {
 
         backButton.addAction(UIAction { [weak self] _ in self?.onBack?() }, for: .touchUpInside)
         skipButton.addAction(UIAction { [weak self] _ in self?.onSkip?() }, for: .touchUpInside)
-        primaryButton.addAction(UIAction { [weak self] _ in self?.onAdvance?() }, for: .touchUpInside)
-        WelcomeButtons.applyPrimaryFont(to: primaryButton, for: traitCollection)
+        // RoundedButton forwards touch-up to its primary action. Listen once for all input methods.
+        primaryButton.addAction(UIAction { [weak self] _ in self?.onAdvance?() }, for: .primaryActionTriggered)
 
         // VoiceOver skips the entrance, so its controls are available immediately.
         if animatesEntrance, !UIAccessibility.isVoiceOverRunning {
@@ -152,11 +153,9 @@ internal final class WelcomeControlsView: UIView {
     /// Applies the control frames and returns the same layout so pages can keep clear of them.
     /// The overlay fills the controller, so both use the environment's coordinate space.
     func applyLayout(in environment: WelcomeControlsLayout.Environment) -> WelcomeControlsLayout.Result {
-        // A compact row uses the system's standard button height; other layouts keep it large.
-        let size: UIButton.Configuration.Size = environment.isCompact ? .medium : .large
-        if primaryButton.configuration?.buttonSize != size {
-            primaryButton.configuration?.buttonSize = size
-        }
+        // Slim the vertical padding in the compact bar so a single line fits the 44-point row.
+        let padding: CGFloat = environment.isCompact ? 10 : 15
+        primaryButton.contentInset = UIEdgeInsets(top: padding, left: 15, bottom: padding, right: 15)
         let layout = measure(in: environment)
         let frames = layout.controls
         WelcomeButtons.setSkip(skipButton, showsIcon: frames.showsSkipIcon, title: strings.skip)
@@ -169,15 +168,7 @@ internal final class WelcomeControlsView: UIView {
                 ? [.layerMinXMinYCorner, .layerMaxXMinYCorner] : [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
         }
 
-        let primaryWidthChanged = abs(primaryButton.bounds.width - frames.primary.width) > 0.5
         primaryButton.frame = frames.primary
-
-        // Resizing during rotation does not always reach the button's own layout. Center its
-        // title here so it moves with the button throughout the same animation.
-        if primaryWidthChanged {
-            primaryButton.setNeedsLayout()
-            primaryButton.layoutIfNeeded()
-        }
         pageIndicatorSlide = frames.progressWithoutBack.map { (withoutBack: $0, withBack: frames.progress) }
         if pageIndicatorSlide == nil {
             pageControl.frame = frames.progress
@@ -191,7 +182,7 @@ internal final class WelcomeControlsView: UIView {
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            WelcomeButtons.applyPrimaryFont(to: primaryButton, for: traitCollection)
+            primaryButton.textFont = .preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
             onSizeChange?()
         }
     }
@@ -220,8 +211,9 @@ internal final class WelcomeControlsView: UIView {
 
         // A new title can wrap differently and change the page's available height.
         let title = displayedPage == pageControl.numberOfPages - 1 ? strings.getStarted : strings.continue
-        if primaryButton.configuration?.title != title {
-            primaryButton.configuration?.title = title
+        if primaryButton.text != title {
+            primaryButton.text = title
+            primaryButton.accessibilityLabel = title
             onSizeChange?()
         }
     }

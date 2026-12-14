@@ -1,6 +1,6 @@
 # WelcomeKit example
 
-Open `WelcomeKitExample.xcodeproj`, select the `WelcomeKitExample` scheme, and run on an iPhone or iPad simulator. The project consumes the local Swift package at `..`. Xcode resolves BlurUIKit on the first build. The sample uses local placeholder artwork and needs no account or network connection at runtime.
+Open `WelcomeKitExample.xcodeproj`, select the `WelcomeKitExample` scheme, and run on an iPhone or iPad simulator. The project consumes the local Swift package at `..`. Xcode resolves BlurUIKit and TORoundedButton on the first build. The sample uses local placeholder artwork and needs no account or network connection at runtime.
 
 The shared scheme also runs hosted UIKit integration tests from `Tests` and end-to-end tests from `UITests`. Use **Product → Test** in Xcode to run both suites.
 

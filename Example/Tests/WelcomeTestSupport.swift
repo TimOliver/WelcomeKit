@@ -1,3 +1,4 @@
+import TORoundedButton
 import UIKit
 import XCTest
 @testable import WelcomeKit
@@ -32,22 +33,15 @@ extension XCTestCase {
                               in controller: WelcomeViewController,
                               file: StaticString = #filePath, line: UInt = #line) throws {
         // Find the primary button, the page indicator, and the option with its switch.
-        let primary: UIButton = try find("welcome.primary", in: controller.view, file: file, line: line)
+        let primary = try primaryButton(in: controller, file: file, line: line)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view, file: file, line: line)
         let option: UIControl = try find(optionID, in: controller.view, file: file, line: line)
         let optionSwitch = try XCTUnwrap(descendants(option).compactMap { $0 as? UISwitch }.first,
                                          file: file, line: line)
-        let configuration = try XCTUnwrap(primary.configuration, file: file, line: line)
 
         // The controller and the primary button take the accent directly.
         XCTAssertEqual(controller.view.tintColor, expected, file: file, line: line)
         XCTAssertEqual(primary.tintColor, expected, file: file, line: line)
-
-        // The primary button's fill is derived from its tint rather than set as a fixed color.
-        XCTAssertNil(configuration.baseBackgroundColor, file: file, line: line)
-        XCTAssertEqual(configuration.background.resolvedBackgroundColor(for: primary.tintColor)
-            .resolvedColor(with: primary.traitCollection), expected.resolvedColor(with: primary.traitCollection),
-                       file: file, line: line)
 
         // The page indicator follows the title color rather than the accent.
         XCTAssertEqual(progress.currentPageIndicatorTintColor, WelcomeAppearance().titleColor, file: file, line: line)
@@ -114,6 +108,13 @@ extension XCTestCase {
     @MainActor
     func descendants(_ root: UIView) -> [UIView] {
         [root] + root.subviews.flatMap { descendants($0) }
+    }
+
+    /// Finds the rounded control shared by Continue and Get Started.
+    @MainActor
+    func primaryButton(in controller: WelcomeViewController,
+                       file: StaticString = #filePath, line: UInt = #line) throws -> RoundedButton {
+        try find("welcome.primary", in: controller.view, file: file, line: line)
     }
 
     /// Finds Back or Skip, which fade with the pages' scroll position.

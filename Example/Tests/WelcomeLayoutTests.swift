@@ -58,14 +58,14 @@ final class WelcomeLayoutTests: XCTestCase {
         let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
 
         func center(of view: UIView) -> CGPoint {
             view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: controller.view)
         }
 
-        func assertButtonReceivesTouch(_ button: UIButton, file: StaticString = #filePath,
+        func assertButtonReceivesTouch(_ button: UIControl, file: StaticString = #filePath,
                                        line: UInt = #line) throws {
             let hit = try XCTUnwrap(controller.view.hitTest(center(of: button), with: nil),
                                    file: file, line: line)
@@ -169,7 +169,7 @@ final class WelcomeLayoutTests: XCTestCase {
         let bounds = controller.view.bounds
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let primaryFrame = primary.convert(primary.bounds, to: controller.view)
         let progressFrame = progress.convert(progress.bounds, to: controller.view)
@@ -299,14 +299,14 @@ final class WelcomeLayoutTests: XCTestCase {
         // Find the navigation buttons and the primary button.
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
 
         // At the top, Back and Skip are the system's standard size, with a 44-point touch target,
         // and the primary button is large.
         XCTAssertEqual(back.configuration?.buttonSize, .medium)
         XCTAssertEqual(skip.frame.height, 44, accuracy: 0.5)
         XCTAssertEqual(back.frame.height, 44, accuracy: 0.5)
-        XCTAssertEqual(primary.configuration?.buttonSize, .large)
+        XCTAssertGreaterThan(primary.bounds.height, skip.bounds.height)
 
         // Back's chevron is padded so its background fills the same 44 points as Skip's.
         let natural = back.sizeThatFits(CGSize(width: 1000, height: 1000))
@@ -319,7 +319,6 @@ final class WelcomeLayoutTests: XCTestCase {
         host.container.updateTraitsIfNeeded()
         controller.view.frame.size = CGSize(width: 844, height: 390)
         layout(controller)
-        XCTAssertEqual(primary.configuration?.buttonSize, .medium)
         let primaryFrame = primary.convert(primary.bounds, to: controller.view)
         XCTAssertEqual(primaryFrame.height, skip.frame.height, accuracy: 0.5)
         XCTAssertEqual(primaryFrame.midY, skip.frame.midY, accuracy: 0.5)
@@ -334,10 +333,10 @@ final class WelcomeLayoutTests: XCTestCase {
 
         // Starting in landscape lays the button out at the bottom bar's narrower width.
         setVerticalSizeClass(.compact, on: controller, in: host)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
-        let title = try XCTUnwrap(primary.titleLabel)
+        let primary = try primaryButton(in: controller)
+        let title = try XCTUnwrap(primary.contentView.subviews.compactMap { $0 as? UILabel }.first)
         let landscapeWidth = primary.bounds.width
-        XCTAssertEqual(title.frame.midX, primary.bounds.midX, accuracy: 1)
+        XCTAssertEqual(title.convert(title.bounds, to: primary).midX, primary.bounds.midX, accuracy: 1)
 
         // Rotation lays out inside its own animation. Widening the button there must still move
         // its title to the new center.
@@ -346,7 +345,7 @@ final class WelcomeLayoutTests: XCTestCase {
             self.setVerticalSizeClass(.regular, on: controller, in: host)
         }
         XCTAssertGreaterThan(primary.bounds.width, landscapeWidth)
-        XCTAssertEqual(title.frame.midX, primary.bounds.midX, accuracy: 1)
+        XCTAssertEqual(title.convert(title.bounds, to: primary).midX, primary.bounds.midX, accuracy: 1)
     }
 
     // MARK: - Safe Area, Text Size & Reading Direction
@@ -371,7 +370,7 @@ final class WelcomeLayoutTests: XCTestCase {
 
         // The resize keeps the second page selected in both the flow and the page control.
         let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let safeBounds = controller.view.bounds.inset(by: controller.view.safeAreaInsets)
         XCTAssertEqual(controller.currentPageID, "second")
@@ -424,7 +423,7 @@ final class WelcomeLayoutTests: XCTestCase {
         // The primary button stays on screen and the page's content clears the controls.
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let primaryFrame = primary.convert(primary.bounds, to: controller.view)
         XCTAssertLessThanOrEqual(primaryFrame.maxY, controller.view.bounds.height)
         try assertPageContentClearsControls("second", in: controller)
@@ -445,10 +444,9 @@ final class WelcomeLayoutTests: XCTestCase {
         XCTAssertLessThan(back.frame.maxX, skip.frame.minX)
 
         // The primary button keeps its full title and wraps it rather than shrinking the text.
-        let configuration = try XCTUnwrap(primary.configuration)
-        let label = try XCTUnwrap(primary.titleLabel)
-        XCTAssertEqual(configuration.title, strings.continue)
-        XCTAssertEqual(configuration.titleLineBreakMode, .byWordWrapping)
+        let label = try XCTUnwrap(primary.contentView.subviews.compactMap { $0 as? UILabel }.first)
+        XCTAssertEqual(primary.text, strings.continue)
+        XCTAssertEqual(label.numberOfLines, 0)
         XCTAssertGreaterThanOrEqual(primary.bounds.width, 44)
         XCTAssertGreaterThanOrEqual(primary.bounds.height, 44)
         XCTAssertGreaterThan(label.bounds.width, 0)

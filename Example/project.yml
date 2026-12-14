@@ -60,9 +60,8 @@ targets:
     sources:
       - Tests
     dependencies:
+      # The host links WelcomeKit and its static TORoundedButton dependency once for both targets.
       - target: WelcomeKitExample
-      - package: WelcomeKit
-        product: WelcomeKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.timoliver.WelcomeKitExampleTests

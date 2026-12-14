@@ -2,7 +2,7 @@
 
 A reusable UIKit onboarding library for iOS 15 and later. Supply an ordered array of pages, each with a heading, optional text and media, and any switch options. WelcomeKit presents them and collects temporary choices; your app applies the result.
 
-The library includes a four-page example, Swift Package Manager and CocoaPods integration, and tests for flow state and UIKit behavior. The package declares Swift tools 5.7 and uses Swift 5 language mode. Build with an SDK that includes the iOS 26 UIKit APIs used for glass controls and concentric corners. Older devices use the fallback styles. Both package managers resolve [BlurUIKit](https://github.com/TimOliver/BlurUIKit) for the entrance, backdrop and dismissal effects.
+The library includes a four-page example, Swift Package Manager and CocoaPods integration, and tests for flow state and UIKit behavior. The package declares Swift tools 5.7 and uses Swift 5 language mode. Build with an SDK that includes the iOS 26 UIKit APIs used for glass controls and concentric corners. Older devices use the fallback styles. Both package managers resolve [BlurUIKit](https://github.com/TimOliver/BlurUIKit) for the entrance, backdrop and dismissal effects, and [TORoundedButton](https://github.com/TimOliver/TORoundedButton) for Continue and Get Started.
 
 ## Installation
 
@@ -24,11 +24,15 @@ Reference the local checkout from your app's Podfile:
 platform :ios, '15.0'
 
 target 'YourApp' do
+  # Static libraries need a module map for the Objective-C button.
+  pod 'TORoundedButton', :modular_headers => true
   pod 'WelcomeKit', :path => '../WelcomeKit'
 end
 ```
 
 Run `pod install` and open the generated workspace. `WelcomeKit.podspec` and `Package.swift` use the same `Sources` tree. Version `0.1.0` is prepared in the podspec; a release tag and public CocoaPods publication are not created by this checkout.
+
+TORoundedButton 2.1.0 declares iOS 12 in its podspec. If Xcode rejects that deployment target, set `IPHONEOS_DEPLOYMENT_TARGET` to `15.0` for the `TORoundedButton` target in your Podfile's `post_install` hook.
 
 ## Present a flow
 
@@ -242,7 +246,7 @@ xcodebuild -project Example/WelcomeKitExample.xcodeproj \
 pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization
 
 # Check CocoaPods static library integration as well.
-pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization --use-libraries
+pod lib lint WelcomeKit.podspec --allow-warnings --test-specs=Localization --use-libraries --use-modular-headers
 ```
 
 Use an available simulator name on your machine. The package scheme runs flow-state and localization tests. The CocoaPods `Localization` test spec uses the same localization tests to check its built resource bundle. The example scheme runs UIKit tests hosted in the app and end-to-end UI tests, including large text and rotation. UIKit control dispatch requires an app host, so those tests live in `Example/Tests` rather than the package's hostless test target.

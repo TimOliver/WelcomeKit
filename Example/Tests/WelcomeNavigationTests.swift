@@ -99,7 +99,7 @@ final class WelcomeNavigationTests: XCTestCase {
         // Once finished, the flow ignores further swipes and taps and reports nothing more.
         let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
         XCTAssertFalse(pages.isUserInteractionEnabled)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         XCTAssertFalse(primary.isEnabled)
         XCTAssertFalse(back.isEnabled)
         primary.sendActions(for: .touchUpInside)
@@ -157,13 +157,13 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertTrue(host.presenter.presentedViewController === controller)
 
         // Find the primary button and page indicator.
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
 
         // The only page is both the first and the last, so neither Back nor Skip applies.
         XCTAssertFalse(isShown(try navigationButton("welcome.back", in: controller)))
         XCTAssertFalse(isShown(try navigationButton("welcome.skip", in: controller)))
-        XCTAssertEqual(primary.configuration?.title, "Start Exploring")
+        XCTAssertEqual(primary.text, "Start Exploring")
         XCTAssertEqual(progress.numberOfPages, 1)
         XCTAssertEqual(progress.currentPage, 0)
         XCTAssertTrue(controller.isModalInPresentation)
@@ -287,7 +287,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
         // Find the controls and record the page size before any transition.
         let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let back = try navigationButton("welcome.back", in: controller)
         let skip = try navigationButton("welcome.skip", in: controller)
@@ -418,6 +418,33 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertTrue(isShown(skip))
     }
 
+    /// The same accessible button advances and completes the flow through its primary action.
+    @MainActor
+    func testRoundedButtonUsesTheHostStyleAndAnnouncesTheCurrentAction() throws {
+        var appearance = WelcomeAppearance()
+        appearance.buttonTextColor = .systemYellow
+        let strings = WelcomeStrings(back: "Previous", skip: "Later", continue: "Next", getStarted: "Go")
+        let controller = WelcomeViewController(pages: [informationPage("first"), informationPage("second")],
+                                               appearance: appearance, strings: strings, entrance: nil)
+        let recorder = OutcomeRecorder()
+        controller.delegate = recorder
+        let host = ViewHost(controller)
+        defer { host.close() }
+
+        let button = try primaryButton(in: controller)
+        XCTAssertEqual(button.textColor, appearance.buttonTextColor)
+        XCTAssertTrue(button.isAccessibilityElement)
+        XCTAssertTrue(button.accessibilityTraits.contains(.button))
+        XCTAssertEqual(button.accessibilityLabel, strings.continue)
+
+        button.sendActions(for: .primaryActionTriggered)
+        layout(controller)
+        XCTAssertEqual(button.accessibilityLabel, strings.getStarted)
+        XCTAssertTrue(recorder.outcomes.isEmpty)
+        button.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(recorder.outcomes, [.completed(WelcomeAnswers(values: [:]))])
+    }
+
     @MainActor
     func testPrimaryTitleFollowsTheDestinationBeforeThePageSettles() throws {
         // Host a two-page flow.
@@ -429,25 +456,25 @@ final class WelcomeNavigationTests: XCTestCase {
 
         // The primary button starts as Continue on the first page.
         let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         appear(controller)
         let strings = WelcomeStrings()
-        XCTAssertEqual(primary.configuration?.title, strings.continue)
+        XCTAssertEqual(primary.text, strings.continue)
 
         // Releasing a swipe toward the last page shows Get Started while the page decelerates.
         collection.scrollViewWillBeginDragging(collection)
         collection.contentOffset.x = collection.bounds.width * 0.3
-        XCTAssertEqual(primary.configuration?.title, strings.continue)
+        XCTAssertEqual(primary.text, strings.continue)
         var target = CGPoint(x: collection.bounds.width, y: 0)
         collection.scrollViewWillEndDragging(collection, withVelocity: CGPoint(x: 1, y: 0),
                                              targetContentOffset: &target)
-        XCTAssertEqual(primary.configuration?.title, strings.getStarted)
+        XCTAssertEqual(primary.text, strings.getStarted)
         XCTAssertEqual(controller.currentPageID, "first")
 
         // A swipe that springs back restores Continue as soon as it's released.
         target = .zero
         collection.scrollViewWillEndDragging(collection, withVelocity: .zero, targetContentOffset: &target)
-        XCTAssertEqual(primary.configuration?.title, strings.continue)
+        XCTAssertEqual(primary.text, strings.continue)
     }
 
     @MainActor
@@ -464,13 +491,13 @@ final class WelcomeNavigationTests: XCTestCase {
         defer { host.close() }
         await host.present(controller)
         layout(controller)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let strings = WelcomeStrings()
 
         // The title changes as soon as Continue is tapped, while the page is still moving.
         primary.sendActions(for: .touchUpInside)
         XCTAssertEqual(controller.currentPageID, "first")
-        XCTAssertEqual(primary.configuration?.title, strings.getStarted)
+        XCTAssertEqual(primary.text, strings.getStarted)
         await host.dismiss()
     }
 
@@ -548,7 +575,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
         // Find the scroll view and primary button.
         let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let width = pages.bounds.width
 
         // Waits for the scroll animation to finish, then a moment longer for its completion.
@@ -570,7 +597,7 @@ final class WelcomeNavigationTests: XCTestCase {
         // Heading to the last page the button reads Get Started, but a tap before it arrives
         // doesn't finish the flow past that page's content.
         primary.sendActions(for: .touchUpInside)
-        XCTAssertEqual(primary.configuration?.title, WelcomeStrings().getStarted)
+        XCTAssertEqual(primary.text, WelcomeStrings().getStarted)
         primary.sendActions(for: .touchUpInside)
         try await waitToSettle()
         XCTAssertEqual(controller.currentPageID, "fourth")
@@ -663,12 +690,12 @@ final class WelcomeNavigationTests: XCTestCase {
         layout(controller)
         appear(controller)
         let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
 
         // A release reported without a drag starting doesn't change the destination or the title.
         var target = pages.offset(forPage: 2)
         pages.scrollViewWillEndDragging(pages, withVelocity: .zero, targetContentOffset: &target)
-        XCTAssertEqual(primary.configuration?.title, WelcomeStrings().continue)
+        XCTAssertEqual(primary.text, WelcomeStrings().continue)
 
         // Momentum ending while Continue is still moving doesn't commit the page early.
         try tap("welcome.primary", in: controller)
@@ -718,7 +745,7 @@ final class WelcomeNavigationTests: XCTestCase {
 
         // Find the controls under test once the flow appears.
         let collection: WelcomePagingView = try find("welcome.pages", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         appear(controller)
         let width = collection.bounds.width
@@ -796,7 +823,7 @@ final class WelcomeNavigationTests: XCTestCase {
             // Find the controls under test and confirm the direction took effect.
             let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
             let progress: UIPageControl = try find("welcome.progress", in: controller.view)
-            let primary: UIButton = try find("welcome.primary", in: controller.view)
+            let primary = try primaryButton(in: controller)
             let isRightToLeft = direction == .forceRightToLeft
             XCTAssertEqual(controller.view.effectiveUserInterfaceLayoutDirection,
                            isRightToLeft ? .rightToLeft : .leftToRight)
@@ -819,7 +846,7 @@ final class WelcomeNavigationTests: XCTestCase {
                 pages.scrollViewWillBeginDragging(pages)
                 XCTAssertEqual(progress.currentPage, visibleIndex,
                                "Catching a moving page must not flash the last settled page's dot.")
-                XCTAssertEqual(primary.configuration?.title,
+                XCTAssertEqual(primary.text,
                                visibleIndex == 3 ? strings.getStarted : strings.continue,
                                "Catching a moving page must not flash the last settled page's title.")
 
@@ -835,7 +862,7 @@ final class WelcomeNavigationTests: XCTestCase {
                 let destination = Int(swipe.destination)
                 XCTAssertEqual(progress.currentPage, destination,
                                "Releasing a swipe must point the dot at where the pages will land.")
-                XCTAssertEqual(primary.configuration?.title,
+                XCTAssertEqual(primary.text,
                                destination == 3 ? strings.getStarted : strings.continue)
                 pages.scrollViewDidEndDragging(pages, willDecelerate: true)
                 XCTAssertEqual(progress.currentPage, destination)

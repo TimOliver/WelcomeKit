@@ -19,6 +19,7 @@ Pod::Spec.new do |spec|
   }
   spec.frameworks = 'UIKit'
   spec.dependency 'BlurUIKit', '~> 1.7'
+  spec.dependency 'TORoundedButton', '~> 2.1'
 
   spec.test_spec 'Localization' do |tests|
     tests.source_files = 'Tests/WelcomeStringsTests.swift'

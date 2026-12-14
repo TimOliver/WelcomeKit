@@ -20,7 +20,7 @@ final class WelcomeEntranceTests: XCTestCase {
         defer { host.close() }
         layout(controller)
         let title: UILabel = try find("welcome.title.first.0", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
 
         let start = CACurrentMediaTime()
@@ -114,7 +114,7 @@ final class WelcomeEntranceTests: XCTestCase {
         let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
         let page = try XCTUnwrap(scroll.superview)
         let line: UILabel = try find("welcome.title.first.0", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let skip = try navigationButton("welcome.skip", in: controller)
 
@@ -276,7 +276,7 @@ final class WelcomeEntranceTests: XCTestCase {
         let host = try ModalHost()
         defer { host.close() }
         await host.present(controller)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         let skip = try navigationButton("welcome.skip", in: controller)
 
@@ -321,7 +321,7 @@ final class WelcomeEntranceTests: XCTestCase {
         appear(controller)
 
         // The footer is hidden while the entrance runs.
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         XCTAssertEqual(primary.alpha, 0)
         XCTAssertEqual(progress.alpha, 0)
@@ -344,7 +344,7 @@ final class WelcomeEntranceTests: XCTestCase {
         let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
         let page = try XCTUnwrap(scroll.superview)
         let line: UILabel = try find("welcome.title.first.0", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         XCTAssertEqual(line.alpha, 1)
         XCTAssertEqual(primary.alpha, 1)
         XCTAssertFalse(isBlurred(line))
@@ -365,7 +365,7 @@ final class WelcomeEntranceTests: XCTestCase {
         layout(controller)
 
         // The footer starts hidden for the entrance, then appears without waiting for a fade.
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         XCTAssertEqual(primary.alpha, 0)
         appear(controller)
         XCTAssertEqual(primary.alpha, 1)

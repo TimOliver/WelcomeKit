@@ -58,7 +58,7 @@ final class WelcomeSheetSizingTests: XCTestCase {
 
         // The primary button sits further above the roomy sheet's bottom edge too, with the page
         // indicator further above it.
-        let primary = try navigationButton("welcome.primary", in: controller)
+        let primary = try primaryButton(in: controller)
         let progress: UIPageControl = try find("welcome.progress", in: controller.view)
         XCTAssertEqual(size.height - primary.frame.maxY, spacing.bottomInset, accuracy: 0.5)
         XCTAssertEqual(primary.frame.minY - progress.frame.maxY, spacing.indicatorGap, accuracy: 0.5)

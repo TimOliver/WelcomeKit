@@ -155,7 +155,7 @@ extension WelcomeControlsLayout.Measurements {
 
     /// Measures the overlay's live controls. Navigation buttons keep a 44-point touch target.
     @MainActor
-    init(back: UIButton, skip: (title: CGSize, icon: CGSize), primary: UIButton,
+    init(back: UIButton, skip: (title: CGSize, icon: CGSize), primary: UIControl,
          pageControl: UIPageControl, isCompact: Bool) {
         self.back = WelcomeButtons.navigationSize(back)
         self.skip = skip

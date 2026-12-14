@@ -8,6 +8,15 @@
         "revision" : "3447117b12629439fe6c5832907db2b5b0778f00",
         "version" : "1.7.0"
       }
+    },
+    {
+      "identity" : "toroundedbutton",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/TimOliver/TORoundedButton.git",
+      "state" : {
+        "revision" : "f879b8c0c41653f12bd749544776b5f47febda9f",
+        "version" : "2.1.1"
+      }
     }
   ],
   "version" : 2

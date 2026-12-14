@@ -164,7 +164,7 @@ final class WelcomePresentationTests: XCTestCase {
         let presentation = Task { await host.present(controller, animated: true) }
         try await waitForPresentationTail(controller)
         let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
-        let primary: UIButton = try find("welcome.primary", in: controller.view)
+        let primary = try primaryButton(in: controller)
         let scroll: UIScrollView = try find("welcome.content.first", in: controller.view)
         XCTAssertNotNil(primary.layer.animation(forKey: "opacity"))
         for target in [primary, scroll] {
