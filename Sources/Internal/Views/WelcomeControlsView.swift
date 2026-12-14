@@ -142,6 +142,10 @@ internal final class WelcomeControlsView: UIView {
 
     /// Measures the live controls without changing their frames, also used when fitting a sheet.
     func measure(in environment: WelcomeControlsLayout.Environment) -> WelcomeControlsLayout.Result {
+        // Slim the vertical padding in the compact bar so a single line fits the 44-point row.
+        let padding: CGFloat = environment.isCompact ? 10 : 15
+        primaryButton.contentInset = UIEdgeInsets(top: padding, left: 15, bottom: padding, right: 15)
+
         let measurements = WelcomeControlsLayout.Measurements(back: backButton, skip: skipSizes,
                                                               primary: primaryButton, pageControl: pageControl,
                                                               isCompact: environment.isCompact)
@@ -153,9 +157,6 @@ internal final class WelcomeControlsView: UIView {
     /// Applies the control frames and returns the same layout so pages can keep clear of them.
     /// The overlay fills the controller, so both use the environment's coordinate space.
     func applyLayout(in environment: WelcomeControlsLayout.Environment) -> WelcomeControlsLayout.Result {
-        // Slim the vertical padding in the compact bar so a single line fits the 44-point row.
-        let padding: CGFloat = environment.isCompact ? 10 : 15
-        primaryButton.contentInset = UIEdgeInsets(top: padding, left: 15, bottom: padding, right: 15)
         let layout = measure(in: environment)
         let frames = layout.controls
         WelcomeButtons.setSkip(skipButton, showsIcon: frames.showsSkipIcon, title: strings.skip)

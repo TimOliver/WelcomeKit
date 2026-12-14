@@ -357,17 +357,21 @@ final class WelcomePresentationTests: XCTestCase {
         // The sheet has faded out. Both the button and the empty scroll area can take touches
         // while the app's own spring is still returning it to normal size.
         let key = WelcomeSheetPresentationController.backdropZoomAnimationKey
-        XCTAssertNotNil(presenterLayer.animation(forKey: key))
+        let spring = try XCTUnwrap(presenterLayer.animation(forKey: key))
+        XCTAssertTrue(spring.isRemovedOnCompletion)
         for target in [button, scroll] {
             let center = CGPoint(x: target.bounds.midX, y: target.bounds.midY)
             let hit = host.window.hitTest(target.convert(center, to: host.window), with: nil)
             XCTAssertTrue(hit?.isDescendant(of: target) == true)
         }
 
-        // The remaining zoom must still clean itself up.
-        for _ in 0..<75 where presenterLayer.animation(forKey: key) != nil {
+        // Sample the presentation layer as the spring settles. The model is already at
+        // identity, and Core Animation can retain the key until after the final frame.
+        for _ in 0..<75 {
+            if backdropScale(of: host) == 1, presenterLayer.animation(forKey: key) == nil { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
+        XCTAssertEqual(backdropScale(of: host), 1, accuracy: 0.001)
         XCTAssertNil(presenterLayer.animation(forKey: key))
     }
 

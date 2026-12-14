@@ -710,6 +710,94 @@ final class WelcomeNavigationTests: XCTestCase {
         XCTAssertEqual(recorder.outcomes, [.skipped])
     }
 
+    /// Mirroring an existing view moves the physical offset without changing the settled page.
+    @MainActor
+    func testReadingDirectionChangePreservesPageAtSameSize() throws {
+        let definitions = [informationPage("first"), informationPage("last")]
+        let controller = WelcomeViewController(pages: definitions, entrance: nil)
+        let host = ViewHost(controller)
+        defer { host.close() }
+
+        controller.view.semanticContentAttribute = .forceLeftToRight
+        layout(controller)
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        XCTAssertEqual(pages.contentOffset.x, 0)
+
+        controller.view.semanticContentAttribute = .forceRightToLeft
+        layout(controller)
+        XCTAssertEqual(controller.currentPageID, "first")
+        XCTAssertEqual(pages.contentOffset.x, pages.pages[0].frame.minX)
+        XCTAssertEqual(pages.nearestPage, 0)
+
+        controller.view.semanticContentAttribute = .forceLeftToRight
+        layout(controller)
+        XCTAssertEqual(pages.contentOffset.x, 0)
+        XCTAssertEqual(pages.nearestPage, 0)
+    }
+
+    /// Skip can reappear while Back is moving, before the settled page changes.
+    @MainActor
+    func testSkipDuringBackFromLastPageUsesSkipDismissal() async throws {
+        try XCTSkipIf(UIAccessibility.isReduceMotionEnabled, "Back settles immediately with Reduce Motion.")
+        let definitions = [informationPage("first"), informationPage("last")]
+        let controller = WelcomeViewController(pages: definitions, entrance: nil)
+        let recorder = OutcomeRecorder()
+        controller.delegate = recorder
+        let host = try ModalHost()
+        defer { host.close() }
+        await host.present(controller)
+        try tap("welcome.primary", in: controller)
+        for _ in 0..<100 where controller.currentPageID != "last" {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(controller.currentPageID, "last")
+
+        // Tap as soon as Skip becomes visible, while the model still identifies the last page.
+        let skip = try navigationButton("welcome.skip", in: controller)
+        try tap("welcome.back", in: controller)
+        for _ in 0..<50 where (skip.layer.presentation()?.opacity ?? 0) < 0.5 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertGreaterThanOrEqual(skip.layer.presentation()?.opacity ?? 0, 0.5)
+        XCTAssertEqual(controller.currentPageID, "last")
+        let center = CGPoint(x: skip.bounds.midX, y: skip.bounds.midY)
+        let hit = host.window.hitTest(skip.convert(center, to: host.window), with: nil)
+        XCTAssertTrue(hit?.isDescendant(of: skip) == true)
+        skip.sendActions(for: .touchUpInside)
+        XCTAssertEqual(recorder.outcomes, [.skipped])
+        XCTAssertFalse(controller.didComplete)
+        XCTAssertEqual(WelcomeSheetAnimator.Timing.dismissal(of: controller).fadeDuration,
+                       WelcomeSheetAnimator.Timing.standard.fadeDuration)
+    }
+
+    /// Skip remains actionable when a drag away from the final page reverses before settling.
+    @MainActor
+    func testSkipDuringReversedDragFromLastPageReportsOnce() throws {
+        let definitions = [informationPage("first"), informationPage("last")]
+        let controller = WelcomeViewController(pages: definitions, entrance: nil)
+        let recorder = OutcomeRecorder()
+        controller.delegate = recorder
+        let host = ViewHost(controller)
+        defer { host.close() }
+        try tap("welcome.primary", in: controller)
+        appear(controller)
+        XCTAssertEqual(controller.currentPageID, "last")
+
+        // The predicted destination is the last page again, but Skip is still visible.
+        let pages: WelcomePagingView = try find("welcome.pages", in: controller.view)
+        pages.scrollViewWillBeginDragging(pages)
+        pages.contentOffset.x = pages.bounds.width * 0.5
+        var target = pages.offset(forPage: 1)
+        pages.scrollViewWillEndDragging(pages, withVelocity: .zero, targetContentOffset: &target)
+        let skip = try navigationButton("welcome.skip", in: controller)
+        XCTAssertEqual(skip.alpha, 0.5, accuracy: 0.01)
+        skip.sendActions(for: .touchUpInside)
+        pages.scrollViewDidEndDecelerating(pages)
+        try tap("welcome.primary", in: controller)
+        XCTAssertEqual(recorder.outcomes, [.skipped])
+        XCTAssertFalse(controller.didComplete)
+    }
+
     @MainActor
     func testSkipInterruptsASwipe() throws {
         // Host a three-page flow that records its outcome.

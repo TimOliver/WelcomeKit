@@ -371,6 +371,24 @@ final class WelcomeEntranceTests: XCTestCase {
         XCTAssertEqual(primary.alpha, 1)
     }
 
+    /// An accessibility change during the launch delay should produce only a fade.
+    @MainActor
+    func testEnablingReduceMotionAfterPreparationClearsTravelAndBlur() {
+        let page = UIView()
+        let element = UIView()
+        page.addSubview(element)
+        let animator = WelcomePageEntranceAnimator()
+        animator.isVoiceOverRunning = { false }
+        animator.isReduceMotionEnabled = { false }
+        animator.prepare(.standard, elements: [element])
+        defer { animator.finish() }
+
+        animator.isReduceMotionEnabled = { true }
+        XCTAssertEqual(animator.start(in: page), 0.4, accuracy: 0.001)
+        XCTAssertEqual(element.transform, .identity)
+        XCTAssertTrue(element.layer.filters?.isEmpty ?? true)
+    }
+
     @MainActor
     func testReduceMotionEntranceOnlyFadesTheElementsIn() {
         // Two elements prepared for an entrance with Reduce Motion on.

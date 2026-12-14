@@ -105,6 +105,24 @@ final class WelcomeSheetSizingTests: XCTestCase {
         XCTAssertEqual(controller.preferredContentSize, CGSize(width: 700, height: 900))
     }
 
+    /// Sheet fitting must use the requested bar padding even before layout has applied it.
+    @MainActor
+    func testPrimaryMeasurementMatchesLayoutAcrossSizeClasses() {
+        let controls = WelcomeControlsView(numberOfPages: 2, appearance: WelcomeAppearance(),
+                                           strings: WelcomeStrings(), animatesEntrance: false)
+        controls.update(pagePosition: 0, displayedPage: 0, isAnimatingPageChange: false, isEnabled: true)
+        for compact in [true, false] {
+            let environment = WelcomeControlsLayout.Environment(
+                bounds: CGRect(x: 0, y: 0, width: 736, height: 620),
+                safeAreaInsets: .zero, isCompact: compact, isSheet: true, isRightToLeft: false
+            )
+            let measured = controls.measure(in: environment)
+            let applied = controls.applyLayout(in: environment)
+            XCTAssertEqual(measured.controls.primary, applied.controls.primary)
+            XCTAssertEqual(measured.contentInsets, applied.contentInsets)
+        }
+    }
+
     @MainActor
     func testSheetMeasuresWithTheCompactBarOnShortScreens() throws {
         guard #available(iOS 17.0, *) else {

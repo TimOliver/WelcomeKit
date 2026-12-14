@@ -222,8 +222,11 @@ public final class WelcomeViewController: UIViewController {
         }
     }
 
-    /// Completion is only possible on the final page, where Skip is unavailable.
-    internal var didComplete: Bool { state.isFinished && state.isLastPage }
+    /// Use the slower dismissal only when the user actually tapped Get Started.
+    internal var didComplete: Bool {
+        if case .completed? = state.outcome { return true }
+        return false
+    }
 
     /// Supplies the centered sheet the flow presents itself in by default.
     private let sheetTransitioning = WelcomeSheetTransitioningDelegate()
@@ -359,15 +362,17 @@ public final class WelcomeViewController: UIViewController {
         // Lay out the controls and pages, then fit the sheet to them. The sheet's container is known by
         // now, including resizes that keep the same size class, and trait changes have reached every page.
         let sheetLayout = self.sheetLayout
+        // Mirroring swaps physical page positions even when the viewport size stays the same.
+        let directionChanged = pagingView.isRightToLeft != sheetLayout.isRightToLeft
         layoutControls(for: sheetLayout)
         updateSheetSize(for: sheetLayout)
 
-        // Restore the page only once the viewport has a real size that differs from the last pass.
+        // Ordinary layout passes must leave an in-progress swipe alone.
         let size = pagingView.bounds.size
-        guard size.width > 0, size.height > 0, size != previousViewportSize else { return }
+        guard size.width > 0, size.height > 0, directionChanged || size != previousViewportSize else { return }
         previousViewportSize = size
 
-        // Preserve identity across rotation and split-view resizing, including an
+        // Preserve identity across mirroring, rotation and split-view resizing, including an
         // interrupted animated transition. Do not derive the new index from an old offset.
         // The pages were just laid out at the new width. Moving the offset in the same pass lets it
         // animate alongside them, so the current page stays aligned with the screen throughout.
@@ -516,7 +521,9 @@ public final class WelcomeViewController: UIViewController {
     /// Ends an unfinished flow without returning its pending answers.
     /// Skipping may interrupt a swipe before the final page settles.
     private func skip() {
-        finish(state.skip())
+        // Back can reveal Skip before the previous page becomes the settled page.
+        let leavingLastPage = pageTransition != .idle && pagingView.position < CGFloat(state.index)
+        finish(state.skip(leavingLastPage: leavingLastPage))
     }
 
     // MARK: - Page Transitions
@@ -627,11 +634,14 @@ public final class WelcomeViewController: UIViewController {
         pagingView.isUserInteractionEnabled = false
         delegate?.welcomeViewController(self, didFinishWith: outcome)
     }
+}
 
-    // MARK: - Paging Events
+// MARK: - Paging Events
+
+private extension WelcomeViewController {
 
     /// Suspends media and button navigation while the user is paging horizontally.
-    private func swipeDidBegin() {
+    func swipeDidBegin() {
         guard !state.isFinished else { return }
 
         // A partial swipe can spring back to the same entrance.
@@ -644,7 +654,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Fades Back and Skip, and moves the dots and title, with the scroll position, so they follow a
     /// swipe or animated transition live. The flow's current page still changes only on settling.
-    private func pagesDidScroll() {
+    func pagesDidScroll() {
         guard !state.isFinished else { return }
 
         // Fade Back and Skip, and blend the footer's background, with the scroll position.
@@ -657,7 +667,7 @@ public final class WelcomeViewController: UIViewController {
 
     /// Notes where a swipe will land as soon as the user lets go, so the primary button's title
     /// changes while the page decelerates into place.
-    private func swipeWillLand(on index: Int) {
+    func swipeWillLand(on index: Int) {
         guard case .swiping = pageTransition, !state.isFinished else { return }
         pageTransition = .swiping(destination: index)
         updateControls()
@@ -665,14 +675,14 @@ public final class WelcomeViewController: UIViewController {
     }
 
     /// During a drag the nearest page can appear. After release only the landing page can.
-    private func revealArrivingMedia() {
+    func revealArrivingMedia() {
         guard case .swiping(let destination) = pageTransition else { return }
         pagingView.revealMedia(landingOn: destination)
     }
 
     /// Settles a swipe, or a scrolling animation UIKit ran itself, once the pages come to rest.
     /// Continue and Back settle when their own animation completes.
-    private func pagesDidSettle() {
+    func pagesDidSettle() {
         guard pageTransition.programmaticDestination == nil else { return }
         settleOnVisiblePage(announce: true)
     }

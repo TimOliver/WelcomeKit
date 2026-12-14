@@ -36,8 +36,11 @@ final class WelcomeFlowState {
     /// The current page's position in the flow. New flows begin on the first page.
     private(set) var index = 0
 
-    /// Whether a completion or skip outcome has already been produced.
-    private(set) var isFinished = false
+    /// The accepted outcome determines the dismissal animation even during a page change.
+    private(set) var outcome: WelcomeOutcome?
+
+    /// Whether the flow has already reported its result.
+    var isFinished: Bool { outcome != nil }
 
     /// Every option's current value, indexed by option ID.
     /// Explicit false values are retained so completion includes options that are off.
@@ -120,15 +123,15 @@ final class WelcomeFlowState {
     /// Returns `nil` when completion is unavailable or already handled.
     func complete() -> WelcomeOutcome? {
         guard !isFinished, isLastPage else { return nil }
-        isFinished = true
-        return .completed(WelcomeAnswers(values: selections))
+        outcome = .completed(WelcomeAnswers(values: selections))
+        return outcome
     }
 
-    /// Finishes the flow before its final page without returning uncommitted answers.
-    /// Returns `nil` on the final page or after the flow has finished.
-    func skip() -> WelcomeOutcome? {
-        guard !isFinished, !isLastPage else { return nil }
-        isFinished = true
-        return .skipped
+    /// Accepts Skip while returning from the final page, when its button has already reappeared.
+    /// A settled final page still requires an explicit completion.
+    func skip(leavingLastPage: Bool = false) -> WelcomeOutcome? {
+        guard !isFinished, !isLastPage || leavingLastPage else { return nil }
+        outcome = .skipped
+        return outcome
     }
 }

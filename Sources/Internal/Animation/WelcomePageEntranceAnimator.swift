@@ -113,21 +113,27 @@ internal final class WelcomePageEntranceAnimator {
         for (index, element) in elements.enumerated() {
             let delay = Double(index) * stagger
 
-            // The fade and blur clear together. With motion reduced, the fade is the whole effect,
-            // and an element without a blur ignores the request. BlurUIKit eases the clearing out,
-            // which spreads the visible sharpening across the fade rather than snapping at its end,
-            // and drops the filter once the blur has gone.
+            // Reduce Motion may have been enabled during the delay. Clear any prepared
+            // movement and blur while the element is still invisible.
+            if reducesMotion {
+                element.transform = .identity
+                element.blurRadius = 0
+            }
+
             let fade = UIViewPropertyAnimator(duration: duration, curve: .linear) {
                 element.alpha = 1
             }
             fade.startAnimation(afterDelay: delay)
             animators.append(fade)
+            guard !reducesMotion else { continue }
+
+            // Let the blur clear alongside the fade, before the spring settles.
             element.setBlurRadiusAnimated(radius: 0, duration: duration, delay: delay)
 
             // The spring outlasts the fade, leaving a little movement after the element is legible.
             // An element with nothing to move, such as with no travel, gets no rise: UIKit finishes
             // an animator with nothing to animate at once, which would end the entrance early.
-            guard !reducesMotion, element.transform != .identity else { continue }
+            guard element.transform != .identity else { continue }
             let rise = UIViewPropertyAnimator(duration: duration * Self.riseDurationMultiplier,
                                               dampingRatio: 1) {
                 element.transform = .identity
