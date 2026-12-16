@@ -8,7 +8,7 @@
 import UIKit
 import WelcomeKit
 
-/// Aligns the example's illustrated app icon with the leading edge of the welcome page's text.
+/// Aligns the example's app icon with the leading edge of the welcome page's text.
 @MainActor
 final class AppIconMediaView: UIView, WelcomeMediaView {
 
@@ -20,8 +20,10 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
     /// The largest the icon grows beside the text in landscape, where it has a column to itself.
     private static let sideBySideMaximumSide: CGFloat = 200
 
-    /// The neutral app tile, assembled entirely within the example target.
-    private let icon = AppTileView()
+    /// The app icon with its Liquid Glass finish, exported from `AppIcon.icon` with its corners
+    /// already rounded. UIKit can't load the layered icon itself, so the example bundles this
+    /// image; the example's README has the command that exports it again when the icon changes.
+    private let icon = UIImageView(image: UIImage(named: "AppIconArtwork"))
 
     // MARK: - View Creation
 
@@ -42,7 +44,7 @@ final class AppIconMediaView: UIView, WelcomeMediaView {
         accessibilityTraits = .image
     }
 
-    /// The example builds its icon artwork in code.
+    /// The example creates its views in code.
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
