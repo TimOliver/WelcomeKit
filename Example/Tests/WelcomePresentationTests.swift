@@ -407,7 +407,6 @@ final class WelcomePresentationTests: XCTestCase {
         coordinator.start()
         let navigation = try XCTUnwrap(host.window.rootViewController as? UINavigationController)
         let home = try XCTUnwrap(navigation.topViewController as? DemoHomeViewController)
-        let table = try XCTUnwrap(home.view as? UITableView)
         XCTAssertEqual(host.window.backgroundColor, ExampleTheme.background)
         let welcome = try XCTUnwrap(navigation.presentedViewController as? WelcomeViewController)
         for _ in 0..<100 where welcome.view.window == nil || navigation.view.alpha == 0 {
@@ -416,12 +415,13 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertEqual(navigation.view.alpha, 1)
         XCTAssertTrue(welcome.presentationBackgroundView.window === host.window)
         XCTAssertEqual(welcome.presentationBackgroundView.frame, welcome.view.bounds)
-        XCTAssertNil(table.tableFooterView)
+        let button: UIButton = try find("example.present", in: home.view)
+        XCTAssertTrue(button.isHidden)
 
         // The button belongs to the result screen as soon as there is a result to reveal.
         home.show(.skipped)
-        table.layoutIfNeeded()
-        let button: UIButton = try find("example.present", in: table)
+        home.view.layoutIfNeeded()
+        XCTAssertFalse(button.isHidden)
         XCTAssertEqual(button.configuration?.title, "Present Again")
         navigation.dismiss(animated: false)
     }
@@ -430,9 +430,9 @@ final class WelcomePresentationTests: XCTestCase {
     @MainActor
     func testHomeSeparatesStatusAndProjectsAfterSkippingAReplay() throws {
         let home = DemoHomeViewController {}
-        let host = ViewHost(home)
+        let host = ViewHost(home, attachesToWindow: true)
         defer { host.close() }
-        let table = try XCTUnwrap(home.view as? UITableView)
+        let table: UITableView = try find("example.home", in: home.view)
         let projects = IndexPath(row: 0, section: 1)
 
         home.show(.completed(WelcomeAnswers(values: [.addSamples: true])))
@@ -447,6 +447,32 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertEqual(table.numberOfRows(inSection: 0), 1)
         XCTAssertEqual(table.numberOfRows(inSection: 1), 1)
         XCTAssertEqual(table.cellForRow(at: projects)?.accessibilityValue, "No selection")
+    }
+
+    /// On a short screen, the last result can scroll clear while the replay action stays in reach.
+    @MainActor
+    func testPresentAgainStaysAtTheBottomAsResultsScroll() throws {
+        let home = DemoHomeViewController {}
+        home.show(.skipped)
+        let host = ViewHost(home, size: CGSize(width: 667, height: 250), attachesToWindow: true)
+        defer { host.close() }
+        home.additionalSafeAreaInsets.bottom = 32
+        layout(home)
+
+        let table: UITableView = try find("example.home", in: home.view)
+        let button: UIButton = try find("example.present", in: home.view)
+        let frame = button.convert(button.bounds, to: home.view)
+        XCTAssertFalse(button.isHidden)
+        XCTAssertEqual(frame.maxY, home.view.bounds.maxY - home.view.safeAreaInsets.bottom, accuracy: 1)
+        XCTAssertEqual(frame.midX, home.view.bounds.midX, accuracy: 1)
+
+        let bottom = table.contentSize.height + table.adjustedContentInset.bottom - table.bounds.height
+        XCTAssertGreaterThan(bottom, table.contentOffset.y)
+        table.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+        table.layoutIfNeeded()
+        XCTAssertEqual(button.convert(button.bounds, to: home.view), frame)
+        let lastRow = table.rectForRow(at: IndexPath(row: 0, section: 1))
+        XCTAssertLessThan(table.convert(lastRow, to: home.view).maxY, frame.minY)
     }
 
     @MainActor

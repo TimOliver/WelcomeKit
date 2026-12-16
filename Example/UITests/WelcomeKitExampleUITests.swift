@@ -83,7 +83,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
         waitForHome(status: "Completed", starterProjects: "Added")
 
         // Presenting again clears the selection, and finishing again shows the new answer.
-        revealPresentButton().tap()
+        presentButton.tap()
         waitForPage("welcome")
         advanceToSamples()
         XCTAssertFalse(revealSamplesOption().isSelected)
@@ -98,7 +98,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
         XCTAssertTrue(app.cells["example.result.status"].waitForExistence(timeout: 5))
 
         // Present and dismiss again while the navigation bar is using its compact title.
-        revealPresentButton().tap()
+        presentButton.tap()
         waitForPage("welcome")
         app.buttons["welcome.skip"].tap()
         XCTAssertTrue(app.cells["example.result.status"].waitForExistence(timeout: 5))
@@ -134,19 +134,21 @@ final class WelcomeKitExampleUITests: XCTestCase {
         tapPrimary()
         waitForHome(status: "Completed", starterProjects: "Added")
 
-        // Both sections remain reachable at the largest text size.
+        // The results can scroll independently of the replay button at the largest text size.
+        let buttonFrame = presentButton.frame
         for identifier in ["example.result.status", "example.result.samples"] {
             let row = app.cells[identifier]
-            for _ in 0..<8 where !row.isHittable {
-                scrollHomeUp()
+            for _ in 0..<8 where !row.isHittable || row.frame.maxY > buttonFrame.minY {
+                scrollHomeUp(above: buttonFrame)
             }
             XCTAssertTrue(row.isHittable)
+            XCTAssertLessThanOrEqual(row.frame.maxY, buttonFrame.minY)
         }
 
-        // Present Again is reachable too, and returns to the first page.
-        let presentAgain = revealPresentButton()
+        // The button stays in place and returns to the first page.
+        XCTAssertEqual(presentButton.frame, buttonFrame)
         capture("08-home-accessibility-landscape")
-        presentAgain.tap()
+        presentButton.tap()
         XCTAssertTrue(app.scrollViews["welcome.content.welcome"].waitForExistence(timeout: 5))
     }
 
@@ -155,6 +157,11 @@ final class WelcomeKitExampleUITests: XCTestCase {
     /// Back is hidden on the first page, so it only exists once the flow has moved forward.
     private var backButton: XCUIElement {
         app.buttons["welcome.back"]
+    }
+
+    /// The replay action is always in reach once the flow has finished.
+    private var presentButton: XCUIElement {
+        app.buttons["example.present"]
     }
 
     private func capture(_ name: String) {
@@ -232,29 +239,19 @@ final class WelcomeKitExampleUITests: XCTestCase {
         XCTAssertEqual(samplesRow.value as? String, starterProjects)
 
         // Present Again is available, and the flow's controls are gone.
-        let presentAgain = app.buttons["example.present"]
-        XCTAssertTrue(presentAgain.waitForExistence(timeout: 5))
-        XCTAssertEqual(presentAgain.label, "Present Again")
+        XCTAssertTrue(presentButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(presentButton.isHittable)
+        XCTAssertEqual(presentButton.label, "Present Again")
         XCTAssertFalse(app.buttons["welcome.primary"].exists)
     }
 
-    /// Keeps the host's action reachable when larger text needs vertical scrolling.
-    /// Drags the home screen's table up by half its height. A swipe on the application
-    /// doesn't scroll it in landscape, so the drag is addressed to the table itself.
-    private func scrollHomeUp() {
+    /// Start the drag above the floating button so the table receives the gesture.
+    private func scrollHomeUp(above buttonFrame: CGRect) {
         let table = app.tables["example.home"]
-        let start = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        let start = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: buttonFrame.minY - table.frame.minY - 16))
         let end = table.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
         start.press(forDuration: 0.05, thenDragTo: end)
-    }
-
-    private func revealPresentButton() -> XCUIElement {
-        let button = app.buttons["example.present"]
-        for _ in 0..<8 where !button.isHittable {
-            scrollHomeUp()
-        }
-        XCTAssertTrue(button.isHittable)
-        return button
     }
 
     /// Scrolls within the page so the option is reachable at large text sizes and in landscape.

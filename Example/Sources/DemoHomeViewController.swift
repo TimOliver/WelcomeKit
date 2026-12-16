@@ -28,7 +28,7 @@ final class DemoHomeViewController: UIViewController {
     /// Presents a fresh welcome flow when the user taps the button.
     private let onPresent: () -> Void
 
-    /// The inset grouped table that hosts the description, results, and button.
+    /// The description and results scroll beneath the fixed replay button.
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
 
     /// A short introduction beneath the large navigation title.
@@ -38,9 +38,6 @@ final class DemoHomeViewController: UIViewController {
 
     /// Holds the description as the table's header view.
     private let headerView = UIView()
-
-    /// Holds the button as the table's footer view.
-    private let footerView = UIView()
 
     /// Presents a new flow with its default selections.
     private let presentButton = UIButton(type: .system)
@@ -81,7 +78,7 @@ final class DemoHomeViewController: UIViewController {
                     color: .secondaryLabel, identifier: "example.result.samples")
         ]
 
-        // Lay out the result and its footer in time for the dismissal.
+        // Lay out the results and replay button in time for the dismissal.
         guard isViewLoaded else { return }
         tableView.reloadData()
         view.setNeedsLayout()
@@ -94,24 +91,16 @@ final class DemoHomeViewController: UIViewController {
 
     // MARK: - View Lifecycle
 
-    /// Uses the table as the root view, so the large title collapses as its content scrolls.
-    override func loadView() {
-        view = tableView
-    }
-
-    /// Configures the table, with the description in its header and a standard button in its footer.
+    /// Keeps the table first so the large navigation title follows its scrolling.
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        // Show the result rows on the plain background, without selection.
-        view.accessibilityIdentifier = "example.home"
+        // The table fills the screen, with the button floating above it.
+        tableView.accessibilityIdentifier = "example.home"
         tableView.allowsSelection = false
         tableView.dataSource = self
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
-
-        // Let the content column set the view's margins, which are shared with the navigation bar,
-        // so the large title lines up with the description and the inset sections below it.
-        viewRespectsSystemMinimumLayoutMargins = false
+        view.addSubview(tableView)
 
         // Introduce the library above the results, in secondary text that follows Dynamic Type.
         descriptionLabel.accessibilityIdentifier = "example.description"
@@ -130,7 +119,7 @@ final class DemoHomeViewController: UIViewController {
         presentButton.titleLabel?.numberOfLines = 0
         presentButton.accessibilityIdentifier = "example.present"
         presentButton.addTarget(self, action: #selector(presentWelcome), for: .touchUpInside)
-        footerView.addSubview(presentButton)
+        view.addSubview(presentButton)
     }
 
     /// Sets the side margins to a centered column of up to 520 points, clear of the safe area.
@@ -139,14 +128,16 @@ final class DemoHomeViewController: UIViewController {
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
 
+        tableView.frame = view.bounds
+
         // The margins are added to the safe area, so measure the column within it.
         let safeWidth = view.bounds.inset(by: view.safeAreaInsets).width
         let inset = max(24, (safeWidth - 520) / 2)
         let margins = NSDirectionalEdgeInsets(top: 0, leading: inset, bottom: 0, trailing: inset)
 
         // Only update on change, since new margins trigger another layout pass.
-        if view.directionalLayoutMargins != margins {
-            view.directionalLayoutMargins = margins
+        if tableView.directionalLayoutMargins != margins {
+            tableView.directionalLayoutMargins = margins
         }
 
         // A compact bar has no large title. Keep its leading margin stable while the
@@ -158,49 +149,50 @@ final class DemoHomeViewController: UIViewController {
         }
     }
 
-    /// Sizes the header and footer to their content within the column between the view's margins.
+    /// Aligns the header and the floating button with the inset result sections.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
 
         // Fill the column between the view's margins, which the large title shares.
-        let width = max(0, view.bounds.width - view.layoutMargins.left - view.layoutMargins.right)
-        let x = view.layoutMargins.left
+        let x = tableView.layoutMargins.left
+        let width = max(0, tableView.bounds.width - x - tableView.layoutMargins.right)
         let fittingSize = CGSize(width: width, height: .greatestFiniteMagnitude)
 
         // Place the description at the top of the header, leaving a little room above the results.
         let descriptionHeight = ceil(descriptionLabel.sizeThatFits(fittingSize).height)
         descriptionLabel.frame = CGRect(x: x, y: 8, width: width, height: descriptionHeight)
-        resize(headerView, height: descriptionLabel.frame.maxY + 16) { tableView.tableHeaderView = $0 }
+        let headerHeight = descriptionLabel.frame.maxY + 16
+        if headerView.frame.height != headerHeight {
+            // UITableView reads the header's height when it is assigned.
+            headerView.frame.size.height = headerHeight
+            tableView.tableHeaderView = headerView
+        }
 
-        // Only install the replay button once there's a result. On wide screens
-        // it would otherwise peek out from behind the initial welcome sheet.
-        guard !sections.isEmpty else { return }
+        // Keep the button out of the backdrop until the first flow finishes.
+        presentButton.isHidden = sections.isEmpty
+        guard !presentButton.isHidden else { return }
+
+        // Float above the home indicator, keeping a margin on screens without one.
         let buttonHeight = max(50, ceil(presentButton.sizeThatFits(fittingSize).height))
-        presentButton.frame = CGRect(x: x, y: 8, width: width, height: buttonHeight)
-        resize(footerView, height: presentButton.frame.maxY + 24) { tableView.tableFooterView = $0 }
+        let bottomMargin = max(24, view.safeAreaInsets.bottom)
+        presentButton.frame = CGRect(x: x, y: view.bounds.maxY - bottomMargin - buttonHeight,
+                                     width: width, height: buttonHeight)
+
+        // Let the last row scroll fully above the button. UIKit already adds the safe area.
+        let clearance = buttonHeight + bottomMargin - view.safeAreaInsets.bottom + 16
+        if tableView.contentInset.bottom != clearance {
+            tableView.contentInset.bottom = clearance
+            tableView.verticalScrollIndicatorInsets.bottom = clearance
+        }
     }
 
-    /// Remeasures the header and footer after UIKit updates their Dynamic Type fonts.
+    /// Remeasures the header and button after UIKit updates their Dynamic Type fonts.
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
 
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             view.setNeedsLayout()
         }
-    }
-
-    // MARK: - Private Helpers
-
-    /// Changes a table header or footer view's height, then reinstalls it, since the table
-    /// only reads the height of these views when they are assigned.
-    /// - Parameters:
-    ///   - supplementaryView: The header or footer view to resize.
-    ///   - height: The height that fits its content.
-    ///   - install: Assigns the view back to the table.
-    private func resize(_ supplementaryView: UIView, height: CGFloat, install: (UIView) -> Void) {
-        guard supplementaryView.frame.height != height else { return }
-        supplementaryView.frame.size.height = height
-        install(supplementaryView)
     }
 
     // MARK: - Actions
