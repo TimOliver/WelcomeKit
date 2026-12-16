@@ -12,21 +12,15 @@ import WelcomeKit
 @MainActor
 final class DemoHomeViewController: UIViewController {
 
-    // MARK: - Result Rows
+    // MARK: - Result Sections
 
-    /// One row of the result section.
-    private enum Row {
-
-        /// Invites the user to present the flow, before any flow has finished.
-        case placeholder
-
-        /// A named part of the outcome, with its value on the trailing side.
-        /// - Parameters:
-        ///   - title: The name of the reported value.
-        ///   - value: The value the flow returned.
-        ///   - color: The value's text color.
-        ///   - identifier: The row's accessibility identifier, used by the UI tests.
-        case value(title: String, value: String, color: UIColor, identifier: String)
+    /// Each section shows one labeled value from the latest welcome flow.
+    private struct Section {
+        let header: String?
+        let title: String
+        let value: String
+        let color: UIColor
+        let identifier: String
     }
 
     // MARK: - Private Properties
@@ -37,11 +31,9 @@ final class DemoHomeViewController: UIViewController {
     /// The inset grouped table that hosts the description, results, and button.
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
 
-    /// Explains what WelcomeKit does, in the table's header above the results.
+    /// A short introduction beneath the large navigation title.
     private let descriptionLabel = UILabel.example(
-        "WelcomeKit presents a polished, multi-page welcome flow in your UIKit app, " +
-        "complete with custom media, options, and support for every screen size.",
-        style: .body, color: ExampleTheme.secondary
+        "A UIKit onboarding demo.", style: .body, color: ExampleTheme.secondary
     )
 
     /// Holds the description as the table's header view.
@@ -53,12 +45,12 @@ final class DemoHomeViewController: UIViewController {
     /// Presents a new flow with its default selections.
     private let presentButton = UIButton(type: .system)
 
-    /// The rows describing the latest outcome. Before any flow finishes, a placeholder.
-    private var rows: [Row] = [.placeholder]
+    /// Leave the results out of the backdrop until the first flow finishes.
+    private var sections: [Section] = []
 
     // MARK: - View Creation
 
-    /// Creates the screen the welcome flow presents over. It shows a placeholder until the first flow finishes.
+    /// Creates the screen the welcome flow presents over.
     init(onPresent: @escaping () -> Void) {
         self.onPresent = onPresent
         super.init(nibName: nil, bundle: nil)
@@ -71,22 +63,23 @@ final class DemoHomeViewController: UIViewController {
     /// Lists the latest outcome without carrying choices over from earlier flows.
     /// - Parameter outcome: What the most recent welcome flow returned.
     func show(_ outcome: WelcomeOutcome) {
-        // Report the status, and the sample choice when the user completed the flow.
+        let completed: Bool
+        let projects: String
         switch outcome {
         case .completed(let answers):
-            let selected = answers[.addSamples] == true
-            rows = [
-                .value(title: "Status", value: "Completed", color: .systemGreen,
-                       identifier: "example.result.status"),
-                .value(title: "Starter projects", value: selected ? "Added" : "Not added",
-                       color: .secondaryLabel, identifier: "example.result.samples")
-            ]
+            completed = true
+            projects = answers[.addSamples] == true ? "Added" : "Not added"
         case .skipped:
-            rows = [
-                .value(title: "Status", value: "Skipped", color: .secondaryLabel,
-                       identifier: "example.result.status")
-            ]
+            completed = false
+            projects = "No selection"
         }
+
+        sections = [
+            Section(header: nil, title: "Status", value: completed ? "Completed" : "Skipped",
+                    color: completed ? .systemGreen : .secondaryLabel, identifier: "example.result.status"),
+            Section(header: "Results", title: "Starter projects", value: projects,
+                    color: .secondaryLabel, identifier: "example.result.samples")
+        ]
 
         // Lay out the result and its footer in time for the dismissal.
         guard isViewLoaded else { return }
@@ -117,16 +110,18 @@ final class DemoHomeViewController: UIViewController {
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
 
         // Let the content column set the view's margins, which are shared with the navigation bar,
-        // so the large title lines up with the description and the inset section below it.
+        // so the large title lines up with the description and the inset sections below it.
         viewRespectsSystemMinimumLayoutMargins = false
 
         // Introduce the library above the results, in secondary text that follows Dynamic Type.
+        descriptionLabel.accessibilityIdentifier = "example.description"
         headerView.addSubview(descriptionLabel)
         tableView.tableHeaderView = headerView
 
         // Configure a large filled button whose title can wrap at larger text sizes.
         var configuration = UIButton.Configuration.filled()
         configuration.title = "Present Again"
+        configuration.titleAlignment = .center
         configuration.buttonSize = .large
         configuration.cornerStyle = .capsule
         configuration.titleLineBreakMode = .byWordWrapping
@@ -139,7 +134,7 @@ final class DemoHomeViewController: UIViewController {
     }
 
     /// Sets the side margins to a centered column of up to 520 points, clear of the safe area.
-    /// The inset grouped section follows these margins, and the navigation bar receives the same
+    /// The inset grouped sections follow these margins, and the navigation bar receives the same
     /// leading margin, so the large title starts at the same edge as the content.
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
@@ -179,7 +174,7 @@ final class DemoHomeViewController: UIViewController {
 
         // Only install the replay button once there's a result. On wide screens
         // it would otherwise peek out from behind the initial welcome sheet.
-        guard case .value = rows.first else { return }
+        guard !sections.isEmpty else { return }
         let buttonHeight = max(50, ceil(presentButton.sizeThatFits(fittingSize).height))
         presentButton.frame = CGRect(x: x, y: 8, width: width, height: buttonHeight)
         resize(footerView, height: presentButton.frame.maxY + 24) { tableView.tableFooterView = $0 }
@@ -220,52 +215,30 @@ final class DemoHomeViewController: UIViewController {
 
 extension DemoHomeViewController: UITableViewDataSource {
 
-    /// A single section lists the result.
     func numberOfSections(in tableView: UITableView) -> Int {
+        sections.count
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         1
     }
 
-    /// One row per reported value, or the placeholder before any flow finishes.
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        rows.count
-    }
-
-    /// Labels the section with the standard grouped header style.
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        "Result"
+        sections[section].header
     }
 
-    /// Configures a centered placeholder, or a value row with its value on the trailing side.
+    /// Shows the value on the trailing side and exposes it separately to VoiceOver.
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
-
-        switch rows[indexPath.row] {
-        case .placeholder:
-            // Center a short invitation in secondary text, padded like a taller row.
-            var content = UIListContentConfiguration.cell()
-            content.text = "Present the welcome flow to see the options it returns."
-            content.textProperties.color = .secondaryLabel
-            content.textProperties.alignment = .center
-            content.directionalLayoutMargins.top = 16
-            content.directionalLayoutMargins.bottom = 16
-            cell.contentConfiguration = content
-            cell.accessibilityIdentifier = "example.result.placeholder"
-            cell.accessibilityLabel = nil
-            cell.accessibilityValue = nil
-
-        case let .value(title, value, color, identifier):
-            // Show the name on the leading side and its value on the trailing side.
-            var content = UIListContentConfiguration.valueCell()
-            content.text = title
-            content.secondaryText = value
-            content.secondaryTextProperties.color = color
-            cell.contentConfiguration = content
-
-            // Expose the value separately from its name, so VoiceOver and the UI tests can read it.
-            cell.accessibilityIdentifier = identifier
-            cell.accessibilityLabel = title
-            cell.accessibilityValue = value
-        }
+        let section = sections[indexPath.section]
+        var content = UIListContentConfiguration.valueCell()
+        content.text = section.title
+        content.secondaryText = section.value
+        content.secondaryTextProperties.color = section.color
+        cell.contentConfiguration = content
+        cell.accessibilityIdentifier = section.identifier
+        cell.accessibilityLabel = section.title
+        cell.accessibilityValue = section.value
         return cell
     }
 }

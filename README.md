@@ -214,7 +214,7 @@ These bundled translations cover the four navigation titles. The host still supp
 
 Open `Example/WelcomeKitExample.xcodeproj`, choose **WelcomeKitExample**, and run on an iPhone or iPad simulator. The project consumes the local Swift package. Its four pages introduce a sample app, present features and content sources, and offer optional starter projects using native media views. The host window supplies the accent color, which WelcomeKit inherits through its default appearance.
 
-After onboarding, the **WelcomeKit** result screen shows **Completed** or **Skipped**. A completed flow also shows whether starter projects were **Added** or **Not added**. **Present Again** creates a fresh flow with the switch off. Every launch begins with onboarding. The example keeps no persistent state and uses placeholder artwork and projects.
+After onboarding, the **Status** row shows **Completed** or **Skipped**. Under **Results**, the **Starter projects** row shows **Added**, **Not added**, or **No selection** if the user skipped. **Present Again** creates a fresh flow with the switch off. Every launch begins with onboarding. The example keeps no persistent state and uses placeholder artwork and projects.
 
 The Xcode project is checked in. If you change its definition, regenerate it with `xcodegen generate --spec Example/project.yml`.
 

@@ -67,9 +67,9 @@ final class WelcomeKitExampleUITests: XCTestCase {
         backButton.tap()
         waitForPage("content")
 
-        // Skipping reports a plain skip rather than the pending selection.
+        // Skipping keeps the Results section visible and discards the pending selection.
         app.buttons["welcome.skip"].tap()
-        waitForHome(status: "Skipped")
+        waitForHome(status: "Skipped", starterProjects: "No selection")
         capture("07-home-skipped")
     }
 
@@ -104,7 +104,7 @@ final class WelcomeKitExampleUITests: XCTestCase {
         XCTAssertTrue(app.cells["example.result.status"].waitForExistence(timeout: 5))
         XCUIDevice.shared.orientation = .portrait
         capture("home-portrait")
-        waitForHome(status: "Skipped")
+        waitForHome(status: "Skipped", starterProjects: "No selection")
     }
 
     // MARK: - Accessibility & Rotation
@@ -134,13 +134,14 @@ final class WelcomeKitExampleUITests: XCTestCase {
         tapPrimary()
         waitForHome(status: "Completed", starterProjects: "Added")
 
-        // The home screen's result can be scrolled into view. At this size the description fills
-        // the screen in landscape, so it takes several drags.
-        let result = app.cells["example.result.status"]
-        for _ in 0..<8 where !result.isHittable {
-            scrollHomeUp()
+        // Both sections remain reachable at the largest text size.
+        for identifier in ["example.result.status", "example.result.samples"] {
+            let row = app.cells[identifier]
+            for _ in 0..<8 where !row.isHittable {
+                scrollHomeUp()
+            }
+            XCTAssertTrue(row.isHittable)
         }
-        XCTAssertTrue(result.isHittable)
 
         // Present Again is reachable too, and returns to the first page.
         let presentAgain = revealPresentButton()
@@ -204,15 +205,15 @@ final class WelcomeKitExampleUITests: XCTestCase {
     /// Checks the native navigation title and the latest outcome listed by the host.
     /// - Parameters:
     ///   - status: The expected Status row value.
-    ///   - starterProjects: The expected Starter projects row value, or `nil` if the row should be absent.
-    private func waitForHome(status: String, starterProjects: String? = nil) {
+    ///   - starterProjects: The expected Starter projects row value.
+    private func waitForHome(status: String, starterProjects: String) {
         // The home screen shows its title and the expected status.
         XCTAssertTrue(app.navigationBars["WelcomeKit"].waitForExistence(timeout: 5))
         // An unscrolled portrait table should show its large title above the description.
         // The bar itself still exists when the title collapses or slides offscreen.
         if XCUIDevice.shared.orientation == .portrait {
             let title = app.staticTexts["WelcomeKit"].firstMatch
-            let description = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'WelcomeKit presents'")).firstMatch
+            let description = app.staticTexts["example.description"]
             XCTAssertTrue(title.waitForExistence(timeout: 3))
             XCTAssertTrue(description.exists)
             let frame = title.frame
@@ -222,16 +223,13 @@ final class WelcomeKitExampleUITests: XCTestCase {
         }
         let statusRow = app.cells["example.result.status"]
         XCTAssertTrue(statusRow.waitForExistence(timeout: 5))
+        XCTAssertEqual(statusRow.label, "Status")
         XCTAssertEqual(statusRow.value as? String, status)
 
-        // The starter projects row appears only for a completed flow.
         let samplesRow = app.cells["example.result.samples"]
-        if let starterProjects {
-            XCTAssertTrue(samplesRow.exists)
-            XCTAssertEqual(samplesRow.value as? String, starterProjects)
-        } else {
-            XCTAssertFalse(samplesRow.exists)
-        }
+        XCTAssertTrue(samplesRow.exists)
+        XCTAssertEqual(samplesRow.label, "Starter projects")
+        XCTAssertEqual(samplesRow.value as? String, starterProjects)
 
         // Present Again is available, and the flow's controls are gone.
         let presentAgain = app.buttons["example.present"]

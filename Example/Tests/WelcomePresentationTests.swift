@@ -426,6 +426,29 @@ final class WelcomePresentationTests: XCTestCase {
         navigation.dismiss(animated: false)
     }
 
+    /// Replaying and skipping must keep both sections while clearing the earlier answer.
+    @MainActor
+    func testHomeSeparatesStatusAndProjectsAfterSkippingAReplay() throws {
+        let home = DemoHomeViewController {}
+        let host = ViewHost(home)
+        defer { host.close() }
+        let table = try XCTUnwrap(home.view as? UITableView)
+        let projects = IndexPath(row: 0, section: 1)
+
+        home.show(.completed(WelcomeAnswers(values: [.addSamples: true])))
+        layout(home)
+        XCTAssertEqual(table.cellForRow(at: projects)?.accessibilityValue, "Added")
+
+        home.show(.skipped)
+        layout(home)
+        XCTAssertEqual(table.numberOfSections, 2)
+        XCTAssertNil(home.tableView(table, titleForHeaderInSection: 0))
+        XCTAssertEqual(home.tableView(table, titleForHeaderInSection: 1), "Results")
+        XCTAssertEqual(table.numberOfRows(inSection: 0), 1)
+        XCTAssertEqual(table.numberOfRows(inSection: 1), 1)
+        XCTAssertEqual(table.cellForRow(at: projects)?.accessibilityValue, "No selection")
+    }
+
     @MainActor
     func testFirstLayoutDoesNotAnimateTheBackgroundFromZero() async throws {
         let host = try ModalHost()

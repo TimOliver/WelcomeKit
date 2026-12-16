@@ -26,6 +26,6 @@ cd Example
 
 The example uses the UIKit scene lifecycle. `SceneDelegate` creates a `UIWindow` attached to its `UIWindowScene` and retains the window's `ExampleCoordinator`. The scene manifest configures one application scene; the app supports a single window.
 
-`ExampleCoordinator` starts onboarding on every app launch and displays its latest outcome. The result screen is an inset grouped table beneath a native navigation controller's large **WelcomeKit** title, with a short description of the library above a **Result** section. Get Started lists a **Completed** status and whether starter projects were **Added** or **Not added**; Skip lists a **Skipped** status. Before any flow finishes, the section shows a placeholder, visible behind the sheet on wide screens. The **Present Again** button creates a fresh flow with the starter-project option off.
+`ExampleCoordinator` starts onboarding on every launch. The standalone **Status** row shows whether onboarding was **Completed** or **Skipped**. Below it, the **Results** section shows **Added** or **Not added** for **Starter projects**. Skipping discards any pending choice and shows **No selection**. **Present Again** starts a fresh flow with the switch off.
 
 The example keeps no persistent state. Artwork and starter projects are original placeholders used to demonstrate page content and option handling.
