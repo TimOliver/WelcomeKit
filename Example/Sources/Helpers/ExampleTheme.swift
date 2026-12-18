@@ -13,12 +13,9 @@ enum ExampleTheme {
 
     // MARK: - Colors
 
-    /// The canvas behind the welcome pages. In Dark Mode, a floating sheet is elevated above the
-    /// app, so it uses a lighter shade, like the system's elevated backgrounds, to stand apart from
-    /// what's behind it. In Light Mode, the canvas is white at either level.
-    static let background = adaptive(light: UIColor(white: 1, alpha: 1),
-                                      dark: UIColor(white: 0.07, alpha: 1),
-                                      elevatedDark: UIColor(white: 0.11, alpha: 1))
+    /// In Dark Mode, full-screen pages use black and floating sheets use a lighter gray.
+    static let background = adaptive(light: .white, dark: .black,
+                                     elevatedDark: UIColor(white: 0.11, alpha: 1))
 
     /// The background used for feature cards, content sources, and options, a step apart from
     /// the canvas in either appearance and at either level.

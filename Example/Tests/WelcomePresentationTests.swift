@@ -47,15 +47,18 @@ final class WelcomePresentationTests: XCTestCase {
             // lighter shade; covering the screen, the flow keeps the base level and its true black.
             let traits = controller.traitCollection
             let background = controller.presentationBackgroundView.backgroundColor?.resolvedColor(with: traits)
+            let exampleBackground = ExampleWelcome.appearance().backgroundColor.resolvedColor(with: traits)
             XCTAssertFalse(controller.view.clipsToBounds)
             XCTAssertFalse(controller.presentationBackgroundView.clipsToBounds)
             if sizeClass == .regular {
                 XCTAssertEqual(traits.userInterfaceLevel, .elevated)
+                XCTAssertNotEqual(exampleBackground, .black)
                 XCTAssertEqual(background, UIColor.systemBackground.resolvedColor(
                     with: UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: .dark),
                                                          UITraitCollection(userInterfaceLevel: .elevated)])))
             } else {
                 XCTAssertEqual(traits.userInterfaceLevel, .base)
+                XCTAssertEqual(exampleBackground, .black)
             }
             host.close()
         }
