@@ -12,7 +12,11 @@
 <img src="screenshot.webp" width="750" alt="WelcomeKit’s four example pages showing a welcome message, a feature grid, a list, and a switch for adding starter projects." />
 </div>
 
-`WelcomeKit` is an open source UIKit library for introducing people to your iOS app. Give `WelcomeViewController` a single welcome page or a whole tour of your app’s features. You can even let people choose a few settings along the way.
+`WelcomeKit` is an open source UIKit library for elegantly and fluidly welcoming users to your app for the first time.
+
+It consists of a modal overlay that advances through a series of customizable pages, letting you explain the goal and features of your app in digestible chunks.
+
+The pages are fully customizable, both with predefined templates and custom content that automatically adapt to all screen sizes and variants on modern iOS.
 
 # Features
 
@@ -74,9 +78,11 @@ Add the `WelcomeKit` product to your app target. Swift Package Manager also inst
 
 # Why build this?
 
-A welcome screen that looks great on an iPhone in portrait can easily push the Continue button offscreen in landscape, especially at larger text sizes.
+I’ve had a lot of feedback over the years from users who opened iComics to its default landing screen and were confused what the point of the app was. 
 
-`WelcomeKit` keeps the controls in place while the page scrolls and moves the artwork beside the text when there’s room. You only have to design each page once.
+Some were assuming it was a comic store, and so the fact the landing screen was empty with zero context wasn’t creating a great user experience.
+
+This library aims to solve that issue by slowly stepping newcomers into how the app works. Since this is a pretty fundamental thing of most apps, I decided it would be worth the investment of making a generic library that would work with any app!
 
 # Credits
 
