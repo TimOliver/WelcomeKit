@@ -84,7 +84,7 @@ Some were assuming it was a comic store, and so the fact the landing screen was 
 
 This library aims to solve that issue by slowly stepping newcomers into how the app works. Since this is a pretty fundamental thing of most apps, I decided it would be worth the investment of making a generic library that would work with any app!
 
-## AI Usage Disclosure
+# AI Usage Disclosure
 
 The majority of this code was created with the assistance of Claude Code and ChatGPT Codex.
 
