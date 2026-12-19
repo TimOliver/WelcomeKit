@@ -53,6 +53,10 @@ internal final class WelcomePageComposition: UIView {
     /// The custom media view created for this page, if one was supplied.
     let mediaView: (any WelcomeMediaView)?
 
+    /// Blur the composited artwork, including its mask. The outer view stays unclipped
+    /// so the entrance can soften the silhouette and media can draw its own shadows.
+    private let mediaContainer: UIView?
+
     // MARK: - Layout Constants
 
     /// The least space between the media and text when they sit in one column. Short screens,
@@ -83,12 +87,15 @@ internal final class WelcomePageComposition: UIView {
         self.page = page
         self.appearance = appearance
         mediaView = page.media?.makeView(appearance: appearance)
+        mediaContainer = mediaView.map { _ in UIView() }
         super.init(frame: .zero)
 
         // We assign resting frames explicitly so resizing never disturbs entrance transforms.
         autoresizesSubviews = false
-        if let mediaView {
-            addSubview(mediaView)
+        if let mediaContainer, let mediaView {
+            mediaContainer.autoresizesSubviews = false
+            mediaContainer.addSubview(mediaView)
+            addSubview(mediaContainer)
         }
         addSubview(titleView)
         addSubview(bodyLabel)
@@ -155,7 +162,10 @@ internal final class WelcomePageComposition: UIView {
         // narrow media with the leading edge of the heading in either reading direction.
         let container = CGRect(origin: .zero, size: size)
         let rtl = direction == .rightToLeft
-        mediaView?.setLayoutFrame(mediaFrame.mirrored(in: container, when: rtl))
+        if let mediaContainer {
+            mediaContainer.setLayoutFrame(mediaFrame.mirrored(in: container, when: rtl))
+            mediaView?.setLayoutFrame(mediaContainer.bounds)
+        }
         for (view, frame) in text.frames {
             let placed = frame.offsetBy(dx: textOrigin.x, dy: textOrigin.y)
             view.setLayoutFrame(placed.mirrored(in: container, when: rtl))
@@ -235,11 +245,11 @@ internal final class WelcomePageComposition: UIView {
 
         // Gather every visible element that could sit beneath a button.
         var elements: [UIView] = [titleView, bodyLabel, captionLabel].filter { !$0.isHidden }
-        if let mediaView {
+        if let mediaContainer, let mediaView {
             // Custom media may contain empty margins. Give it the current layout before asking
             // which part is occupied, so those margins don't unnecessarily reserve the whole row.
             mediaView.layoutIfNeeded()
-            elements.append(mediaView)
+            elements.append(mediaContainer)
         }
         elements += optionRows
 
@@ -251,7 +261,7 @@ internal final class WelcomePageComposition: UIView {
             let y = origin.y + element.center.y - element.bounds.midY
             return obstacles.contains { obstacle in
                 let localRect = obstacle.offsetBy(dx: -x, dy: -y)
-                if let mediaView, element === mediaView {
+                if let mediaView, element === mediaContainer {
                     return mediaView.contentIntersects(localRect)
                 }
                 return element.bounds.intersects(localRect)
@@ -360,8 +370,8 @@ internal final class WelcomePageComposition: UIView {
     /// the body and caption, then each option.
     func entranceElementViews() -> [UIView] {
         var views: [UIView] = []
-        if let mediaView {
-            views.append(mediaView)
+        if let mediaContainer {
+            views.append(mediaContainer)
         }
         views += titleView.lineLabels
         views += [bodyLabel, captionLabel].filter { !$0.isHidden }

@@ -346,11 +346,12 @@ final class WelcomePageContentTests: XCTestCase {
 
         // An entrance moves the rendered view, but overlap checks must still use where it
         // will settle. Otherwise the same page can start scrolling halfway through its entrance.
-        media.transform = CGAffineTransform(translationX: 60, y: 128)
+        let container = try XCTUnwrap(media.superview)
+        container.transform = CGAffineTransform(translationX: 60, y: 128)
         layout(controller)
         XCTAssertEqual(try XCTUnwrap(media.intersectionQueries.last), localBack)
         XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height, accuracy: 0.5)
-        media.transform = .identity
+        container.transform = .identity
 
         // Put the button over the occupied portion of the media at the fitting position.
         let blockedBack = back.offsetBy(dx: 120, dy: 0)

@@ -371,6 +371,40 @@ final class WelcomeEntranceTests: XCTestCase {
         XCTAssertEqual(primary.alpha, 1)
     }
 
+    @MainActor
+    func testEntranceBlursOutsideTheMediaMask() throws {
+        let icon = LifecycleMediaView()
+        icon.width = { _ in 120 }
+        icon.clipsToBounds = true
+        icon.layer.cornerRadius = 27
+        let page = informationPage("icon", media: WelcomeMedia { icon })
+        let composition = WelcomePageComposition(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        let animator = WelcomePageEntranceAnimator()
+        animator.isVoiceOverRunning = { false }
+        animator.isReduceMotionEnabled = { false }
+        let elements = composition.entranceElementViews()
+        animator.prepare(.standard, elements: elements)
+        let outer = try XCTUnwrap(elements.first)
+        _ = composition.layout(in: CGSize(width: 360, height: 600), sideBySide: false, applyingFor: .rightToLeft)
+
+        XCTAssertTrue(icon.superview === outer)
+        XCTAssertEqual(outer.bounds.size, CGSize(width: 120, height: 120))
+        XCTAssertNotEqual(outer.transform, .identity)
+        XCTAssertEqual(icon.transform, .identity)
+        XCTAssertEqual(icon.frame, outer.bounds)
+        XCTAssertFalse(outer.clipsToBounds)
+        XCTAssertTrue(isBlurred(outer))
+        XCTAssertFalse(isBlurred(icon))
+        XCTAssertEqual(outer.alpha, 0)
+        XCTAssertEqual(icon.alpha, 1)
+
+        animator.finish()
+        XCTAssertFalse(isBlurred(outer))
+        XCTAssertEqual(outer.alpha, 1)
+        XCTAssertTrue(icon.clipsToBounds)
+        XCTAssertEqual(icon.layer.cornerRadius, 27)
+    }
+
     /// An accessibility change during the launch delay should produce only a fade.
     @MainActor
     func testEnablingReduceMotionAfterPreparationClearsTravelAndBlur() {

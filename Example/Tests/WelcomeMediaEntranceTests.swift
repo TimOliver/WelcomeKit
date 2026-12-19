@@ -66,7 +66,7 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         XCTAssertEqual(media.events, ["prepare", "play", "active"])
 
         // Settling must leave the entrance running instead of resetting the artwork to full opacity.
-        let opacity = try XCTUnwrap(media.layer.presentation()?.opacity)
+        let opacity = try XCTUnwrap(media.superview?.layer.presentation()?.opacity)
         XCTAssertGreaterThan(opacity, 0)
         XCTAssertLessThan(opacity, 1)
     }
