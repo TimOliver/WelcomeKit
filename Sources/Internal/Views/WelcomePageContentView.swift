@@ -35,6 +35,13 @@ internal final class WelcomePageContentView: UIView {
     /// The scroll view positions this group as a unit, leaving its children free to animate.
     private let composition: WelcomePageComposition
 
+    /// During a horizontal bounce the pager clips at the screen edge instead of
+    /// this page's moving edge, leaving room for media shadows in the exposed space.
+    var allowsHorizontalOverflow: Bool {
+        get { !scrollView.clipsToBounds }
+        set { scrollView.clipsToBounds = !newValue }
+    }
+
     // MARK: - Layout Constants
 
     /// The usual space between the content and each side of the visible region. The controller aligns

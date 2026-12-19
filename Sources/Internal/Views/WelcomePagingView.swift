@@ -53,6 +53,9 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
     /// since a semantic override on that view doesn't reach its subviews.
     var isRightToLeft = false
 
+    /// Only the page pulled beyond either end can draw outside its own viewport.
+    private var overscrollingPage: WelcomePageContentView?
+
     // MARK: - Initialization
 
     /// Creates the pager with every page, in the configured order, added once.
@@ -223,6 +226,21 @@ internal final class WelcomePagingView: UIScrollView, UIScrollViewDelegate {
 
     /// Reports every change in position.
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        // Use reading order so the exposed edge also follows right-to-left layouts.
+        let position = self.position
+        let edge: WelcomePageContentView?
+        if position < 0 {
+            edge = pages.first
+        } else if position > CGFloat(pages.count - 1) {
+            edge = pages.last
+        } else {
+            edge = nil
+        }
+        if edge !== overscrollingPage {
+            overscrollingPage?.allowsHorizontalOverflow = false
+            overscrollingPage = edge
+            edge?.allowsHorizontalOverflow = true
+        }
         onScroll?()
     }
 

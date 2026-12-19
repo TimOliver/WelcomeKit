@@ -610,6 +610,38 @@ final class WelcomeNavigationTests: XCTestCase {
     }
 
     @MainActor
+    func testOverscrollLetsShadowsReachTheViewportEdgeWithoutBleedingBetweenPages() throws {
+        for direction in [UISemanticContentAttribute.forceLeftToRight, .forceRightToLeft] {
+            let controller = WelcomeViewController(pages: [
+                informationPage("first"), informationPage("last")
+            ], entrance: nil)
+            controller.view.semanticContentAttribute = direction
+            let host = ViewHost(controller, attachesToWindow: true)
+            defer { host.close() }
+            layout(controller)
+            let pager: WelcomePagingView = try find("welcome.pages", in: controller.view)
+            let first: UIScrollView = try find("welcome.content.first", in: pager)
+            let last: UIScrollView = try find("welcome.content.last", in: pager)
+            let pull: CGFloat = direction == .forceRightToLeft ? 60 : -60
+
+            pager.contentOffset.x = pager.offset(forPage: 0).x + pull
+            XCTAssertFalse(first.clipsToBounds)
+            XCTAssertTrue(last.clipsToBounds)
+            XCTAssertTrue(pager.clipsToBounds)
+
+            pager.contentOffset.x = pager.bounds.width / 2
+            XCTAssertTrue(first.clipsToBounds)
+            XCTAssertTrue(last.clipsToBounds)
+
+            pager.contentOffset.x = pager.offset(forPage: 1).x - pull
+            XCTAssertTrue(first.clipsToBounds)
+            XCTAssertFalse(last.clipsToBounds)
+            pager.scroll(toPage: 1)
+            XCTAssertTrue(last.clipsToBounds)
+        }
+    }
+
+    @MainActor
     func testLayoutDuringARubberBandDoesNotDisturbTheScrollPosition() throws {
         // Host a two-page flow in a window, where the scroll view can bounce.
         let controller = WelcomeViewController(pages: [
