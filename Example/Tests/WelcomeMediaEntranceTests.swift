@@ -44,6 +44,72 @@ final class WelcomeMediaEntranceTests: XCTestCase {
         XCTAssertEqual(media.alpha, 1)
     }
 
+    // MARK: - App Icon
+
+    @MainActor
+    func testAppIconSizesAndClipsOnlyItsArtwork() throws {
+        let image = try XCTUnwrap(UIImage(named: "AppIconArtwork"))
+        let media = WelcomeMedia.appIcon(image, accessibilityLabel: "App icon")
+        let icon = media.makeView()
+        let space = CGSize(width: 320, height: 480)
+        let size = icon.preferredSize(fitting: space, placement: .aboveText)
+        XCTAssertEqual(size, CGSize(width: 148, height: 148))
+        XCTAssertEqual(icon.preferredSize(fitting: space, placement: .besideText), CGSize(width: 200, height: 200))
+        icon.frame = CGRect(origin: .zero, size: size)
+        icon.layoutIfNeeded()
+        let artwork = try XCTUnwrap(icon.subviews.first as? UIImageView)
+        XCTAssertTrue(artwork.clipsToBounds)
+        XCTAssertEqual(artwork.layer.cornerCurve, .continuous)
+        XCTAssertGreaterThan(artwork.layer.cornerRadius, 0)
+        XCTAssertFalse(icon.clipsToBounds)
+        XCTAssertEqual(icon.layer.shadowPath?.boundingBox, icon.bounds)
+        XCTAssertTrue(icon.isAccessibilityElement)
+        XCTAssertEqual(icon.accessibilityLabel, "App icon")
+        XCTAssertTrue(icon.accessibilityTraits.contains(.image))
+
+        let custom = WelcomeMedia.appIcon(image, maximumSide: 90, maximumSideBesideText: 130).makeView()
+        XCTAssertFalse(custom.isAccessibilityElement)
+        XCTAssertEqual(custom.preferredSize(fitting: space, placement: .aboveText).width, 90)
+        XCTAssertEqual(custom.preferredSize(fitting: space, placement: .besideText).width, 130)
+        XCTAssertEqual(custom.preferredSize(fitting: CGSize(width: 100, height: 70), placement: .besideText),
+                       CGSize(width: 70, height: 70))
+    }
+
+    @MainActor
+    func testAppIconFollowsAppearanceAndInheritedTint() throws {
+        let image = try XCTUnwrap(UIImage(named: "AppIconArtwork"))
+        let controller = UIViewController()
+        let host = ViewHost(controller, tintColor: .red)
+        defer { host.close() }
+        let icon = WelcomeMedia.appIcon(image).makeView()
+        controller.view.addSubview(icon)
+        controller.overrideUserInterfaceStyle = .light
+        layout(controller)
+        XCTAssertEqual(icon.layer.shadowColor, UIColor.black.cgColor)
+        XCTAssertGreaterThan(icon.layer.shadowOffset.height, 0)
+        let shadowRadius = icon.layer.shadowRadius
+
+        controller.overrideUserInterfaceStyle = .dark
+        layout(controller)
+        XCTAssertEqual(icon.layer.shadowColor, UIColor.red.cgColor)
+        XCTAssertEqual(icon.layer.shadowOffset, .zero)
+        XCTAssertGreaterThan(icon.layer.shadowRadius, shadowRadius)
+        host.window.tintColor = .blue
+        XCTAssertEqual(icon.layer.shadowColor, UIColor.blue.cgColor)
+
+        var appearance = WelcomeAppearance()
+        appearance.tintColor = .green
+        let themed = WelcomeMedia.appIcon(image).makeView(appearance: appearance)
+        let custom = WelcomeMedia.appIcon(image, glowColor: .purple).makeView(appearance: appearance)
+        controller.view.addSubview(themed)
+        controller.view.addSubview(custom)
+        XCTAssertEqual(themed.layer.shadowColor, UIColor.green.cgColor)
+        XCTAssertEqual(custom.layer.shadowColor, UIColor.purple.cgColor)
+        controller.overrideUserInterfaceStyle = .light
+        layout(controller)
+        XCTAssertEqual(custom.layer.shadowColor, UIColor.black.cgColor)
+    }
+
     // MARK: - Arrival Timing
 
     /// The delay counts from the start of presentation. Playback still waits for UIKit.

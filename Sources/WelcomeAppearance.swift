@@ -38,7 +38,8 @@ public struct WelcomeAppearance {
     /// The shared background color behind every page and control. Defaults to the system background color.
     public var backgroundColor: UIColor = .systemBackground
 
-    /// The background color of elevated elements (such as options). Defaults to the secondary system background color.
+    /// The fill for grid cards, list rows and options. Defaults to the secondary system background.
+    /// When customizing the page background, choose a fill that remains distinct in both appearances.
     public var secondaryBackgroundColor: UIColor = .secondarySystemBackground
     
     /// The color of page headings, option titles, and the current page indicator.

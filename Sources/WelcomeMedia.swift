@@ -65,6 +65,25 @@ public struct WelcomeMedia {
         WelcomeMedia { WelcomeImageView(image: image, accessibilityLabel: accessibilityLabel) }
     }
 
+    /// Shows square app artwork with continuous corners, a soft shadow in Light Mode
+    /// and a tinted glow in Dark Mode. Supply a flattened image from your asset catalog.
+    /// - Parameters:
+    ///   - image: The icon artwork. WelcomeKit clips it to the icon shape.
+    ///   - glowColor: The glow in Dark Mode. Defaults to the flow's tint, inherited
+    ///     from the host when the appearance doesn't specify one.
+    ///   - accessibilityLabel: A spoken description. Omit it for decorative artwork.
+    ///   - maximumSide: The maximum width and height above the text, in points.
+    ///   - maximumSideBesideText: The maximum width and height beside the text, in points.
+    public static func appIcon(_ image: UIImage, glowColor: UIColor? = nil,
+                               accessibilityLabel: String? = nil, maximumSide: CGFloat = 148,
+                               maximumSideBesideText: CGFloat = 200) -> WelcomeMedia {
+        WelcomeMedia(styledBy: { appearance in
+            WelcomeAppIconView(image: image, glowColor: glowColor ?? appearance.tintColor,
+                               accessibilityLabel: accessibilityLabel, maximumSide: maximumSide,
+                               maximumSideBesideText: maximumSideBesideText)
+        })
+    }
+
     // MARK: - Grid Media
 
     /// Creates a grid of cards, each showing an image above a title and subtitle, filled in

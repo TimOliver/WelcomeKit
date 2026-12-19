@@ -11,9 +11,9 @@ cd Example
 xcodegen generate
 ```
 
-The four page definitions are in `Sources/ExampleWelcome.swift`. Welcome, features, content sources, and optional starter projects demonstrate media, rich body text, captions, and a switch option. The library supplies the grid and list. Custom icon and sample-card views demonstrate `WelcomeMediaView`. The grid and list support Dynamic Type. The illustrated cards use a single VoiceOver description for the whole group. The host window uses `ExampleTheme.accent` as its tint, which WelcomeKit inherits through its default appearance.
+The four page definitions are in `Sources/ExampleWelcome.swift`. Welcome, features, content sources, and optional starter projects demonstrate media, rich body text, captions, and a switch option. The library supplies the app icon, grid and list. The sample cards demonstrate a custom `WelcomeMediaView`. The grid and list support Dynamic Type. The illustrated cards use a single VoiceOver description for the whole group. The host window uses `ExampleTheme.accent` as its tint, which WelcomeKit inherits through its default appearance.
 
-Each custom media view lives in its own file under `Sources/Media`, with its supporting views in `Media/Components`. Shared colors and label styling live in `Sources/Helpers`.
+The custom sample cards live in `Sources/Media`, with their supporting views in `Media/Components`. Shared colors and label styling live in `Sources/Helpers`.
 
 The app icon is `Sources/AppIcon.icon`, which opens in Icon Composer. The welcome page shows it with its Liquid Glass finish, as an image exported to the asset catalog. Export it again after changing the icon:
 

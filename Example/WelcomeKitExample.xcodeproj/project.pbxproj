@@ -28,7 +28,6 @@
 		C21FD0BD4393FEFE8437DB15 /* WelcomeTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE131AEE4DD91A8B8C032A2B /* WelcomeTestSupport.swift */; };
 		C7A5E1B5B49D0EAAD31D1AAF /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D40DA52AF784DCC963AEAD /* AppDelegate.swift */; };
 		CA201E0591C717056A46441D /* WelcomeKitExampleUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 450A5CBB813085D2E5B01469 /* WelcomeKitExampleUITests.swift */; };
-		D5E4F24B40E046D05CFD99F8 /* AppIconMediaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17AC385C99A1AAC142B43D8 /* AppIconMediaView.swift */; };
 		DE66AD20BAC395B24E01B8D8 /* WelcomeEntranceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82B3B9A3218EA6CB8719E59B /* WelcomeEntranceTests.swift */; };
 		EEEE116BBE80898DF6CCA6D3 /* WelcomeControlsLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43BA5A4DEC53D688D9C27A2C /* WelcomeControlsLayoutTests.swift */; };
 		F2A4C05DA0F087F72CD7AF35 /* ExampleTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B77562D22049C69AF7711236 /* ExampleTheme.swift */; };
@@ -71,7 +70,6 @@
 		5ED78C3A62134C116E8251D5 /* UILabel+Example.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UILabel+Example.swift"; sourceTree = "<group>"; };
 		5F8FD2D2FDBBD8B7058ABD9B /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		82B3B9A3218EA6CB8719E59B /* WelcomeEntranceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeEntranceTests.swift; sourceTree = "<group>"; };
-		B17AC385C99A1AAC142B43D8 /* AppIconMediaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconMediaView.swift; sourceTree = "<group>"; };
 		B6B86F659D86471F81660302 /* WelcomeKitExampleTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WelcomeKitExampleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B77562D22049C69AF7711236 /* ExampleTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExampleTheme.swift; sourceTree = "<group>"; };
 		BEF9C5BF7E58AE90B8EF0566 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -98,7 +96,6 @@
 		028CA19FEBAB0B124F80F1E3 /* Media */ = {
 			isa = PBXGroup;
 			children = (
-				B17AC385C99A1AAC142B43D8 /* AppIconMediaView.swift */,
 				07710195F7264EA9E46FF748 /* SampleCardsView.swift */,
 				7FDDA87007336223EA918AE9 /* Components */,
 			);
@@ -312,7 +309,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				C7A5E1B5B49D0EAAD31D1AAF /* AppDelegate.swift in Sources */,
-				D5E4F24B40E046D05CFD99F8 /* AppIconMediaView.swift in Sources */,
 				3CA716BA341C13A7E50708F7 /* DemoHomeViewController.swift in Sources */,
 				9A285F9E3A91513FB60E0818 /* ExampleCoordinator.swift in Sources */,
 				F2A4C05DA0F087F72CD7AF35 /* ExampleTheme.swift in Sources */,

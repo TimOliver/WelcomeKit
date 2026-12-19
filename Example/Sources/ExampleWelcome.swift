@@ -45,7 +45,9 @@ enum ExampleWelcome {
                 id: "welcome",
                 title: heroTitle("Welcome to\nWelcomeKit", accenting: "WelcomeKit"),
                 body: heroBody("A thoughtful first hello for your app. Explore a few features, then make yourself at home."),
-                media: WelcomeMedia { AppIconMediaView() },
+                media: UIImage(named: "AppIconArtwork").map {
+                    .appIcon($0, accessibilityLabel: "WelcomeKit example app icon")
+                },
                 // Wrap the body to roughly the heading's width on wide screens, rather than the full column.
                 maximumBodyWidth: 460
             ),

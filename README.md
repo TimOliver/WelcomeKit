@@ -62,6 +62,27 @@ Your app dismisses the controller for both **Get Started** and **Skip**. Only **
 
 Try all four pages pictured above in the [example app](Example/README.md), or see how it [customizes the colors](Example/Sources/ExampleWelcome.swift) with `WelcomeAppearance`.
 
+## App icons and card colors
+
+Pass a square image from your asset catalog to `WelcomeMedia.appIcon`. WelcomeKit rounds its corners, adds a soft shadow in Light Mode and uses the flow’s tint for a glow in Dark Mode. Set `glowColor` to give the icon its own color. The icon is decorative by default. Supply an `accessibilityLabel` if the heading doesn’t already describe it.
+
+```swift
+let page = WelcomePage(
+    id: "welcome",
+    title: "Welcome to My Library",
+    media: UIImage(named: "AppIconArtwork").map { .appIcon($0) }
+)
+```
+
+If you change the page background, choose a distinct fill for grid cards, list rows and options in both appearances. For example, UIKit provides a matching pair of grouped colors.
+
+```swift
+var appearance = WelcomeAppearance()
+appearance.backgroundColor = .systemGroupedBackground
+appearance.secondaryBackgroundColor = .secondarySystemGroupedBackground
+let controller = WelcomeViewController(pages: [page], appearance: appearance)
+```
+
 # Requirements
 
 `WelcomeKit` is written in Swift and supports iOS 15 and above. Build with Xcode 26 or later.
