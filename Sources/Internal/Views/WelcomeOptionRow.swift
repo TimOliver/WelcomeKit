@@ -42,6 +42,9 @@ internal final class WelcomeOptionRow: UIControl {
     /// The switch's title and optional supporting description.
     private let labels: WelcomeLabelPair
 
+    /// Keeps both labels clear of the row's rounded leading edge.
+    private static let labelLeadingInset: CGFloat = 24
+
     // MARK: - Control State
 
     /// Updates the accessibility state whenever selection changes.
@@ -133,7 +136,7 @@ internal final class WelcomeOptionRow: UIControl {
         // Center the text vertically, leaving room for the switch on its trailing side.
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let width = labelWidth(forRowWidth: bounds.width)
-        let column = CGRect(x: 16, y: 0, width: width, height: bounds.height)
+        let column = CGRect(x: Self.labelLeadingInset, y: 0, width: width, height: bounds.height)
         labels.layout(in: column.mirrored(in: bounds, when: isRightToLeft))
 
         // Center the switch, at its fixed size, vertically at the row's trailing edge.
@@ -148,9 +151,9 @@ internal final class WelcomeOptionRow: UIControl {
         selectionSwitch.frame = switchFrame.mirrored(in: bounds, when: isRightToLeft)
     }
 
-    /// Leaves room for two 16-point margins, the switch, and a 14-point gap.
+    /// Leaves room for both margins, the switch, and a 14-point gap.
     private func labelWidth(forRowWidth width: CGFloat) -> CGFloat {
-        max(0, width - 16 - selectionSwitch.intrinsicContentSize.width - 14 - 16)
+        max(0, width - Self.labelLeadingInset - 14 - selectionSwitch.intrinsicContentSize.width - 16)
     }
 
     /// Colors the switch with the inherited or explicit tint, as UISwitch otherwise uses system green.
