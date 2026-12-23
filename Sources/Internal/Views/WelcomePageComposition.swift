@@ -175,27 +175,9 @@ internal final class WelcomePageComposition: UIView {
     private func sideBySideColumns(forWidth columnsWidth: CGFloat, mediaView: any WelcomeMediaView) -> (text: CGFloat, media: CGFloat) {
         // Media that compresses poorly can claim more than its usual share, but the text keeps a
         // readable width.
-        let list = mediaView as? WelcomeListView
-        let preferred = list?.preferredWidthBesideText ?? mediaView.minimumWidthBesideText
-        let mediaMinimum = min(preferred, columnsWidth - Self.minimumTextColumnWidth)
+        let mediaMinimum = min(mediaView.minimumWidthBesideText, columnsWidth - Self.minimumTextColumnWidth)
         let textWidth = max(0, min(floor(columnsWidth * Self.textColumnShare), columnsWidth - mediaMinimum))
-        let mediaWidth = columnsWidth - textWidth
-
-        // A final word on its own can leave a wide visual gap. Try a single wider measure
-        // of the paragraph, keeping the margins, heading origin and column gap fixed.
-        guard let list, !bodyLabel.isHidden, optionRows.isEmpty else { return (textWidth, mediaWidth) }
-        let spare = min(preferred, mediaWidth) - list.minimumWidthBesideText
-        let limit = page.maximumBodyWidth ?? .greatestFiniteMagnitude
-        guard spare > 0, limit > textWidth else { return (textWidth, mediaWidth) }
-        let extra = min(spare, limit - textWidth)
-        func bodyHeight(at width: CGFloat) -> CGFloat {
-            ceil(bodyLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-        }
-        if bodyHeight(at: textWidth + extra) < bodyHeight(at: textWidth),
-           list.rowsFit(at: mediaWidth - extra, comparedTo: mediaWidth) {
-            return (textWidth + extra, mediaWidth - extra)
-        }
-        return (textWidth, mediaWidth)
+        return (textWidth, columnsWidth - textWidth)
     }
 
     /// Frames relative to the text column, before the media size determines its final origin.

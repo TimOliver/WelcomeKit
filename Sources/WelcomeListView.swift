@@ -92,21 +92,9 @@ public final class WelcomeListView: UIView, WelcomeMediaView {
 
     // MARK: - Sizing and Layout
 
-    /// The usual width leaves room for descriptions beside the image tiles.
-    internal var preferredWidthBesideText: CGFloat { 312 }
-
-    /// Standard rows can yield up to 12 points if their text still fits. Keep custom rows
-    /// at their usual width since only the host knows what they can safely give up.
-    public var minimumWidthBesideText: CGFloat {
-        rows.allSatisfy { $0.content is WelcomeListItemView } ? 300 : preferredWidthBesideText
-    }
-
-    /// Keep every row at its current height when lending width to the paragraph.
-    internal func rowsFit(at width: CGFloat, comparedTo originalWidth: CGFloat) -> Bool {
-        let proposed = CGSize(width: width, height: .greatestFiniteMagnitude)
-        let original = CGSize(width: originalWidth, height: .greatestFiniteMagnitude)
-        return rows.allSatisfy { $0.sizeThatFits(proposed).height <= $0.sizeThatFits(original).height }
-    }
+    /// Widens the rows beside the text so most descriptions fit on one line, while leaving the
+    /// title room to wrap onto just two.
+    public var minimumWidthBesideText: CGFloat { 312 }
 
     /// Measures each row independently so longer descriptions can wrap naturally.
     public override func sizeThatFits(_ size: CGSize) -> CGSize {

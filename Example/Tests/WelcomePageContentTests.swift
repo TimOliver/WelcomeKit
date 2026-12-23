@@ -9,46 +9,6 @@ final class WelcomePageContentTests: XCTestCase {
     // MARK: - Media Sizing & Dynamic Type
 
     @MainActor
-    func testListMakesRoomForTheLastWordOnlyWhenItsRowsStillFit() throws {
-        let page = WelcomePage(id: "import", title: "Add a file", body: "Choose a document from your library.",
-                               media: .list([WelcomeMediaItem(title: "Files", subtitle: "Browse folders")]),
-                               columnLayout: .init(spacing: 16))
-        let composition = WelcomePageComposition(page: page, appearance: WelcomeAppearance()) { _, _ in }
-        let list = try XCTUnwrap(composition.mediaView as? WelcomeListView)
-        let body = try XCTUnwrap(composition.subviews.compactMap { $0 as? UILabel }.first { !$0.isHidden })
-        let title = try XCTUnwrap(descendants(list).compactMap { $0 as? UILabel }.first { $0.text == "Files" })
-
-        // Leave the paragraph four points short of fitting, regardless of the system font.
-        let line = body.sizeThatFits(CGSize(width: 1000, height: 500))
-        let width = ceil(line.width) - 4 + 16 + 312
-        let space = CGSize(width: width, height: 500)
-        let original = list.sizeThatFits(CGSize(width: 312, height: 500))
-        for direction in [UIUserInterfaceLayoutDirection.leftToRight, .rightToLeft] {
-            let measured = composition.layout(in: space, sideBySide: true, applyingFor: nil)
-            XCTAssertEqual(composition.layout(in: space, sideBySide: true, applyingFor: direction), measured)
-            let frame = list.convert(list.bounds, to: composition)
-            let gap = direction == .leftToRight ? frame.minX - body.frame.maxX : body.frame.minX - frame.maxX
-            XCTAssertEqual(gap, 16, accuracy: 0.5)
-            XCTAssertLessThan(frame.width, 312)
-            XCTAssertEqual(frame.height, original.height, accuracy: 0.5)
-            XCTAssertEqual(body.bounds.height, ceil(line.height))
-        }
-
-        // With room to spare, keep the normal split.
-        _ = composition.layout(in: CGSize(width: width + 16, height: 500), sideBySide: true, applyingFor: .leftToRight)
-        XCTAssertEqual(list.bounds.width, 312)
-
-        // Make the title just fit a standard row, with its two 14-point insets.
-        let glyph = ("i" as NSString).size(withAttributes: [.font: title.font as Any]).width
-        title.text = String(repeating: "i", count: Int(283 / glyph))
-        XCTAssertGreaterThan(list.sizeThatFits(CGSize(width: 300, height: 500)).height,
-                             list.sizeThatFits(CGSize(width: 312, height: 500)).height)
-        _ = composition.layout(in: space, sideBySide: true, applyingFor: .leftToRight)
-        XCTAssertEqual(list.bounds.width, 312)
-        XCTAssertGreaterThan(body.bounds.height, ceil(line.height))
-    }
-
-    @MainActor
     func testPageColumnSpacingReservesTheSameGapInBothReadingDirections() throws {
         let space = CGSize(width: 672, height: 400)
         let page = WelcomePage(id: "sample", title: "Sample", media: WelcomeMedia { LifecycleMediaView() })
