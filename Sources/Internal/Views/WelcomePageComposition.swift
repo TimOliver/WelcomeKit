@@ -67,9 +67,6 @@ internal final class WelcomePageComposition: UIView {
     /// height, like those in a sheet on iPad, grow the gap toward this so the media can breathe.
     static let maximumMediaTextGap: CGFloat = 32
 
-    /// The space between the text and media columns when they sit side by side.
-    private static let columnGap: CGFloat = 40
-
     /// The text column's share of the width when the columns sit side by side.
     private static let textColumnShare: CGFloat = 0.55
 
@@ -135,13 +132,14 @@ internal final class WelcomePageComposition: UIView {
         if sideBySide, let mediaView {
             // Center the pair as a unit. A narrow illustration leaves spare space at the
             // outer edges of the pair, keeping the gap between the two columns constant.
-            let columns = sideBySideColumns(forWidth: width, mediaView: mediaView)
+            let gap = min(width, max(0, page.columnLayout.spacing))
+            let columns = sideBySideColumns(forWidth: width - gap, mediaView: mediaView)
             let media = mediaSize(.besideText, fitting: CGSize(width: columns.media, height: space.height))
             text = measureText(width: columns.text)
             height = max(text.height, media.height)
             let x = (columns.media - media.width) / 2
             textOrigin = CGPoint(x: x, y: (height - text.height) / 2)
-            mediaFrame = CGRect(x: x + columns.text + Self.columnGap, y: (height - media.height) / 2,
+            mediaFrame = CGRect(x: x + columns.text + gap, y: (height - media.height) / 2,
                                 width: media.width, height: media.height)
         } else {
             // Stacked media keeps its natural height. Only spend spare space on the gap,
@@ -173,15 +171,13 @@ internal final class WelcomePageComposition: UIView {
         return size
     }
 
-    /// Splits a width into the text and media columns beside each other, with the gap between
-    /// them taken from the same width. The media may ask for a wider column than its usual share.
-    private func sideBySideColumns(forWidth width: CGFloat, mediaView: any WelcomeMediaView) -> (text: CGFloat, media: CGFloat) {
+    /// Divides the remaining width between text and media after reserving the gap.
+    private func sideBySideColumns(forWidth columnsWidth: CGFloat, mediaView: any WelcomeMediaView) -> (text: CGFloat, media: CGFloat) {
         // Media that compresses poorly can claim more than its usual share, but the text keeps a
         // readable width.
-        let columnsWidth = max(0, width - Self.columnGap)
         let mediaMinimum = min(mediaView.minimumWidthBesideText, columnsWidth - Self.minimumTextColumnWidth)
         let textWidth = max(0, min(floor(columnsWidth * Self.textColumnShare), columnsWidth - mediaMinimum))
-        return (textWidth, max(0, width - Self.columnGap - textWidth))
+        return (textWidth, columnsWidth - textWidth)
     }
 
     /// Frames relative to the text column, before the media size determines its final origin.

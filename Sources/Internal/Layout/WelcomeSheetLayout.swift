@@ -164,10 +164,9 @@ internal struct WelcomeSheetLayout: Equatable {
 
         // Measure at the width the presentation will actually grant, so narrowing the sheet
         // accounts for wrapped text. Each page arranges itself exactly as it will lay out.
-        let availableContentWidth = max(0, width - margins.horizontal * 2)
         let arrangement = pageArrangement
         let tallestPage = pages.lazy.map {
-            $0.fittingHeight(forAvailableWidth: availableContentWidth, arrangement: arrangement)
+            $0.fittingHeight(forWidth: width, arrangement: arrangement, margins: margins)
         }.max() ?? 0
 
         // Lay the controls out in a sheet of this width, in the same compact bar or rows as on screen,

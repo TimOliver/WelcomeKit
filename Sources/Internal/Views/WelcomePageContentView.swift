@@ -35,6 +35,9 @@ internal final class WelcomePageContentView: UIView {
     /// The scroll view positions this group as a unit, leaving its children free to animate.
     private let composition: WelcomePageComposition
 
+    /// Per-page spacing for media beside the text.
+    private let columnLayout: WelcomePage.ColumnLayout
+
     /// During a horizontal bounce the pager clips at the screen edge instead of
     /// this page's moving edge, leaving room for media shadows in the exposed space.
     var allowsHorizontalOverflow: Bool {
@@ -206,6 +209,7 @@ internal final class WelcomePageContentView: UIView {
         onSelectionChanged: @escaping (WelcomeOption.ID, Bool) -> Void
     ) {
         composition = WelcomePageComposition(page: page, appearance: appearance, onSelectionChanged: onSelectionChanged)
+        columnLayout = page.columnLayout
         super.init(frame: .zero)
 
         // The controller draws the shared background. Transparent pages can scale without
@@ -237,9 +241,16 @@ internal final class WelcomePageContentView: UIView {
     /// Pages without media stay stacked. The controller uses it to size a sheet to the flow's
     /// tallest page. Measure after a trait change has reached the page, since its labels scale
     /// text for their own traits.
-    func fittingHeight(forAvailableWidth availableWidth: CGFloat, arrangement: Arrangement) -> CGFloat {
-        let space = CGSize(width: availableWidth, height: .greatestFiniteMagnitude)
+    func fittingHeight(forWidth width: CGFloat, arrangement: Arrangement, margins: Margins) -> CGFloat {
+        let available = contentWidth(in: width, arrangement: arrangement, margins: margins)
+        let space = CGSize(width: available, height: .greatestFiniteMagnitude)
         return composition.layout(in: space, sideBySide: usesColumns(for: arrangement), applyingFor: nil).height
+    }
+
+    /// Keep the sheet measurement and the displayed page at the same wrapping width.
+    private func contentWidth(in width: CGFloat, arrangement: Arrangement, margins: Margins) -> CGFloat {
+        guard usesColumns(for: arrangement) else { return max(0, width - 2 * margins.horizontal) }
+        return max(0, width - max(0, columnLayout.leadingMargin) - max(0, columnLayout.trailingMargin))
     }
 
     /// Without media a page keeps a single readable column, even in a short window.
@@ -261,13 +272,16 @@ internal final class WelcomePageContentView: UIView {
         let visibleBounds = bounds.inset(by: contentInsets)
 
         // Offer the padded viewport to the content. Taller media and text can still scroll.
-        let space = CGSize(width: max(0, visibleBounds.width - margins.horizontal * 2),
-                           height: max(0, visibleBounds.height - margins.vertical * 2))
+        let width = contentWidth(in: visibleBounds.width, arrangement: arrangement, margins: margins)
+        let space = CGSize(width: width, height: max(0, visibleBounds.height - margins.vertical * 2))
         let sideBySide = usesColumns(for: arrangement)
         let size = composition.layout(in: space, sideBySide: sideBySide,
                                       applyingFor: effectiveUserInterfaceLayoutDirection)
         let positionRatio = sideBySide ? 0.5 : Self.verticalPositionRatio
-        let compositionX = visibleBounds.minX + (visibleBounds.width - size.width) / 2
+        let leading = sideBySide ? min(visibleBounds.width, max(0, columnLayout.leadingMargin)) : margins.horizontal
+        let origin = leading + (width - size.width) / 2
+        let compositionX = effectiveUserInterfaceLayoutDirection == .rightToLeft
+            ? visibleBounds.maxX - origin - size.width : visibleBounds.minX + origin
         let contentHeight = size.height
 
         // Balanced content can give up some padding on both sides instead of scrolling by only

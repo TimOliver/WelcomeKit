@@ -56,6 +56,27 @@ public struct WelcomePage {
     /// The body stays at the leading edge, and narrow screens still reduce it to fit.
     public var maximumBodyWidth: CGFloat?
 
+    /// Horizontal spacing when text and media sit side by side. Stacked pages ignore this.
+    public var columnLayout: ColumnLayout
+
+    /// Margins and spacing for a page with two columns, in points.
+    public struct ColumnLayout: Equatable, Sendable {
+        /// Space before the text column, inside the safe area.
+        public var leadingMargin: CGFloat
+        /// Space between the text and media columns.
+        public var spacing: CGFloat
+        /// Space after the media column, inside the safe area.
+        public var trailingMargin: CGFloat
+
+        /// The margins follow the reading direction. The default layout keeps 32 points
+        /// at each edge and 40 points between the columns.
+        public init(leadingMargin: CGFloat = 32, spacing: CGFloat = 40, trailingMargin: CGFloat = 32) {
+            self.leadingMargin = leadingMargin
+            self.spacing = spacing
+            self.trailingMargin = trailingMargin
+        }
+    }
+
     // MARK: - Creation
 
     /// Creates a page to include in a welcome controller.
@@ -71,13 +92,15 @@ public struct WelcomePage {
     ///     unique across every page in the flow. Defaults to none.
     ///   - maximumBodyWidth: The widest the body text may grow, in points. Defaults to `nil`,
     ///     letting the body fill the page's content width.
+    ///   - columnLayout: The margins and spacing for side-by-side layouts.
     public init(id: ID,
                 title: WelcomeText,
                 body: WelcomeText? = nil,
                 caption: WelcomeText? = nil,
                 media: WelcomeMedia? = nil,
                 options: [WelcomeOption] = [],
-                maximumBodyWidth: CGFloat? = nil) {
+                maximumBodyWidth: CGFloat? = nil,
+                columnLayout: ColumnLayout = .init()) {
         self.id = id
         self.title = title
         self.body = body
@@ -85,6 +108,7 @@ public struct WelcomePage {
         self.media = media
         self.options = options
         self.maximumBodyWidth = maximumBodyWidth
+        self.columnLayout = columnLayout
     }
 }
 

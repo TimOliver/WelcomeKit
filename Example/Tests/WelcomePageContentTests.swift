@@ -8,6 +8,50 @@ final class WelcomePageContentTests: XCTestCase {
 
     // MARK: - Media Sizing & Dynamic Type
 
+    @MainActor
+    func testPageColumnSpacingReservesTheSameGapInBothReadingDirections() throws {
+        let space = CGSize(width: 672, height: 400)
+        let page = WelcomePage(id: "sample", title: "Sample", media: WelcomeMedia { LifecycleMediaView() })
+        XCTAssertEqual(page.columnLayout.spacing, 40)
+        for spacing in [page.columnLayout.spacing, 16, 0, -10] {
+            var sample = page
+            sample.columnLayout.spacing = spacing
+            let composition = WelcomePageComposition(page: sample, appearance: WelcomeAppearance()) { _, _ in }
+            let media = try XCTUnwrap(composition.mediaView)
+            for direction in [UIUserInterfaceLayoutDirection.leftToRight, .rightToLeft] {
+                let size = composition.layout(in: space, sideBySide: true, applyingFor: direction)
+                let title = composition.titleView.frame
+                let art = media.convert(media.bounds, to: composition)
+                let gap = direction == .leftToRight ? art.minX - title.maxX : title.minX - art.maxX
+                XCTAssertEqual(gap, max(0, spacing), accuracy: 0.5)
+                XCTAssertEqual(title.width + gap + art.width, size.width, accuracy: 0.5)
+            }
+        }
+    }
+
+    @MainActor
+    func testAsymmetricColumnMarginsMirrorAndLeaveStackedPagesUnchanged() throws {
+        for rtl in [false, true] {
+            let media = LifecycleMediaView()
+            let page = WelcomePage(id: "sample", title: "Sample", media: WelcomeMedia { media },
+                                   columnLayout: .init(leadingMargin: 48, spacing: 16, trailingMargin: 16))
+            let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+            content.semanticContentAttribute = rtl ? .forceRightToLeft : .forceLeftToRight
+            content.frame = CGRect(x: 0, y: 0, width: 736, height: 500)
+            content.arrangement = .sideBySide
+            content.layoutIfNeeded()
+            let composition = try XCTUnwrap(descendants(content).compactMap { $0 as? WelcomePageComposition }.first)
+            let title = composition.titleView.convert(composition.titleView.bounds, to: content)
+            let art = media.convert(media.bounds, to: content)
+            XCTAssertEqual(rtl ? content.bounds.maxX - title.maxX : title.minX, 48, accuracy: 0.5)
+            XCTAssertEqual(rtl ? art.minX : content.bounds.maxX - art.maxX, 16, accuracy: 0.5)
+
+            content.arrangement = .stacked
+            content.layoutIfNeeded()
+            XCTAssertEqual(media.convert(media.bounds, to: content).midX, content.bounds.midX, accuracy: 0.5)
+        }
+    }
+
     /// Growing the gap above the title should reuse the media measurement from this pass.
     @MainActor
     func testOneMediaMeasurementPerPageLayout() {
