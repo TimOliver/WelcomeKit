@@ -96,12 +96,15 @@ internal final class WelcomeTitleView: UIView {
 
     // MARK: - Layout
 
-    /// Measures the lines stacked without spacing, matching a single multiline label.
+    /// Report the widest line without shrinking the width used to wrap the heading.
     override func sizeThatFits(_ size: CGSize) -> CGSize {
-        let height = lineLabels.reduce(0) { total, label in
-            total + lineHeight(of: label, width: size.width)
+        var result = CGSize.zero
+        for label in lineLabels {
+            let line = lineSize(of: label, width: size.width)
+            result.width = max(result.width, line.width)
+            result.height += line.height
         }
-        return CGSize(width: size.width, height: height)
+        return result
     }
 
     /// Stacks the lines from the top, each wrapping within the full width.
@@ -111,7 +114,7 @@ internal final class WelcomeTitleView: UIView {
         // Place each line directly below the one before it, at its own wrapped height.
         var y: CGFloat = 0
         for label in lineLabels {
-            let height = lineHeight(of: label, width: bounds.width)
+            let height = lineSize(of: label, width: bounds.width).height
             label.setLayoutFrame(CGRect(x: 0, y: y, width: bounds.width, height: height))
             y += height
         }
@@ -119,8 +122,9 @@ internal final class WelcomeTitleView: UIView {
 
     /// Measures one line, which may itself wrap at large text sizes or narrow widths, rounding its
     /// height up to whole points.
-    private func lineHeight(of label: UILabel, width: CGFloat) -> CGFloat {
-        guard width > 0 else { return 0 }
-        return ceil(label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+    private func lineSize(of label: UILabel, width: CGFloat) -> CGSize {
+        guard width > 0 else { return .zero }
+        let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: size.width, height: ceil(size.height))
     }
 }

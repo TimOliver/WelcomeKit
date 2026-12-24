@@ -564,6 +564,7 @@ final class WelcomeLayoutTests: XCTestCase {
 
         // At the top, the tall page's content runs beneath the footer.
         XCTAssertNotNil(background.effect)
+        XCTAssertTrue(background.clipsToBounds)
         XCTAssertNil(background.mask)
         XCTAssertFalse(background.isUserInteractionEnabled)
 

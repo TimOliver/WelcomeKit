@@ -130,16 +130,25 @@ internal final class WelcomePageComposition: UIView {
         let height: CGFloat
 
         if sideBySide, let mediaView {
-            // Center the pair as a unit. A narrow illustration leaves spare space at the
-            // outer edges of the pair, keeping the gap between the two columns constant.
+            // Center the pair as a unit, sharing any space left by a narrow illustration.
             let gap = min(width, max(0, page.columnLayout.spacing))
             let columns = sideBySideColumns(forWidth: width - gap, mediaView: mediaView)
             let media = mediaSize(.besideText, fitting: CGSize(width: columns.media, height: space.height))
             text = measureText(width: columns.text)
             height = max(text.height, media.height)
             let x = (columns.media - media.width) / 2
-            textOrigin = CGPoint(x: x, y: (height - text.height) / 2)
-            mediaFrame = CGRect(x: x + columns.text + gap, y: (height - media.height) / 2,
+
+            // A wrapped paragraph can leave a wide gutter beside a list. Share the excess
+            // equally between the outer margins without reflowing either column.
+            let inset: CGFloat
+            if mediaView is WelcomeListView, text.hasWrappedBody, optionRows.isEmpty {
+                let excess = max(0, columns.text - text.usedWidth - 24)
+                inset = min(8, floor(min(gap, excess) / 2))
+            } else {
+                inset = 0
+            }
+            textOrigin = CGPoint(x: x + inset, y: (height - text.height) / 2)
+            mediaFrame = CGRect(x: x + columns.text + gap - inset, y: (height - media.height) / 2,
                                 width: media.width, height: media.height)
         } else {
             // Stacked media keeps its natural height. Only spend spare space on the gap,
@@ -184,6 +193,8 @@ internal final class WelcomePageComposition: UIView {
     private struct TextColumn {
         var frames: [(UIView, CGRect)] = []
         var height: CGFloat = 0
+        var usedWidth: CGFloat = 0
+        var hasWrappedBody = false
     }
 
     /// Measures each visible label and row once, retaining its position for this pass only.
@@ -202,6 +213,10 @@ internal final class WelcomePageComposition: UIView {
                 labelWidth = min(width, max(0, maximum))
             }
             let size = label.sizeThatFits(CGSize(width: labelWidth, height: .greatestFiniteMagnitude))
+            column.usedWidth = max(column.usedWidth, size.width)
+            if label === bodyLabel {
+                column.hasWrappedBody = size.height > ceil(bodyLabel.font.lineHeight)
+            }
             let frame = CGRect(x: 0, y: column.height, width: labelWidth, height: labelWidth > 0 ? ceil(size.height) : 0)
             column.frames.append((label, frame))
             column.height = frame.maxY

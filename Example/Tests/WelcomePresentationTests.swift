@@ -674,10 +674,14 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertGreaterThan(topLeftRadius(of: background), 0)
         XCTAssertEqual(topLeftRadius(of: background), topLeftRadius(of: pages))
         let bar: UIVisualEffectView = try find("welcome.footer.background", in: controller.view)
-        XCTAssertFalse(bar.clipsToBounds)
+        XCTAssertTrue(bar.clipsToBounds)
         if #available(iOS 26.0, *) {
             XCTAssertEqual(bar.effectiveRadius(corner: .bottomLeft), topLeftRadius(of: background))
+            XCTAssertEqual(bar.effectiveRadius(corner: .bottomRight), topLeftRadius(of: background))
             XCTAssertEqual(bar.effectiveRadius(corner: .topLeft), 0)
+        } else {
+            XCTAssertEqual(bar.layer.cornerRadius, topLeftRadius(of: background))
+            XCTAssertEqual(bar.layer.maskedCorners, [.layerMinXMaxYCorner, .layerMaxXMaxYCorner])
         }
         XCTAssertEqual(controller.view.backgroundColor?.cgColor.alpha ?? 0, 0)
 

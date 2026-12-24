@@ -102,6 +102,8 @@ internal final class WelcomeControlsView: UIView {
 
         isOpaque = false
         accessibilityIdentifier = "welcome.controls"
+        // Clip just the material to the sheet corners, leaving the controls and zoom unclipped.
+        backgroundView.clipsToBounds = true
         backgroundView.isUserInteractionEnabled = false
         backgroundView.accessibilityIdentifier = "welcome.footer.background"
 
@@ -164,7 +166,7 @@ internal final class WelcomeControlsView: UIView {
         skipButton.frame = frames.skip
         backgroundView.frame = layout.background
         if #unavailable(iOS 26.0) {
-            // Select the two outer corners for the material's radius without masking its contents.
+            // Round the outer edge only, keeping the edge against the page square.
             backgroundView.layer.maskedCorners = layout.isAtTop
                 ? [.layerMinXMinYCorner, .layerMaxXMinYCorner] : [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
         }

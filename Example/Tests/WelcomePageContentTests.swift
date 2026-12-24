@@ -9,6 +9,43 @@ final class WelcomePageContentTests: XCTestCase {
     // MARK: - Media Sizing & Dynamic Type
 
     @MainActor
+    func testWrappedTextAndListMoveInTogetherWithoutReflowing() throws {
+        let page = WelcomePage(id: "import", title: "Add files",
+                               body: "Applications, documents, photographs and music.",
+                               media: .list([WelcomeMediaItem(title: "Files", subtitle: "Browse folders")]),
+                               columnLayout: .init(spacing: 16))
+        let composition = WelcomePageComposition(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        let list = try XCTUnwrap(composition.mediaView as? WelcomeListView)
+        let body = try XCTUnwrap(composition.subviews.compactMap { $0 as? UILabel }.first { !$0.isHidden })
+        let space = CGSize(width: 648, height: 500)
+        // Keep the intended breaks independent of changes to the system font.
+        body.font = .monospacedSystemFont(ofSize: 17, weight: .regular)
+        let measured = composition.layout(in: space, sideBySide: true, applyingFor: nil)
+        let paragraph = body.sizeThatFits(CGSize(width: 320, height: 500))
+        for direction in [UIUserInterfaceLayoutDirection.leftToRight, .rightToLeft] {
+            XCTAssertEqual(composition.layout(in: space, sideBySide: true, applyingFor: direction), measured)
+            let cards = list.convert(list.bounds, to: composition)
+            XCTAssertEqual(body.bounds.width, 320)
+            XCTAssertEqual(body.bounds.height, ceil(paragraph.height))
+            XCTAssertEqual(cards.width, 312)
+            XCTAssertEqual(composition.titleView.frame.minX, body.frame.minX)
+            XCTAssertEqual(direction == .leftToRight ? body.frame.minX : space.width - body.frame.maxX, 8)
+            XCTAssertEqual(direction == .leftToRight ? space.width - cards.maxX : cards.minX, 8)
+            XCTAssertFalse(body.frame.intersects(cards))
+        }
+
+        // A full line takes precedence over white space left by the other lines.
+        body.text = String(repeating: "W", count: 40)
+        _ = composition.layout(in: space, sideBySide: true, applyingFor: .leftToRight)
+        XCTAssertEqual(body.frame.minX, 0)
+        XCTAssertEqual(list.convert(list.bounds, to: composition).maxX, space.width)
+
+        body.text = "Short."
+        _ = composition.layout(in: space, sideBySide: true, applyingFor: .leftToRight)
+        XCTAssertEqual(body.frame.minX, 0)
+    }
+
+    @MainActor
     func testPageColumnSpacingReservesTheSameGapInBothReadingDirections() throws {
         let space = CGSize(width: 672, height: 400)
         let page = WelcomePage(id: "sample", title: "Sample", media: WelcomeMedia { LifecycleMediaView() })
