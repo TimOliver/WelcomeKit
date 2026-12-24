@@ -96,6 +96,10 @@ public final class WelcomeListView: UIView, WelcomeMediaView {
     /// title room to wrap onto just two.
     public var minimumWidthBesideText: CGFloat { 312 }
 
+    /// Bring the rows closer to a wrapped paragraph when it leaves a wide gap.
+    /// Set this to false when creating the list to keep the exact column spacing.
+    public var allowsColumnBalancing = true
+
     /// Measures each row independently so longer descriptions can wrap naturally.
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
         let rowSize = CGSize(width: size.width, height: .greatestFiniteMagnitude)

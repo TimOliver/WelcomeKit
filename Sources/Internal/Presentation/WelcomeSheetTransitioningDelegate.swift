@@ -22,9 +22,8 @@
 
 import UIKit
 
-/// Supplies the flow's own sheet presentation. The system's form sheet only floats on some
-/// devices, and is attached to the bottom edge on others, such as an unfolded iPhone Duo, so the
-/// flow centers itself instead wherever the width is regular.
+/// UIKit can attach a form sheet to the bottom edge even at regular widths.
+/// This presentation keeps the flow centred whenever there is room for a floating sheet.
 @MainActor
 internal final class WelcomeSheetTransitioningDelegate: NSObject, UIViewControllerTransitioningDelegate {
 

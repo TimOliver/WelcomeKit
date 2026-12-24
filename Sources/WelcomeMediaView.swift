@@ -32,7 +32,7 @@ public enum WelcomeMediaPlacement: Sendable {
     case besideText
 }
 
-/// A view displayed above a page's text. Conforming views measure themselves for the
+/// A view displayed above or beside a page's text. Conforming views measure themselves for the
 /// available space and can respond when their page becomes active or inactive.
 /// WelcomeKit assigns the view's frame; the view lays out its own children in `layoutSubviews()`.
 @MainActor
@@ -74,6 +74,11 @@ public protocol WelcomeMediaView: UIView {
     /// The default implementation returns zero, which keeps the usual split.
     var minimumWidthBesideText: CGFloat { get }
 
+    /// Whether a wrapped plain-text paragraph can share its unused trailing space between the outer margins.
+    /// This moves the two columns towards each other by up to 8 points each without changing
+    /// their widths. Pages with switch rows keep their full gap. Only lists opt in by default.
+    var allowsColumnBalancing: Bool { get }
+
     /// Called after the view's page settles while the controller is visible.
     /// Use this to start playback or animations. The default implementation does nothing.
     func didBecomeActive()
@@ -91,7 +96,7 @@ public protocol WelcomeMediaView: UIView {
     /// The default implementation does nothing, leaving the view without an entrance.
     func prepareForEntrance()
 
-    /// Called once per presentation of the flow, as the view's page first comes into view, to
+    /// Called once for a prepared view, as its page first comes into view, to
     /// reveal the content hidden by `prepareForEntrance()`. While the user drags, that's once
     /// 60% of the page is on screen, even if they then let it slide back. A released swipe,
     /// Continue, or Back calls it about 80% of the way through the page's travel, and a page
@@ -107,7 +112,7 @@ public protocol WelcomeMediaView: UIView {
     func playEntrance(reducingMotion: Bool)
 }
 
-/// Default values for the WelcomeMediaView protocol
+/// Default sizing and lifecycle behaviour for static media.
 public extension WelcomeMediaView {
 
     /// Takes the full width, measuring the view with an unbounded height at that width.
@@ -123,6 +128,9 @@ public extension WelcomeMediaView {
 
     /// Accepts the default column width without requesting more room from the text.
     var minimumWidthBesideText: CGFloat { 0 }
+
+    /// Preserve the requested spacing unless the media opts in.
+    var allowsColumnBalancing: Bool { false }
 
     /// Static media has no playback to start when its page settles.
     func didBecomeActive() {}

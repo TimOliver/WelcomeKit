@@ -40,13 +40,13 @@ public struct WelcomeMediaItem {
     /// A short description beneath the title, or `nil` for none.
     public var subtitle: String?
 
-    /// The image illustrating the item, or `nil` for none. Template images, such as SF Symbols,
-    /// are drawn in the item's tint.
+    /// The image illustrating the item, or `nil` for none. Grids tint template images with
+    /// the item's accent color. Lists draw them in white. Original images keep their colors.
     public var image: UIImage?
 
-    /// The item's accent color, or `nil` for the default. A grid draws its image in this color,
-    /// defaulting to the appearance's body color. A list fills the tile behind its image with
-    /// it, defaulting to the flow's tint color, and draws the image in white.
+    /// The item's accent color, or `nil` for the default. A grid uses it for template images,
+    /// defaulting to the appearance's body color. A list uses it for the tile behind the
+    /// image, defaulting to the flow's tint color.
     public var tintColor: UIColor?
 
     // MARK: - Creation

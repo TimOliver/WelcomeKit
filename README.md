@@ -77,6 +77,8 @@ let page = WelcomePage(
 
 Omitting `verticalMargin` keeps the adaptive top and bottom spacing. Use `columnLayout` to adjust the margins and gap when the artwork sits beside the text. Back, Skip and the footer keep their own clearances.
 
+When a plain paragraph wraps beside a list, WelcomeKit can move both columns inward by up to 8 points each without changing either width. Set `allowsColumnBalancing` to `false` when creating a `WelcomeListView` to keep the exact gap. Custom media can opt in by returning `true` for the same property. Pages with switches always keep their full gap.
+
 ## App icons and card colors
 
 Pass a square image from your asset catalog to `WelcomeMedia.appIcon`. WelcomeKit rounds its corners, adds a soft shadow in Light Mode and uses the flow’s tint for a glow in Dark Mode. Set `glowColor` to give the icon its own color. The icon is decorative by default. Supply an `accessibilityLabel` if the heading doesn’t already describe it.

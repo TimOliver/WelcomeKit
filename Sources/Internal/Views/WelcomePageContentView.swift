@@ -48,8 +48,7 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Layout Constants
 
-    /// The usual space between the content and each side of the visible region. The controller aligns
-    /// the controls beneath the content with it. Roomy sheets use wider `margins`.
+    /// Default side margin for standard pages. A page's overrides don't move the shared controls.
     nonisolated static let horizontalMargin: CGFloat = 32
 
     /// The share of the spare vertical space placed above content that fits without scrolling.
@@ -105,8 +104,7 @@ internal final class WelcomePageContentView: UIView {
         static let roomySheet = Margins(horizontal: 56, vertical: 56)
     }
 
-    /// The space this page keeps around its content. The controller chooses it for its presentation,
-    /// and measures the sheet with the same margins.
+    /// The presentation's default margins. Measurement and layout apply the same page overrides.
     var margins = Margins.standard {
         didSet {
             guard margins != oldValue else { return }
@@ -277,6 +275,32 @@ internal final class WelcomePageContentView: UIView {
         // The scroll view fills the whole page, so content can scroll beneath the controls.
         scrollView.frame = bounds
 
+        let (compositionFrame, containerHeight) = layoutContent()
+
+        // A resize interrupts a running entrance, but leaves a prepared page hidden.
+        if composition.bounds.size != compositionFrame.size, entranceAnimator.isAnimating {
+            entranceAnimator.finish()
+        }
+
+        // Apply the content's resting frame, and let the scroll view cover the whole container.
+        composition.frame = compositionFrame
+        scrollView.contentSize = CGSize(width: bounds.width, height: containerHeight)
+
+        // Keep a previous scroll position valid after rotation or a smaller text setting.
+        // Leave active gestures alone so the scroll view retains its normal rubber banding.
+        if !scrollView.isDragging && !scrollView.isDecelerating {
+            let maximumOffset = max(0, containerHeight - scrollView.bounds.height)
+            let offset = min(max(0, scrollView.contentOffset.y), maximumOffset)
+            scrollView.contentOffset = CGPoint(x: 0, y: offset)
+        }
+
+        // A resize or text size change can move the content's bottom without scrolling.
+        onContentPositionChange?()
+    }
+
+    /// Lay out the elements before testing their clearance against Back and Skip.
+    /// The resting frame and scrollable height are independent of the current scroll offset.
+    private func layoutContent() -> (frame: CGRect, scrollHeight: CGFloat) {
         // Lay out within the region left uncovered by the controller's bar, footer, and safe area.
         let contentInsets = geometry.contentInsets
         let visibleBounds = bounds.inset(by: contentInsets)
@@ -305,39 +329,17 @@ internal final class WelcomePageContentView: UIView {
 
         // Make the container at least the page's height, and tall enough to scroll the padded content clear.
         let verticalInsets = contentInsets.top + contentInsets.bottom
-        var containerHeight = max(bounds.height, contentHeight + padding * 2 + verticalInsets)
+        let containerHeight = max(bounds.height, contentHeight + padding * 2 + verticalInsets)
 
         // Place the content within the container's spare height, never nearer the controls than the padding.
         let spareHeight = containerHeight - verticalInsets - contentHeight
         let offset = max(padding, spareHeight * positionRatio)
-        var compositionFrame = CGRect(x: compositionX, y: contentInsets.top + offset,
+        let compositionFrame = CGRect(x: compositionX, y: contentInsets.top + offset,
                                       width: size.width, height: contentHeight)
 
-        // A page beneath a navigation row may move up into it rather than scroll.
-        if let navigationRow = geometry.navigationRow {
-            (compositionFrame, containerHeight) = position(compositionFrame, containerHeight: containerHeight,
-                                                           below: navigationRow, padding: padding)
-        }
-
-        // A resize interrupts a running entrance, but leaves a prepared page hidden.
-        if composition.bounds.size != compositionFrame.size, entranceAnimator.isAnimating {
-            entranceAnimator.finish()
-        }
-
-        // Apply the content's resting frame, and let the scroll view cover the whole container.
-        composition.frame = compositionFrame
-        scrollView.contentSize = CGSize(width: bounds.width, height: containerHeight)
-
-        // Keep a previous scroll position valid after rotation or a smaller text setting.
-        // Leave active gestures alone so the scroll view retains its normal rubber banding.
-        if !scrollView.isDragging && !scrollView.isDecelerating {
-            let maximumOffset = max(0, containerHeight - scrollView.bounds.height)
-            let offset = min(max(0, scrollView.contentOffset.y), maximumOffset)
-            scrollView.contentOffset = CGPoint(x: 0, y: offset)
-        }
-
-        // A resize or text size change can move the content's bottom without scrolling.
-        onContentPositionChange?()
+        // If the content clears the buttons, it can share the navigation row.
+        guard let row = geometry.navigationRow else { return (compositionFrame, containerHeight) }
+        return position(compositionFrame, containerHeight: containerHeight, below: row, padding: padding)
     }
 
     /// Keeps the content below the navigation row's top, and lets a page that would scroll rise

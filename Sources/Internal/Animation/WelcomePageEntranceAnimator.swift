@@ -111,45 +111,48 @@ internal final class WelcomePageEntranceAnimator {
         let span = duration + stagger * Double(elements.count - 1)
 
         for (index, element) in elements.enumerated() {
-            let delay = Double(index) * stagger
-
-            // Reduce Motion may have been enabled during the delay. Clear any prepared
-            // movement and blur while the element is still invisible.
-            if reducesMotion {
-                element.transform = .identity
-                element.blurRadius = 0
-            }
-
-            let fade = UIViewPropertyAnimator(duration: duration, curve: .linear) {
-                element.alpha = 1
-            }
-            fade.startAnimation(afterDelay: delay)
-            animators.append(fade)
-            guard !reducesMotion else { continue }
-
-            // Let the blur clear alongside the fade, before the spring settles.
-            element.setBlurRadiusAnimated(radius: 0, duration: duration, delay: delay)
-
-            // The spring outlasts the fade, leaving a little movement after the element is legible.
-            // An element with nothing to move, such as with no travel, gets no rise: UIKit finishes
-            // an animator with nothing to animate at once, which would end the entrance early.
-            guard element.transform != .identity else { continue }
-            let rise = UIViewPropertyAnimator(duration: duration * Self.riseDurationMultiplier,
-                                              dampingRatio: 1) {
-                element.transform = .identity
-            }
-            rise.startAnimation(afterDelay: delay)
-            animators.append(rise)
+            reveal(element, duration: duration, delay: Double(index) * stagger, reducesMotion: reducesMotion)
         }
 
-        // The last element starts last, and its rise, when it has one, outlasts its fade, so the
-        // last animator is the last to finish; with motion reduced the fades finish together.
-        // Once it has, remove the remaining transient state and release the element references.
+        // With Reduce Motion all fades end together. Otherwise the last element
+        // settles last. Release every element once the entrance has finished.
         animators.last?.addCompletion { [weak self] _ in
             self?.finish()
         }
 
         return span
+    }
+
+    /// Reveal a single element. Register the fade before the longer spring so the
+    /// final animator owns cleanup, even when there is no movement to animate.
+    private func reveal(_ element: UIView, duration: TimeInterval, delay: TimeInterval, reducesMotion: Bool) {
+        // Reduce Motion may have been enabled during the delay. Clear any prepared
+        // movement and blur while the element is still invisible.
+        if reducesMotion {
+            element.transform = .identity
+            element.blurRadius = 0
+        }
+
+        let fade = UIViewPropertyAnimator(duration: duration, curve: .linear) {
+            element.alpha = 1
+        }
+        fade.startAnimation(afterDelay: delay)
+        animators.append(fade)
+        guard !reducesMotion else { return }
+
+        // Let the blur clear alongside the fade, before the spring settles.
+        element.setBlurRadiusAnimated(radius: 0, duration: duration, delay: delay)
+
+        // The spring outlasts the fade, leaving a little movement after the element is legible.
+        // An element with nothing to move, such as with no travel, gets no rise: UIKit finishes
+        // an animator with nothing to animate at once, which would end the entrance early.
+        guard element.transform != .identity else { return }
+        let rise = UIViewPropertyAnimator(duration: duration * Self.riseDurationMultiplier,
+                                          dampingRatio: 1) {
+            element.transform = .identity
+        }
+        rise.startAnimation(afterDelay: delay)
+        animators.append(rise)
     }
 
     // MARK: - Cleanup

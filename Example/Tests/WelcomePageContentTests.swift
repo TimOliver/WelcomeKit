@@ -12,7 +12,7 @@ final class WelcomePageContentTests: XCTestCase {
     func testStackedPageOverridesMarginsAndAdaptsTheGapWithoutChangingColumns() throws {
         let media = LifecycleMediaView()
         let page = WelcomePage(id: "sample", title: "Sample", media: WelcomeMedia { media },
-                               stackedLayout: .init(horizontalMargin: 16, verticalMargin: 12, mediaSpacing: 19...30))
+                               stackedLayout: .init(horizontalMargin: 16.25, verticalMargin: 12, mediaSpacing: 19...30))
         let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
         content.margins = .roomySheet
         let composition = try XCTUnwrap(descendants(content).compactMap { $0 as? WelcomePageComposition }.first)
@@ -20,8 +20,8 @@ final class WelcomePageContentTests: XCTestCase {
         content.frame = CGRect(x: 0, y: 0, width: 390, height: 120)
         content.layoutIfNeeded()
         let art = media.convert(media.bounds, to: content)
-        XCTAssertEqual(art.minX, 16)
-        XCTAssertEqual(art.width, 358)
+        XCTAssertEqual(art.minX, 16.25)
+        XCTAssertEqual(art.width, 357.5, "Rounding must not take the media past its trailing margin")
         XCTAssertEqual(art.minY, 12)
         XCTAssertEqual(composition.titleView.frame.minY - media.bounds.height, 19)
         XCTAssertEqual(scroll.contentSize.height - composition.frame.maxY, 12)
@@ -77,6 +77,11 @@ final class WelcomePageContentTests: XCTestCase {
             XCTAssertFalse(body.frame.intersects(cards))
         }
 
+        list.allowsColumnBalancing = false
+        _ = composition.layout(in: space, sideBySide: true, applyingFor: .leftToRight)
+        XCTAssertEqual(list.convert(list.bounds, to: composition).minX - body.frame.maxX, 16)
+        list.allowsColumnBalancing = true
+
         // A full line takes precedence over white space left by the other lines.
         body.text = String(repeating: "W", count: 40)
         _ = composition.layout(in: space, sideBySide: true, applyingFor: .leftToRight)
@@ -86,6 +91,35 @@ final class WelcomePageContentTests: XCTestCase {
         body.text = "Short."
         _ = composition.layout(in: space, sideBySide: true, applyingFor: .leftToRight)
         XCTAssertEqual(body.frame.minX, 0)
+    }
+
+    @MainActor
+    func testCustomMediaBalancesOnlyWrappedPlainTextWithoutOptions() {
+        final class Illustration: UIView, WelcomeMediaView {
+            var allowsColumnBalancing: Bool { true }
+            func preferredSize(fitting size: CGSize, placement: WelcomeMediaPlacement) -> CGSize {
+                CGSize(width: size.width, height: 120)
+            }
+        }
+
+        func textInset(_ page: WelcomePage) -> CGFloat {
+            let content = WelcomePageComposition(page: page, appearance: WelcomeAppearance()) { _, _ in }
+            _ = content.layout(in: CGSize(width: 700, height: 500), sideBySide: true, applyingFor: .leftToRight)
+            return content.titleView.frame.minX
+        }
+        var page = WelcomePage(id: "layout", title: "Title", body: "A paragraph that wraps across multiple lines.",
+                               media: WelcomeMedia { LifecycleMediaView() }, maximumBodyWidth: 160)
+        XCTAssertEqual(textInset(page), 0, "Custom media keeps the requested spacing by default")
+        page.media = WelcomeMedia { Illustration() }
+        XCTAssertEqual(textInset(page), 8)
+        page.options = [WelcomeOption(id: "choice", title: "An option")]
+        XCTAssertEqual(textInset(page), 0)
+        page.options = []
+
+        let line = NSMutableAttributedString(string: "One line")
+        line.addAttribute(.font, value: UIFont.systemFont(ofSize: 40), range: NSRange(location: 4, length: 4))
+        page.body = .attributed(line)
+        XCTAssertEqual(textInset(page), 0, "A tall font on one line does not indicate wrapping")
     }
 
     @MainActor

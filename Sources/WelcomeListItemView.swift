@@ -62,14 +62,7 @@ public final class WelcomeListItemView: UIView {
         labels = WelcomeLabelPair(item: item, appearance: appearance, subtitleStyle: .subheadline)
         super.init(frame: .zero)
 
-        // Draw the image in white, centered on its tile at a consistent symbol size.
-        tileView.image = item.image
-        tileView.isHidden = item.image == nil
-        tileView.tintColor = .white
-        tileView.contentMode = .center
-        tileView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
-        tileView.layer.cornerRadius = 12
-        updateTileColor()
+        configureTile(image: item.image)
 
         [tileView, labels.title, labels.detail].forEach(addSubview)
 
@@ -84,7 +77,25 @@ public final class WelcomeListItemView: UIView {
         fatalError("Use init(item:appearance:)")
     }
 
-    // MARK: - Tint
+    // MARK: - Image Tile
+
+    /// Use a consistent symbol size and keep small artwork at its natural size.
+    /// Scale larger images down to fit the rounded tile.
+    private func configureTile(image: UIImage?) {
+        tileView.isHidden = image == nil
+        guard let image else { return }
+        tileView.image = image
+        tileView.tintColor = .white
+        tileView.layer.cornerRadius = 12
+        tileView.clipsToBounds = true
+        tileView.contentMode = .center
+        if image.isSymbolImage {
+            tileView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
+        } else if max(image.size.width, image.size.height) > Self.tileSize {
+            tileView.contentMode = .scaleAspectFit
+        }
+        updateTileColor()
+    }
 
     /// Keeps an untinted item's tile in step with the flow's tint color.
     public override func tintColorDidChange() {

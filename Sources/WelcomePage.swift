@@ -23,8 +23,8 @@
 import UIKit
 
 /// A page in a welcome flow, with an identity independent of its position.
-/// Every page shares one layout: optional media, a heading, optional body and caption
-/// text, and any number of independently selectable switch options beneath the text.
+/// A page has a heading, optional body and caption text, and any number of independently
+/// selectable switches. Media can appear above the text or in a column beside it.
 /// Break the heading with `\n` to place its lines yourself; on the first page, each line
 /// of the heading also arrives separately in the entrance animation.
 @MainActor
@@ -45,7 +45,7 @@ public struct WelcomePage {
     /// Optional supporting text displayed below the body in the caption style.
     public var caption: WelcomeText?
 
-    /// Optional custom media displayed above the page's text.
+    /// Optional media displayed above or beside the page's text.
     public var media: WelcomeMedia?
 
     /// Switch options displayed below the text, in order. Option IDs must be unique within the flow.
@@ -85,13 +85,14 @@ public struct WelcomePage {
     public struct ColumnLayout: Equatable, Sendable {
         /// Space before the text column, inside the safe area.
         public var leadingMargin: CGFloat
-        /// Space between the text and media columns.
+        /// Preferred space between columns. Media that allows column balancing can use
+        /// up to 16 points of this gap to bring the columns closer after text wraps.
         public var spacing: CGFloat
         /// Space after the media column, inside the safe area.
         public var trailingMargin: CGFloat
 
-        /// The margins follow the reading direction. The default layout keeps 32 points
-        /// at each edge and 40 points between the columns.
+        /// The margins follow the reading direction. The default layout reserves 32 points
+        /// at each edge and a preferred gap of 40 points between the columns.
         public init(leadingMargin: CGFloat = 32, spacing: CGFloat = 40, trailingMargin: CGFloat = 32) {
             self.leadingMargin = leadingMargin
             self.spacing = spacing
@@ -109,7 +110,7 @@ public struct WelcomePage {
     ///     translator chooses the breaks so the lines read naturally in each language.
     ///   - body: Supporting body text. Defaults to `nil`, omitting the body label.
     ///   - caption: Additional caption text. Defaults to `nil`, omitting the caption label.
-    ///   - media: Custom media displayed above the text. Defaults to `nil`.
+    ///   - media: Media displayed above or beside the text. Defaults to `nil`.
     ///   - options: Switch options displayed below the text, in order. Option IDs must be
     ///     unique across every page in the flow. Defaults to none.
     ///   - maximumBodyWidth: The widest the body text may grow, in points. Defaults to `nil`,

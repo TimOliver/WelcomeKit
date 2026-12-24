@@ -157,8 +157,8 @@ internal struct WelcomeSheetLayout: Equatable {
     @MainActor
     func measuredSize(pages: [WelcomePageContentView], controls: WelcomeControlsView,
                       maximumContentWidth: CGFloat) -> CGSize {
-        // Find the sheet's width from the content width and its margins, within the space available.
-        // The pages lay out with these same margins once the sheet takes this size.
+        // Use the presentation's margins to size the shared sheet. Each page can override
+        // its margins within that width without changing the frame of neighbouring pages.
         let margins = pageMargins
         let width = width(forContentWidth: max(1, maximumContentWidth), horizontalMargin: margins.horizontal)
 

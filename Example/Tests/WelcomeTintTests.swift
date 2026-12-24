@@ -6,6 +6,42 @@ import XCTest
 final class WelcomeTintTests: XCTestCase {
 
     @MainActor
+    func testListTilesFitLargeArtworkWithoutEnlargingSmallImagesOrSymbols() throws {
+        func tile(for image: UIImage) throws -> UIImageView {
+            let item = WelcomeMediaItem(title: "Artwork", image: image, tintColor: .purple)
+            let row = WelcomeListItemView(item: item, appearance: WelcomeAppearance())
+            row.frame.size = row.sizeThatFits(CGSize(width: 320, height: 200))
+            row.layoutIfNeeded()
+            return try XCTUnwrap(row.subviews.compactMap { $0 as? UIImageView }.first)
+        }
+
+        let symbol = try XCTUnwrap(UIImage(systemName: "folder.fill"))
+        let icon = try tile(for: symbol.withRenderingMode(.alwaysTemplate))
+        XCTAssertEqual(icon.contentMode, .center)
+        XCTAssertNotNil(icon.preferredSymbolConfiguration)
+        XCTAssertEqual(icon.tintColor, .white)
+        XCTAssertEqual(icon.backgroundColor, .purple)
+
+        let cases: [(CGSize, UIView.ContentMode)] = [
+            (CGSize(width: 16, height: 16), .center),
+            (CGSize(width: 160, height: 32), .scaleAspectFit),
+            (CGSize(width: 32, height: 160), .scaleAspectFit)
+        ]
+        for (size, mode) in cases {
+            let image = UIGraphicsImageRenderer(size: size).image { context in
+                UIColor.orange.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+            let artwork = try tile(for: image.withRenderingMode(.alwaysOriginal))
+            XCTAssertEqual(artwork.bounds.size, CGSize(width: 44, height: 44))
+            XCTAssertEqual(artwork.contentMode, mode)
+            XCTAssertEqual(artwork.image?.renderingMode, .alwaysOriginal)
+            XCTAssertTrue(artwork.clipsToBounds)
+            XCTAssertGreaterThan(artwork.layer.cornerRadius, 0)
+        }
+    }
+
+    @MainActor
     func testDefaultTintFollowsTheHostAfterPreloadingAndAcrossPageChanges() throws {
         // Create two host tints and a flow with no tint of its own.
         let firstTint = UIColor(red: 0.55, green: 0.18, blue: 0.75, alpha: 1)

@@ -22,8 +22,8 @@
 
 import UIKit
 
-/// Creates the media view displayed above a page's text.
-/// The factory runs once per page for each presentation of the flow.
+/// Creates the media view displayed above or beside a page's text.
+/// A controller builds each page once and reuses its media when the page reappears.
 @MainActor
 public struct WelcomeMedia {
 
@@ -35,7 +35,7 @@ public struct WelcomeMedia {
     // MARK: - Creation
 
     /// Creates a media configuration from a view factory.
-    /// - Parameter makeView: Returns the configured media view. Called once for each presentation of the page.
+    /// - Parameter makeView: Returns a fresh view when the controller builds the page.
     public init(_ makeView: @escaping () -> any WelcomeMediaView) {
         factory = { _ in makeView() }
     }
@@ -43,8 +43,7 @@ public struct WelcomeMedia {
     /// Creates a media configuration whose view is styled from the flow's appearance, as the
     /// built-in media is. Use this to build a `WelcomeGridView` or `WelcomeListView` with your
     /// own content, or any media that should match the flow's colors.
-    /// - Parameter makeView: Returns the configured media view for the flow's appearance. Called
-    ///   once for each presentation of the page.
+    /// - Parameter makeView: Returns a fresh view with the flow's appearance when the controller builds the page.
     public init(styledBy makeView: @escaping (WelcomeAppearance) -> any WelcomeMediaView) {
         factory = makeView
     }
@@ -58,7 +57,7 @@ public struct WelcomeMedia {
 
     /// Creates an aspect-fit image view whose height follows the image's natural aspect ratio.
     /// - Parameters:
-    ///   - image: The image to display above the page's text.
+    ///   - image: The image to display above or beside the page's text.
     ///   - accessibilityLabel: The image's spoken description. Defaults to `nil`, treating the image as decorative.
     /// - Returns: A media configuration that creates and sizes an image view for the page.
     public static func image(_ image: UIImage, accessibilityLabel: String? = nil) -> WelcomeMedia {
@@ -90,7 +89,7 @@ public struct WelcomeMedia {
     /// reading order. As the page first arrives, the cards zoom and fade in, starting
     /// from the leading corner and spreading across the grid in a diagonal wave.
     /// The cards use the appearance's secondary background color, with titles in its title
-    /// color and subtitles and untinted images in its body color.
+    /// color and subtitles in its body color. Template images use the item's tint or the body color.
     /// - Parameters:
     ///   - items: The cards to display, in reading order.
     ///   - columns: How many cards sit side by side. Defaults to 2. Rows hold this many cards,

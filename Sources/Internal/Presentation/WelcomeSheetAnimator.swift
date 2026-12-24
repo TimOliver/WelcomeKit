@@ -71,7 +71,7 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
     // MARK: - Creation
 
-    /// Whether this animates the flow in, rather than out.
+    /// True on arrival, false on dismissal.
     private let isPresenting: Bool
 
     private let timing: Timing
@@ -91,7 +91,6 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
 
     /// Animates the rounded surface and restores the original layer state on completion or cancellation.
     func animateTransition(using context: any UIViewControllerContextTransitioning) {
-        // Find the flow's controller and view, whichever direction it's moving.
         let key: UITransitionContextViewControllerKey = isPresenting ? .to : .from
         guard let controller = context.viewController(forKey: key),
               let view = context.view(forKey: isPresenting ? .to : .from) ?? controller.view else {
@@ -99,11 +98,10 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
             return
         }
 
-        // Gather the shared values both directions of the animation use.
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
         let container = context.containerView
 
-        // An arriving flow is added to the container at its final frame and laid out before animating.
+        // Resolve the arriving sheet's final shape before the zoom begins.
         if isPresenting {
             view.frame = context.finalFrame(for: controller)
             container.addSubview(view)
@@ -115,67 +113,65 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         let originalGroupOpacity = layer.allowsGroupOpacity
         let flow = controller as? WelcomeViewController
         flow?.isZooming = !reducesMotion
-        let departingView = isPresenting || reducesMotion ? nil : view
+        let corners = reducesMotion ? [] : legacyCornerSurfaces(of: flow, view: view, in: container)
+        let blursOnDismissal = !isPresenting && !reducesMotion
 
-        // Older UIKit needs explicit corner animations only for full-screen zooms.
-        let corners: [UIView]
-        if #unavailable(iOS 26.0), !reducesMotion, view.frame == container.bounds, view.safeAreaInsets.bottom > 0 {
-            corners = flow?.roundedSurfaces ?? []
-        } else {
-            corners = []
-        }
-
-        // Start an arriving flow hidden, or prepare a departing one for a clean fade.
-        if isPresenting {
-            view.alpha = 0
-        } else {
-            // Composite overlapping artwork and controls together before applying the fade.
-            layer.allowsGroupOpacity = true
-        }
-
-        // Restore the persistent hierarchy on success and cancellation alike. The same flow
-        // may appear again after an interrupted presentation or a cancelled dismissal.
+        // Restore the persistent hierarchy even when UIKit cancels a transition.
         let completion = { [isPresenting] in
-            // Remove whichever views don't belong on screen after this outcome.
+            // A cancelled arrival and a completed dismissal both leave the flow off screen.
             let completed = !context.transitionWasCancelled
             if isPresenting != completed {
                 view.removeFromSuperview()
             }
 
-            // Return the animated view to its original state before handing control back to UIKit.
-            if let departingView {
-                departingView.blurRadius = 0
+            if blursOnDismissal {
+                view.blurRadius = 0
                 layer.removeAnimation(forKey: "transform")
                 for surface in corners { surface.layer.removeAnimation(forKey: "cornerRadius") }
             }
             flow?.isZooming = false
             view.alpha = originalAlpha
-            if !isPresenting {
-                layer.allowsGroupOpacity = originalGroupOpacity
-            }
+            if !isPresenting { layer.allowsGroupOpacity = originalGroupOpacity }
             context.completeTransition(completed)
         }
 
-        // The fade runs at a constant rate either way, and finishes before the zoom settles.
-        let fade = UIViewPropertyAnimator(duration: timing.fadeDuration, curve: .linear) { [isPresenting] in
-            view.alpha = isPresenting ? originalAlpha : 0
+        // Only an arriving zoom waits for its spring. Dismissal and Reduce Motion finish
+        // as soon as the fade ends so UIKit can release the modal container.
+        let waitsForZoom = isPresenting && !reducesMotion
+        animateFade(on: view, blurring: blursOnDismissal, completion: waitsForZoom ? nil : completion)
+        if !reducesMotion {
+            animateZoom(on: view, cornerSurfaces: corners, completion: waitsForZoom ? completion : nil)
         }
+    }
 
-        // Let UIKit remove the modal container as soon as it stops drawing over the app.
-        // Reduce Motion uses only the fade in either direction.
-        if !isPresenting || reducesMotion {
-            fade.addCompletion { _ in completion() }
+    /// Only older UIKit needs an explicit corner animation during a full-screen zoom.
+    private func legacyCornerSurfaces(of flow: WelcomeViewController?, view: UIView, in container: UIView) -> [UIView] {
+        guard #unavailable(iOS 26.0), view.frame == container.bounds, view.safeAreaInsets.bottom > 0 else { return [] }
+        return flow?.roundedSurfaces ?? []
+    }
+
+    /// Fade the whole surface together, softening the departing sheet when motion is enabled.
+    private func animateFade(on view: UIView, blurring: Bool, completion: (() -> Void)?) {
+        let targetAlpha = isPresenting ? view.alpha : 0
+        if isPresenting {
+            view.alpha = 0
+        } else {
+            // Composite overlapping artwork and controls together before applying the fade.
+            view.layer.allowsGroupOpacity = true
         }
-        // The transparent parent lets the blur spread beyond the rounded background.
-        departingView?.setBlurRadiusAnimated(radius: Self.dismissalBlurRadius,
-                                            duration: timing.fadeDuration, timing: .linear)
+        let fade = UIViewPropertyAnimator(duration: timing.fadeDuration, curve: .linear) {
+            view.alpha = targetAlpha
+        }
+        if let completion { fade.addCompletion { _ in completion() } }
+        if blurring {
+            // The transparent parent lets the blur spread beyond the rounded background.
+            view.setBlurRadiusAnimated(radius: Self.dismissalBlurRadius, duration: timing.fadeDuration, timing: .linear)
+        }
         fade.startAnimation()
-        guard !reducesMotion else { return }
-        animateZoom(on: view, cornerSurfaces: corners, completion: completion)
     }
 
     /// Run the full spring on arrival. On dismissal the fade owns completion and stops the sheet's zoom.
-    private func animateZoom(on view: UIView, cornerSurfaces: [UIView], completion: @escaping () -> Void) {
+    private func animateZoom(on view: UIView, cornerSurfaces: [UIView], completion: (() -> Void)?) {
         // UIKit can cut a spring with initial velocity short. Drive both transforms directly
         // with Core Animation so the flow keeps moving in step with the backdrop.
         let originalTransform = view.transform
@@ -188,9 +184,9 @@ internal final class WelcomeSheetAnimator: NSObject, UIViewControllerAnimatedTra
         zoom.toValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(end))
 
         CATransaction.begin()
-        if isPresenting { CATransaction.setCompletionBlock(completion) }
+        if let completion { CATransaction.setCompletionBlock(completion) }
         // Keep the model at full size so UIKit resolves concentric corners against the window
-        // even as the presentation layer shrinks. The view is fully transparent by the end.
+        // even as the presentation layer shrinks. A departing view fades out before the zoom ends.
         view.layer.add(zoom, forKey: "transform")
 
         // Older UIKit has no window corner geometry. Estimate rounding from the bottom inset

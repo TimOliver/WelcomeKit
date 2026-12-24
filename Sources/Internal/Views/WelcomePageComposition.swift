@@ -110,67 +110,76 @@ internal final class WelcomePageComposition: UIView {
 
     // MARK: - Measurement and Layout
 
-    /// Fits the composition inside the page margins. A sheet offers unbounded height and
-    /// passes nil to measure without moving any views. For display the page supplies
-    /// its own reading direction because a semantic override need not reach subviews.
-    func layout(in space: CGSize, sideBySide: Bool, applyingFor direction: UIUserInterfaceLayoutDirection?) -> CGSize {
-        let width = sideBySide ? min(space.width, Self.maximumSideBySideWidth)
-                               : min(space.width, max(1, appearance.maximumContentWidth))
+    /// Resting geometry in reading order, shared by sheet measurement and on-screen layout.
+    private struct Layout {
+        let size: CGSize
         let text: TextColumn
         let textOrigin: CGPoint
         let mediaFrame: CGRect
-        let height: CGFloat
+    }
 
+    /// A sheet measures with an unlimited height and no direction. Only the display pass
+    /// places views, using the page's reading direction even if the media overrides its own.
+    func layout(in space: CGSize, sideBySide: Bool, applyingFor direction: UIUserInterfaceLayoutDirection?) -> CGSize {
+        let layout: Layout
         if sideBySide, let mediaView {
-            // Center the pair as a unit, sharing any space left by a narrow illustration.
-            let gap = min(width, max(0, page.columnLayout.spacing))
-            let columns = sideBySideColumns(forWidth: width - gap, mediaView: mediaView)
-            let media = mediaSize(.besideText, fitting: CGSize(width: columns.media, height: space.height))
-            text = measureText(width: columns.text)
-            height = max(text.height, media.height)
-            let x = (columns.media - media.width) / 2
-
-            // A wrapped paragraph can leave a wide gutter beside a list. Share the excess
-            // equally between the outer margins without reflowing either column.
-            let inset: CGFloat
-            if mediaView is WelcomeListView, text.hasWrappedBody, optionRows.isEmpty {
-                let excess = max(0, columns.text - text.usedWidth - 24)
-                inset = min(8, floor(min(gap, excess) / 2))
-            } else {
-                inset = 0
-            }
-            textOrigin = CGPoint(x: x + inset, y: (height - text.height) / 2)
-            mediaFrame = CGRect(x: x + columns.text + gap - inset, y: (height - media.height) / 2,
-                                width: media.width, height: media.height)
+            layout = columnLayout(in: space, mediaView: mediaView)
         } else {
-            // Stacked media keeps its natural height. Only spend spare space on the gap,
-            // so a roomier gap can never cause scrolling or consume the page's padding.
-            let media = mediaSize(.aboveText, fitting: CGSize(width: width, height: .greatestFiniteMagnitude))
-            text = measureText(width: width)
-            let remaining = space.height - media.height - text.height
-            let spacing = page.stackedLayout.mediaSpacing
-            let gap = mediaView == nil ? 0 : max(0, min(spacing.upperBound, max(spacing.lowerBound, remaining)))
-            mediaFrame = CGRect(origin: .zero, size: media)
-            textOrigin = CGPoint(x: 0, y: media.height + gap)
-            height = textOrigin.y + text.height
+            layout = stackedLayout(in: space)
         }
+        guard let direction else { return layout.size }
 
-        let size = CGSize(width: width, height: height)
-        guard let direction else { return size }
-
-        // Mirror once in composition coordinates. This aligns a short description and
-        // narrow media with the leading edge of the heading in either reading direction.
-        let container = CGRect(origin: .zero, size: size)
+        // Mirror once, after both columns and the gaps between them have been measured.
+        let container = CGRect(origin: .zero, size: layout.size)
         let rtl = direction == .rightToLeft
         if let mediaContainer {
-            mediaContainer.setLayoutFrame(mediaFrame.mirrored(in: container, when: rtl))
+            mediaContainer.setLayoutFrame(layout.mediaFrame.mirrored(in: container, when: rtl))
             mediaView?.setLayoutFrame(mediaContainer.bounds)
         }
-        for (view, frame) in text.frames {
-            let placed = frame.offsetBy(dx: textOrigin.x, dy: textOrigin.y)
+        for (view, frame) in layout.text.frames {
+            let placed = frame.offsetBy(dx: layout.textOrigin.x, dy: layout.textOrigin.y)
             view.setLayoutFrame(placed.mirrored(in: container, when: rtl))
         }
-        return size
+        return layout.size
+    }
+
+    /// Let the gap grow only into spare space so it never makes an otherwise fitting page scroll.
+    private func stackedLayout(in space: CGSize) -> Layout {
+        let width = min(space.width, max(1, appearance.maximumContentWidth))
+        let media = mediaSize(.aboveText, fitting: CGSize(width: width, height: .greatestFiniteMagnitude))
+        let text = measureText(width: width)
+        let remaining = space.height - media.height - text.height
+        let spacing = page.stackedLayout.mediaSpacing
+        let gap = mediaView == nil ? 0 : max(0, min(spacing.upperBound, max(spacing.lowerBound, remaining)))
+        let origin = CGPoint(x: 0, y: media.height + gap)
+        return Layout(size: CGSize(width: width, height: origin.y + text.height), text: text,
+                      textOrigin: origin, mediaFrame: CGRect(origin: .zero, size: media))
+    }
+
+    /// Centre the pair as a unit. Keep both wrapping widths fixed when the visible
+    /// edges leave more space between the columns than the requested gap.
+    private func columnLayout(in space: CGSize, mediaView: any WelcomeMediaView) -> Layout {
+        let width = min(space.width, Self.maximumSideBySideWidth)
+        let gap = min(width, max(0, page.columnLayout.spacing))
+        let columns = sideBySideColumns(forWidth: width - gap, mediaView: mediaView)
+        let media = mediaSize(.besideText, fitting: CGSize(width: columns.media, height: space.height))
+        let text = measureText(width: columns.text)
+        let height = max(text.height, media.height)
+        let x = (columns.media - media.width) / 2
+        let inset = mediaView.allowsColumnBalancing ? balancingInset(for: text, width: columns.text, gap: gap) : 0
+        let textOrigin = CGPoint(x: x + inset, y: (height - text.height) / 2)
+        let mediaFrame = CGRect(x: x + columns.text + gap - inset, y: (height - media.height) / 2,
+                                width: media.width, height: media.height)
+        return Layout(size: CGSize(width: width, height: height), text: text,
+                      textOrigin: textOrigin, mediaFrame: mediaFrame)
+    }
+
+    /// A switch fills the text column, so it leaves no trailing space to redistribute.
+    /// Ignore the first 24 points of raggedness and never let the column frames overlap.
+    private func balancingInset(for text: TextColumn, width: CGFloat, gap: CGFloat) -> CGFloat {
+        guard text.hasWrappedBody, optionRows.isEmpty else { return 0 }
+        let excess = max(0, width - text.usedWidth - 24)
+        return min(8, floor(min(gap, excess) / 2))
     }
 
     /// Divides the remaining width between text and media after reserving the gap.
@@ -207,7 +216,8 @@ internal final class WelcomePageComposition: UIView {
             }
             let size = label.sizeThatFits(CGSize(width: labelWidth, height: .greatestFiniteMagnitude))
             column.usedWidth = max(column.usedWidth, size.width)
-            if label === bodyLabel {
+            // An attributed run can be taller than the base font on a single line.
+            if label === bodyLabel, case .plain? = page.body {
                 column.hasWrappedBody = size.height > ceil(bodyLabel.font.lineHeight)
             }
             let frame = CGRect(x: 0, y: column.height, width: labelWidth, height: labelWidth > 0 ? ceil(size.height) : 0)
@@ -238,8 +248,9 @@ internal final class WelcomePageComposition: UIView {
         // A bad host sizing result must not introduce an invalid view frame.
         let width = preferred.width.isFinite && preferred.width > 0 ? min(preferred.width, space.width) : space.width
 
-        // Round up to whole points, using a fallback height when the media returns an invalid one.
-        return CGSize(width: ceil(width), height: ceil(preferred.height.isFinite ? max(0, preferred.height) : 240))
+        // Rounding must still respect fractional margins and the width offered to the media.
+        return CGSize(width: min(space.width, ceil(width)),
+                      height: ceil(preferred.height.isFinite ? max(0, preferred.height) : 240))
     }
 
     /// Whether any of the page's elements, with the composition at an origin, would overlap Back

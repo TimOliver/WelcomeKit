@@ -192,16 +192,7 @@ internal struct WelcomeControlsLayout {
         let camera = occlusions.min(by: { $0.width < $1.width })
         let isAtTop = camera.map { $0.midY < environment.bounds.midY } ?? false
 
-        // A hidden system bar leaves room beside the camera instead of a full-height side inset.
-        var barBounds = safeBounds
-        if let camera, let hiddenBarStrip {
-            if hiddenBarStrip.minX >= safeBounds.maxX {
-                barBounds.size.width = max(0, camera.minX - barBounds.minX)
-            } else {
-                barBounds.size.width = max(0, barBounds.maxX - camera.maxX)
-                barBounds.origin.x = camera.maxX
-            }
-        }
+        let barBounds = compactBarBounds(beside: camera, in: hiddenBarStrip)
         let frames = compactFrames(in: barBounds, beside: camera)
 
         // The background leaves a full row gap beyond the row, so the row sits centered between the
@@ -240,6 +231,19 @@ internal struct WelcomeControlsLayout {
         return Result(controls: frames, background: background,
                       contentInsets: contentInsets(top: contentTop, bottom: contentBottom, pageBounds: pageBounds),
                       navigationRowTop: nil, isAtTop: isAtTop, hasVerticalGutter: false)
+    }
+
+    /// Let the row use a hidden system bar's strip up to the edge of its camera.
+    private func compactBarBounds(beside camera: CGRect?, in strip: CGRect?) -> CGRect {
+        var bounds = environment.safeBounds
+        guard let camera, let strip else { return bounds }
+        if strip.minX >= bounds.maxX {
+            bounds.size.width = max(0, camera.minX - bounds.minX)
+        } else {
+            bounds.size.width = max(0, bounds.maxX - camera.maxX)
+            bounds.origin.x = camera.maxX
+        }
+        return bounds
     }
 
     /// A footer's background, from its top edge to the bottom of the screen, edge to edge.
@@ -281,7 +285,7 @@ internal struct WelcomeControlsLayout {
 
     /// Stacks the indicator above the primary button, centered within the page's width.
     private func footerFrames(in safeBounds: CGRect, hasVerticalGutter: Bool) -> (progress: CGRect, primary: CGRect) {
-        // The footer's controls share the content's width, centered, with a margin on each side.
+        // The footer follows the flow's maximum width, independent of individual page margins.
         let controlWidth = min(max(200, maximumContentWidth), max(0, safeBounds.width - Self.footerEdgeMargin * 2))
         let controlX = safeBounds.midX - controlWidth / 2
 
@@ -313,7 +317,7 @@ internal struct WelcomeControlsLayout {
 
     /// Places every control in one row, following either edge when a camera determines its position.
     private func compactFrames(in safeBounds: CGRect, beside camera: CGRect?) -> ControlFrames {
-        // Screen edges share the page's margin; a camera needs only a 16-point gap. Resolve its
+        // Use the standard margin at screen edges and a 16-point gap by a camera. Resolve its
         // physical side before mirroring the controls for a right-to-left interface.
         let cameraIsLeading = camera.map {
             environment.isRightToLeft ? $0.midX > safeBounds.midX : $0.midX < safeBounds.midX
@@ -326,13 +330,48 @@ internal struct WelcomeControlsLayout {
         let leadingX = safeBounds.minX + leadingInset
         let trailingX = safeBounds.maxX - trailingInset
         let backSize = measurements.back
-        let progressSize = measurements.progressSize(safeBounds.width)
         let dotInset = measurements.progressDotInset
         let progressX = leadingX + backSize.width + 16 - dotInset
 
-        // Reserve Back even on the first page so Skip keeps the same style during a swipe.
+        // Always reserve Back so Skip doesn't change style during a swipe.
         // Leave 16 points after the dots and 12 between Skip and the primary button.
-        let availableWidth = trailingX - progressX - 16 - 12
+        let sizes = compactSizes(availableWidth: trailingX - progressX - 16 - 12, rowWidth: safeBounds.width)
+        let rowHeight = sizes.primary.height
+
+        // Center the row on the camera, or near the bottom edge, while keeping it on screen. Only a
+        // camera can move the row to the top, so without one it always rests at the bottom.
+        let preferredMidY = camera?.midY ?? safeBounds.maxY - compactRowGap - rowHeight / 2
+        let rowMidY = max(8 + rowHeight / 2,
+                         min(preferredMidY, environment.bounds.maxY - 8 - rowHeight / 2))
+
+        /// Centers one control vertically before the entire row is mirrored for reading direction.
+        func frame(_ size: CGSize, leadingEdge x: CGFloat) -> CGRect {
+            CGRect(x: x, y: rowMidY - size.height / 2, width: size.width, height: size.height)
+        }
+        let back = frame(backSize, leadingEdge: leadingX)
+        let primary = frame(sizes.primary, leadingEdge: trailingX - sizes.primary.width)
+        let skip = frame(sizes.skip, leadingEdge: primary.minX - 12 - sizes.skip.width)
+        let progress = frame(sizes.progress, leadingEdge: progressX)
+
+        // On the first page the dots slide into Back's place, with the first dot centered where Back sits.
+        var progressWithoutBack = progress
+        progressWithoutBack.origin.x = back.midX - 4 - dotInset
+
+        // Mirror every frame across the row for a right-to-left interface.
+        let isRightToLeft = environment.isRightToLeft
+        return ControlFrames(back: back.mirrored(in: safeBounds, when: isRightToLeft),
+                             skip: skip.mirrored(in: safeBounds, when: isRightToLeft),
+                             progress: progress.mirrored(in: safeBounds, when: isRightToLeft),
+                             primary: primary.mirrored(in: safeBounds, when: isRightToLeft),
+                             showsSkipIcon: sizes.showsSkipIcon,
+                             progressWithoutBack: progressWithoutBack.mirrored(in: safeBounds, when: isRightToLeft))
+    }
+
+    /// Allocate the remaining row width to the dots, Skip and the primary button.
+    /// Keep the full row width for UIKit's preferred sizes and the one-third button target.
+    private func compactSizes(availableWidth: CGFloat, rowWidth: CGFloat)
+        -> (progress: CGSize, skip: CGSize, primary: CGSize, showsSkipIcon: Bool) {
+        let progressSize = measurements.progressSize(rowWidth)
         let preferredProgressWidth = ceil(progressSize.width)
         let minimumPrimaryWidth: CGFloat = 120
         let roomForSkip = availableWidth - preferredProgressWidth - minimumPrimaryWidth
@@ -347,38 +386,11 @@ internal struct WelcomeControlsLayout {
         // The primary button takes up to a third of the row, but never less than 120 points.
         // At large text sizes it widens past a third to keep its title on one line, as far as
         // the room beside Skip allows, so a short title like Get Started doesn't wrap.
-        let preferredWidth = max(floor(safeBounds.width / 3), measurements.primaryWidth)
+        let preferredWidth = max(floor(rowWidth / 3), measurements.primaryWidth)
         let primaryWidth = max(minimumPrimaryWidth, min(preferredWidth, remainingWidth - progressWidth))
-        let rowHeight = max(measurements.primaryHeight(primaryWidth), backSize.height, skipSize.height)
+        let rowHeight = max(measurements.primaryHeight(primaryWidth), measurements.back.height, skipSize.height)
         let primarySize = CGSize(width: primaryWidth, height: rowHeight)
-
-        // Center the row on the camera, or near the bottom edge, while keeping it on screen. Only a
-        // camera can move the row to the top, so without one it always rests at the bottom.
-        let preferredMidY = camera?.midY ?? safeBounds.maxY - compactRowGap - rowHeight / 2
-        let rowMidY = max(8 + rowHeight / 2,
-                         min(preferredMidY, environment.bounds.maxY - 8 - rowHeight / 2))
-
-        /// Centers one control vertically before the entire row is mirrored for reading direction.
-        func frame(_ size: CGSize, leadingEdge x: CGFloat) -> CGRect {
-            CGRect(x: x, y: rowMidY - size.height / 2, width: size.width, height: size.height)
-        }
-        let back = frame(backSize, leadingEdge: leadingX)
-        let primary = frame(primarySize, leadingEdge: trailingX - primarySize.width)
-        let skip = frame(skipSize, leadingEdge: primary.minX - 12 - skipSize.width)
-        let progress = frame(CGSize(width: progressWidth, height: ceil(progressSize.height)), leadingEdge: progressX)
-
-        // On the first page the dots slide into Back's place, with the first dot centered where Back sits.
-        var progressWithoutBack = progress
-        progressWithoutBack.origin.x = back.midX - 4 - dotInset
-
-        // Mirror every frame across the row for a right-to-left interface.
-        let isRightToLeft = environment.isRightToLeft
-        return ControlFrames(back: back.mirrored(in: safeBounds, when: isRightToLeft),
-                             skip: skip.mirrored(in: safeBounds, when: isRightToLeft),
-                             progress: progress.mirrored(in: safeBounds, when: isRightToLeft),
-                             primary: primary.mirrored(in: safeBounds, when: isRightToLeft),
-                             showsSkipIcon: showsSkipIcon,
-                             progressWithoutBack: progressWithoutBack.mirrored(in: safeBounds, when: isRightToLeft))
+        return (CGSize(width: progressWidth, height: ceil(progressSize.height)), skipSize, primarySize, showsSkipIcon)
     }
 
     // MARK: - Vertical Gutter
