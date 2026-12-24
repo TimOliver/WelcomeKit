@@ -178,8 +178,8 @@ internal struct WelcomeSheetLayout: Equatable {
         )
         let insets = controls.measure(in: environment).contentInsets
 
-        // Fit the tallest page and its padding between the controls, within the sheet's size limits.
-        let height = ceil(insets.top + margins.vertical * 2 + tallestPage + insets.bottom)
+        // Each page has included its own padding before we compare their heights.
+        let height = ceil(insets.top + tallestPage + insets.bottom)
         return size(width: width, fittingHeight: height)
     }
 }

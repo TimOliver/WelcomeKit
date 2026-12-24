@@ -62,6 +62,21 @@ Your app dismisses the controller for both **Get Started** and **Skip**. Only **
 
 Try all four pages pictured above in the [example app](Example/README.md), or see how it [customizes the colors](Example/Sources/ExampleWelcome.swift) with `WelcomeAppearance`.
 
+## Page spacing
+
+WelcomeKit chooses margins for the current presentation. A page can override either margin when its content stacks vertically. The gap between the artwork and the heading normally ranges from 24 to 32 points. Use a smaller lower bound to give the artwork more room on short screens.
+
+```swift
+let page = WelcomePage(
+    id: "welcome",
+    title: "Welcome to My Library",
+    media: UIImage(named: "AppIconArtwork").map { .appIcon($0) },
+    stackedLayout: .init(horizontalMargin: 28, mediaSpacing: 16...32)
+)
+```
+
+Omitting `verticalMargin` keeps the adaptive top and bottom spacing. Use `columnLayout` to adjust the margins and gap when the artwork sits beside the text. Back, Skip and the footer keep their own clearances.
+
 ## App icons and card colors
 
 Pass a square image from your asset catalog to `WelcomeMedia.appIcon`. WelcomeKit rounds its corners, adds a soft shadow in Light Mode and uses the flow’s tint for a glow in Dark Mode. Set `glowColor` to give the icon its own color. The icon is decorative by default. Supply an `accessibilityLabel` if the heading doesn’t already describe it.

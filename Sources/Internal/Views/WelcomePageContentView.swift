@@ -35,8 +35,9 @@ internal final class WelcomePageContentView: UIView {
     /// The scroll view positions this group as a unit, leaving its children free to animate.
     private let composition: WelcomePageComposition
 
-    /// Per-page spacing for media beside the text.
+    /// Only the spacing for the current arrangement applies.
     private let columnLayout: WelcomePage.ColumnLayout
+    private let stackedLayout: WelcomePage.StackedLayout
 
     /// During a horizontal bounce the pager clips at the screen edge instead of
     /// this page's moving edge, leaving room for media shadows in the exposed space.
@@ -210,6 +211,7 @@ internal final class WelcomePageContentView: UIView {
     ) {
         composition = WelcomePageComposition(page: page, appearance: appearance, onSelectionChanged: onSelectionChanged)
         columnLayout = page.columnLayout
+        stackedLayout = page.stackedLayout
         super.init(frame: .zero)
 
         // The controller draws the shared background. Transparent pages can scale without
@@ -236,15 +238,23 @@ internal final class WelcomePageContentView: UIView {
 
     // MARK: - Measurement
 
-    /// The height the page's media and text need in an arrangement, without the padding the page
-    /// keeps around them, laid out exactly as the page would at a width inside its side margins.
+    /// The height of the page including its own top and bottom padding, measured at the
+    /// same width it will have inside its side margins.
     /// Pages without media stay stacked. The controller uses it to size a sheet to the flow's
     /// tallest page. Measure after a trait change has reached the page, since its labels scale
     /// text for their own traits.
-    func fittingHeight(forWidth width: CGFloat, arrangement: Arrangement, margins: Margins) -> CGFloat {
+    func fittingHeight(forWidth width: CGFloat, arrangement: Arrangement, margins defaults: Margins) -> CGFloat {
+        let margins = resolvedMargins(for: arrangement, defaults: defaults)
         let available = contentWidth(in: width, arrangement: arrangement, margins: margins)
         let space = CGSize(width: available, height: .greatestFiniteMagnitude)
-        return composition.layout(in: space, sideBySide: usesColumns(for: arrangement), applyingFor: nil).height
+        let size = composition.layout(in: space, sideBySide: usesColumns(for: arrangement), applyingFor: nil)
+        return size.height + margins.vertical * 2
+    }
+
+    private func resolvedMargins(for arrangement: Arrangement, defaults: Margins) -> Margins {
+        guard !usesColumns(for: arrangement) else { return defaults }
+        return Margins(horizontal: max(0, stackedLayout.horizontalMargin ?? defaults.horizontal),
+                       vertical: max(0, stackedLayout.verticalMargin ?? defaults.vertical))
     }
 
     /// Keep the sheet measurement and the displayed page at the same wrapping width.
@@ -272,6 +282,7 @@ internal final class WelcomePageContentView: UIView {
         let visibleBounds = bounds.inset(by: contentInsets)
 
         // Offer the padded viewport to the content. Taller media and text can still scroll.
+        let margins = resolvedMargins(for: arrangement, defaults: self.margins)
         let width = contentWidth(in: visibleBounds.width, arrangement: arrangement, margins: margins)
         let space = CGSize(width: width, height: max(0, visibleBounds.height - margins.vertical * 2))
         let sideBySide = usesColumns(for: arrangement)
@@ -286,7 +297,8 @@ internal final class WelcomePageContentView: UIView {
 
         // Balanced content can give up some padding on both sides instead of scrolling by only
         // a sliver. Side-by-side columns sit centered; stacked content sits slightly above center.
-        let fitsWithoutScrolling = contentHeight + Self.minimumFittingPadding * 2 <= visibleBounds.height
+        let minimumPadding = min(Self.minimumFittingPadding, margins.vertical)
+        let fitsWithoutScrolling = contentHeight + minimumPadding * 2 <= visibleBounds.height
         let padding = fitsWithoutScrolling
             ? min(margins.vertical, (visibleBounds.height - contentHeight) / 2)
             : margins.vertical

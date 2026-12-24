@@ -59,14 +59,6 @@ internal final class WelcomePageComposition: UIView {
 
     // MARK: - Layout Constants
 
-    /// The least space between the media and text when they sit in one column. Short screens,
-    /// like iPhone Duo's outer display, need it this snug for the page to fit without scrolling.
-    static let minimumMediaTextGap: CGFloat = 24
-
-    /// The most space between the media and text when they sit in one column. Pages with spare
-    /// height, like those in a sheet on iPad, grow the gap toward this so the media can breathe.
-    static let maximumMediaTextGap: CGFloat = 32
-
     /// The text column's share of the width when the columns sit side by side.
     private static let textColumnShare: CGFloat = 0.55
 
@@ -156,7 +148,8 @@ internal final class WelcomePageComposition: UIView {
             let media = mediaSize(.aboveText, fitting: CGSize(width: width, height: .greatestFiniteMagnitude))
             text = measureText(width: width)
             let remaining = space.height - media.height - text.height
-            let gap = mediaView == nil ? 0 : min(Self.maximumMediaTextGap, max(Self.minimumMediaTextGap, remaining))
+            let spacing = page.stackedLayout.mediaSpacing
+            let gap = mediaView == nil ? 0 : max(0, min(spacing.upperBound, max(spacing.lowerBound, remaining)))
             mediaFrame = CGRect(origin: .zero, size: media)
             textOrigin = CGPoint(x: 0, y: media.height + gap)
             height = textOrigin.y + text.height

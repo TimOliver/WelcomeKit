@@ -9,6 +9,49 @@ final class WelcomePageContentTests: XCTestCase {
     // MARK: - Media Sizing & Dynamic Type
 
     @MainActor
+    func testStackedPageOverridesMarginsAndAdaptsTheGapWithoutChangingColumns() throws {
+        let media = LifecycleMediaView()
+        let page = WelcomePage(id: "sample", title: "Sample", media: WelcomeMedia { media },
+                               stackedLayout: .init(horizontalMargin: 16, verticalMargin: 12, mediaSpacing: 19...30))
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        content.margins = .roomySheet
+        let composition = try XCTUnwrap(descendants(content).compactMap { $0 as? WelcomePageComposition }.first)
+        let scroll: UIScrollView = try find("welcome.content.sample", in: content)
+        content.frame = CGRect(x: 0, y: 0, width: 390, height: 120)
+        content.layoutIfNeeded()
+        let art = media.convert(media.bounds, to: content)
+        XCTAssertEqual(art.minX, 16)
+        XCTAssertEqual(art.width, 358)
+        XCTAssertEqual(art.minY, 12)
+        XCTAssertEqual(composition.titleView.frame.minY - media.bounds.height, 19)
+        XCTAssertEqual(scroll.contentSize.height - composition.frame.maxY, 12)
+
+        content.frame.size.height = 600
+        content.layoutIfNeeded()
+        XCTAssertEqual(composition.titleView.frame.minY - media.bounds.height, 30)
+        content.arrangement = .sideBySide
+        content.layoutIfNeeded()
+        XCTAssertEqual(composition.frame.minX, page.columnLayout.leadingMargin)
+        XCTAssertEqual(content.bounds.width - composition.frame.maxX, page.columnLayout.trailingMargin)
+    }
+
+    @MainActor
+    func testZeroStackedPaddingCanFitExactlyAndNegativeSpacingDoesNotOverlap() throws {
+        let media = LifecycleMediaView()
+        let page = WelcomePage(id: "flush", title: "Flush", media: WelcomeMedia { media },
+                               stackedLayout: .init(horizontalMargin: -1, verticalMargin: 0, mediaSpacing: -4...0))
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        let height = content.fittingHeight(forWidth: 320, arrangement: .stacked, margins: .standard)
+        content.frame = CGRect(x: 0, y: 0, width: 320, height: height)
+        content.layoutIfNeeded()
+        let scroll: UIScrollView = try find("welcome.content.flush", in: content)
+        let composition = try XCTUnwrap(descendants(content).compactMap { $0 as? WelcomePageComposition }.first)
+        XCTAssertEqual(media.bounds.width, 320)
+        XCTAssertEqual(composition.titleView.frame.minY, media.bounds.height)
+        XCTAssertEqual(scroll.contentSize.height, height)
+    }
+
+    @MainActor
     func testWrappedTextAndListMoveInTogetherWithoutReflowing() throws {
         let page = WelcomePage(id: "import", title: "Add files",
                                body: "Applications, documents, photographs and music.",
@@ -718,9 +761,10 @@ final class WelcomePageContentTests: XCTestCase {
         // spaces the media at its roomiest gap, which narrows to its snuggest once space is tight.
         let scroll: UIScrollView = try find("welcome.content.gutter", in: content)
         let option: UIControl = try find("welcome.option.gutter.last", in: content)
+        let gap = page.stackedLayout.mediaSpacing
         let contentHeight = option.convert(option.bounds, to: content).maxY
             - media.convert(media.bounds, to: content).minY
-            - (WelcomePageComposition.maximumMediaTextGap - WelcomePageComposition.minimumMediaTextGap)
+            - (gap.upperBound - gap.lowerBound)
 
         // Regular scrolling padding leaves too little room. With navigation beside it, the
         // content keeps 20 points above it and can still end exactly at the footer's edge.

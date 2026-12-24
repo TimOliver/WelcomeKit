@@ -56,6 +56,28 @@ public struct WelcomePage {
     /// The body stays at the leading edge, and narrow screens still reduce it to fit.
     public var maximumBodyWidth: CGFloat?
 
+    /// Margins and media spacing when the page forms a single column.
+    public var stackedLayout: StackedLayout
+
+    /// Spacing for a page with media above its text, or text alone, in points.
+    public struct StackedLayout: Equatable, Sendable {
+        /// Space on each side, subject to the flow's maximum content width.
+        public var horizontalMargin: CGFloat?
+        /// Preferred space above and below the content. It may shrink to avoid scrolling.
+        public var verticalMargin: CGFloat?
+        /// The gap between media and the heading grows within this range as space permits.
+        public var mediaSpacing: ClosedRange<CGFloat>
+
+        /// A nil margin follows the presentation's defaults, including wider margins on large sheets.
+        /// Use equal bounds for a fixed gap. Negative distances are treated as zero.
+        public init(horizontalMargin: CGFloat? = nil, verticalMargin: CGFloat? = nil,
+                    mediaSpacing: ClosedRange<CGFloat> = 24...32) {
+            self.horizontalMargin = horizontalMargin
+            self.verticalMargin = verticalMargin
+            self.mediaSpacing = mediaSpacing
+        }
+    }
+
     /// Horizontal spacing when text and media sit side by side. Stacked pages ignore this.
     public var columnLayout: ColumnLayout
 
@@ -93,6 +115,7 @@ public struct WelcomePage {
     ///   - maximumBodyWidth: The widest the body text may grow, in points. Defaults to `nil`,
     ///     letting the body fill the page's content width.
     ///   - columnLayout: The margins and spacing for side-by-side layouts.
+    ///   - stackedLayout: The margins and media spacing for single-column layouts.
     public init(id: ID,
                 title: WelcomeText,
                 body: WelcomeText? = nil,
@@ -100,7 +123,8 @@ public struct WelcomePage {
                 media: WelcomeMedia? = nil,
                 options: [WelcomeOption] = [],
                 maximumBodyWidth: CGFloat? = nil,
-                columnLayout: ColumnLayout = .init()) {
+                columnLayout: ColumnLayout = .init(),
+                stackedLayout: StackedLayout = .init()) {
         self.id = id
         self.title = title
         self.body = body
@@ -109,6 +133,7 @@ public struct WelcomePage {
         self.options = options
         self.maximumBodyWidth = maximumBodyWidth
         self.columnLayout = columnLayout
+        self.stackedLayout = stackedLayout
     }
 }
 

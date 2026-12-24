@@ -6,6 +6,28 @@ import XCTest
 final class WelcomeSheetSizingTests: XCTestCase {
 
     @MainActor
+    func testSheetFitsTheTallestPageIncludingItsOwnMargins() {
+        func page(_ id: WelcomePage.ID, artwork: CGFloat, padding: CGFloat) -> WelcomePage {
+            WelcomePage(id: id, title: "Hello", media: WelcomeMedia {
+                let media = LifecycleMediaView()
+                media.height = { _ in artwork }
+                return media
+            }, stackedLayout: .init(verticalMargin: padding))
+        }
+        // The taller artwork fits in the shorter page once both pages include their padding.
+        let tall = WelcomeViewController(pages: [page("one", artwork: 600, padding: 8),
+                                                page("two", artwork: 580, padding: 48)], entrance: nil)
+        let short = WelcomeViewController(pages: [page("one", artwork: 600, padding: 8),
+                                                 page("two", artwork: 580, padding: 8)], entrance: nil)
+        let tallHost = ViewHost(tall)
+        let shortHost = ViewHost(short)
+        defer { tallHost.close(); shortHost.close() }
+        layout(tall)
+        layout(short)
+        XCTAssertEqual(tall.preferredContentSize.height - short.preferredContentSize.height, 60, accuracy: 0.5)
+    }
+
+    @MainActor
     func testSheetSizeFitsTheTallestPageExactly() async throws {
         guard #available(iOS 17.0, *) else {
             throw XCTSkip("Overriding the presenting controller's size class needs iOS 17.")
