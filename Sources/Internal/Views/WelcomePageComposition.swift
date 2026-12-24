@@ -120,10 +120,11 @@ internal final class WelcomePageComposition: UIView {
 
     /// A sheet measures with an unlimited height and no direction. Only the display pass
     /// places views, using the page's reading direction even if the media overrides its own.
-    func layout(in space: CGSize, sideBySide: Bool, applyingFor direction: UIUserInterfaceLayoutDirection?) -> CGSize {
+    func layout(in space: CGSize, sideBySide: Bool, columnTextHeight: CGFloat = .greatestFiniteMagnitude,
+                applyingFor direction: UIUserInterfaceLayoutDirection?) -> CGSize {
         let layout: Layout
         if sideBySide, let mediaView {
-            layout = columnLayout(in: space, mediaView: mediaView)
+            layout = columnLayout(in: space, textHeight: columnTextHeight, mediaView: mediaView)
         } else {
             layout = stackedLayout(in: space)
         }
@@ -158,12 +159,15 @@ internal final class WelcomePageComposition: UIView {
 
     /// Centre the pair as a unit. Keep both wrapping widths fixed when the visible
     /// edges leave more space between the columns than the requested gap.
-    private func columnLayout(in space: CGSize, mediaView: any WelcomeMediaView) -> Layout {
+    private func columnLayout(in space: CGSize, textHeight: CGFloat, mediaView: any WelcomeMediaView) -> Layout {
         let width = min(space.width, Self.maximumSideBySideWidth)
         let gap = min(width, max(0, page.columnLayout.spacing))
         let columns = sideBySideColumns(forWidth: width - gap, mediaView: mediaView)
         let media = mediaSize(.besideText, fitting: CGSize(width: columns.media, height: space.height))
-        let text = measureText(width: columns.text)
+        var text = measureText(width: columns.text)
+        if !optionRows.isEmpty && text.height > textHeight {
+            text.tightenSpacing()
+        }
         let height = max(text.height, media.height)
         let x = (columns.media - media.width) / 2
         let inset = mediaView.allowsColumnBalancing ? balancingInset(for: text, width: columns.text, gap: gap) : 0
@@ -193,10 +197,23 @@ internal final class WelcomePageComposition: UIView {
 
     /// Frames relative to the text column, before the media size determines its final origin.
     private struct TextColumn {
-        var frames: [(UIView, CGRect)] = []
+        var frames: [(view: UIView, frame: CGRect)] = []
         var height: CGFloat = 0
         var usedWidth: CGFloat = 0
         var hasWrappedBody = false
+
+        /// Keep the measured line breaks and touch targets. On short screens use
+        /// smaller gaps between paragraphs, with a little more above the switches.
+        mutating func tightenSpacing() {
+            height = 0
+            for index in frames.indices {
+                if index > 0 {
+                    height += frames[index].view is WelcomeOptionRow ? 12 : 8
+                }
+                frames[index].frame.origin.y = height
+                height = frames[index].frame.maxY
+            }
+        }
     }
 
     /// Measures each visible label and row once, retaining its position for this pass only.

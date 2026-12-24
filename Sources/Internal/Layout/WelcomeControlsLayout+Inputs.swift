@@ -61,7 +61,10 @@ extension WelcomeControlsLayout {
             // Find the strip of safe area the system's vertical bar occupies, and the cutouts within it.
             var strip: CGRect?
             var occlusions: [CGRect] = []
-            #if compiler(>=6.4)
+
+            // Xcode 27.0 and 27.1 both use Swift 6.4. Check for the UIKit
+            // version that added vertical bars and reserved regions in iOS 27.1.
+            #if canImport(UIKit, _version: 9127.0.85)
             if #available(iOS 27.1, *) {
                 // The trait uses reading order, while the safe area uses physical edges.
                 let isOnLeft: Bool?

@@ -310,7 +310,12 @@ internal final class WelcomePageContentView: UIView {
         let width = contentWidth(in: visibleBounds.width, arrangement: arrangement, margins: margins)
         let space = CGSize(width: width, height: max(0, visibleBounds.height - margins.vertical * 2))
         let sideBySide = usesColumns(for: arrangement)
+        // A single bar already leaves clearance at both ends of the viewport.
+        // Give wrapped text that full height without changing the media's size.
+        let compactBar = sideBySide && geometry.navigationRow == nil &&
+            (geometry.headerBottom != nil || geometry.footerTop != nil)
         let size = composition.layout(in: space, sideBySide: sideBySide,
+                                      columnTextHeight: compactBar ? visibleBounds.height : .greatestFiniteMagnitude,
                                       applyingFor: effectiveUserInterfaceLayoutDirection)
         let positionRatio = sideBySide ? 0.5 : Self.verticalPositionRatio
         let leading = sideBySide ? min(visibleBounds.width, max(0, columnLayout.leadingMargin)) : margins.horizontal
@@ -321,7 +326,7 @@ internal final class WelcomePageContentView: UIView {
 
         // Balanced content can give up some padding on both sides instead of scrolling by only
         // a sliver. Side-by-side columns sit centered; stacked content sits slightly above center.
-        let minimumPadding = min(Self.minimumFittingPadding, margins.vertical)
+        let minimumPadding = compactBar ? 0 : min(Self.minimumFittingPadding, margins.vertical)
         let fitsWithoutScrolling = contentHeight + minimumPadding * 2 <= visibleBounds.height
         let padding = fitsWithoutScrolling
             ? min(margins.vertical, (visibleBounds.height - contentHeight) / 2)

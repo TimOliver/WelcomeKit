@@ -42,8 +42,8 @@ internal final class WelcomeOptionRow: UIControl {
     /// The switch's title and optional supporting description.
     private let labels: WelcomeLabelPair
 
-    /// Keeps both labels clear of the row's rounded leading edge.
-    private static let labelLeadingInset: CGFloat = 24
+    /// Match the text and switch insets on either side of the card.
+    private static let horizontalInset: CGFloat = 16
 
     // MARK: - Control State
 
@@ -80,14 +80,10 @@ internal final class WelcomeOptionRow: UIControl {
         // Fill the row with the secondary background so it stands out from the page.
         self.backgroundColor = appearance.secondaryBackgroundColor
 
-        // Apply the initial selection, and round the row into a capsule.
+        // Keep the corners the same size when the labels wrap or Dynamic Type grows.
         isSelected = option.initiallySelected
-        if #available(iOS 26.0, *) {
-            self.cornerConfiguration = .capsule()
-        } else {
-            layer.cornerRadius = 16
-            layer.cornerCurve = .continuous
-        }
+        layer.cornerRadius = 16
+        layer.cornerCurve = .continuous
 
         // VoiceOver reads the title and detail together as the row's label. Its button trait
         // already supplies a localized hint, so the row doesn't add one of its own.
@@ -136,13 +132,13 @@ internal final class WelcomeOptionRow: UIControl {
         // Center the text vertically, leaving room for the switch on its trailing side.
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let width = labelWidth(forRowWidth: bounds.width)
-        let column = CGRect(x: Self.labelLeadingInset, y: 0, width: width, height: bounds.height)
+        let column = CGRect(x: Self.horizontalInset, y: 0, width: width, height: bounds.height)
         labels.layout(in: column.mirrored(in: bounds, when: isRightToLeft))
 
         // Center the switch, at its fixed size, vertically at the row's trailing edge.
         let switchSize = selectionSwitch.intrinsicContentSize
         let switchFrame = CGRect(
-            x: bounds.width - 16 - switchSize.width,
+            x: bounds.width - Self.horizontalInset - switchSize.width,
             y: (bounds.height - switchSize.height) / 2,
             width: switchSize.width,
             height: switchSize.height
@@ -153,7 +149,7 @@ internal final class WelcomeOptionRow: UIControl {
 
     /// Leaves room for both margins, the switch, and a 14-point gap.
     private func labelWidth(forRowWidth width: CGFloat) -> CGFloat {
-        max(0, width - Self.labelLeadingInset - 14 - selectionSwitch.intrinsicContentSize.width - 16)
+        max(0, width - 2 * Self.horizontalInset - 14 - selectionSwitch.intrinsicContentSize.width)
     }
 
     /// Colors the switch with the inherited or explicit tint, as UISwitch otherwise uses system green.

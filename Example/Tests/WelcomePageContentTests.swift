@@ -445,6 +445,45 @@ final class WelcomePageContentTests: XCTestCase {
     }
 
     @MainActor
+    func testCompactBarKeepsAWrappedOptionOnScreenWithoutShrinkingIt() throws {
+        // Fixed line breaks give the same tall option on both switch styles.
+        let option = WelcomeOption(id: "sync", title: "Enable\nsync", detail: "Across all\nyour devices")
+        let page = WelcomePage(id: "setup", title: "Finish\nsetup",
+                               body: "Choose\nwhich items\nto keep\nin sync.",
+                               caption: "You can change this\nany time.",
+                               media: WelcomeMedia { LifecycleMediaView() }, options: [option])
+        let content = WelcomePageContentView(page: page, appearance: WelcomeAppearance()) { _, _ in }
+        content.arrangement = .sideBySide
+        content.frame = CGRect(x: 0, y: 0, width: 678, height: 466)
+        content.geometry = .init(contentInsets: .init(top: 86, left: 0, bottom: 42, right: 0), headerBottom: 82)
+        content.layoutIfNeeded()
+
+        let scroll: UIScrollView = try find("welcome.content.setup", in: content)
+        let row: WelcomeOptionRow = try find("welcome.option.setup.sync", in: content)
+        let title: WelcomeTitleView = try find("welcome.title.setup", in: content)
+        let visible = content.bounds.inset(by: content.geometry.contentInsets)
+        XCTAssertTrue(visible.contains(title.convert(title.bounds, to: content)))
+        XCTAssertTrue(visible.contains(row.convert(row.bounds, to: content)))
+        XCTAssertEqual(row.bounds.height, row.sizeThatFits(row.bounds.size).height)
+        XCTAssertEqual(row.layer.cornerRadius, 16)
+        XCTAssertEqual(scroll.contentSize.height, scroll.bounds.height)
+
+        // When even the tighter spacing cannot fit, the whole row remains reachable.
+        content.frame.size.height -= 80
+        content.layoutIfNeeded()
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        scroll.contentOffset.y = scroll.contentSize.height - scroll.bounds.height
+        let shorter = content.bounds.inset(by: content.geometry.contentInsets)
+        XCTAssertTrue(shorter.contains(row.convert(row.bounds, to: content)))
+
+        // Rotating back should restore the fit and clear the old scroll offset.
+        content.frame.size.height += 80
+        content.layoutIfNeeded()
+        XCTAssertEqual(scroll.contentOffset, .zero)
+        XCTAssertTrue(visible.contains(row.convert(row.bounds, to: content)))
+    }
+
+    @MainActor
     func testOptionRowKeepsItsTouchTargetBeforeItHasAWidth() {
         // Measured before layout gives it any width, a row still reserves its minimum height.
         let row = WelcomeOptionRow(option: WelcomeOption(id: "sync", title: "Sync", detail: "Across devices"),
